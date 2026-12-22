@@ -30,6 +30,7 @@ import { getLogicalTodayDate } from '../utils/logicalDate';
 import { isActivePersonalGoal } from '../utils/goalPeriod';
 import { doesEntryOccurOnDate, isEntryDoneOnDate } from '../utils/recurrence';
 import { getEffectiveDailyHealthMetrics } from '../utils/journalMetrics';
+import { formatSleepDuration } from '../services/weatherAndHealth';
 import type { AppState, LifeDimension } from '../types/journal';
 import { FREE_MAX_GOALS, type ProPaywallReason } from '../services/proEntitlement';
 import { ErrorBoundary } from './ErrorBoundary';
@@ -51,6 +52,7 @@ interface DayPoint {
   habitsDone: number;
   habitsTotal: number;
   foodEarned: number;
+  sleepMinutes: number | null;
   sleepHours: number | null;
   steps: number | null;
 }
@@ -209,7 +211,7 @@ const DailyTrendTooltip: React.FC<{
           +{item.foodEarned} {isEn ? 'units' : 'หน่วย'}
         </span>
       </div>
-      {(item.steps !== null || item.sleepHours !== null) && (
+      {(item.steps !== null || item.sleepMinutes !== null) && (
         <div className="pt-1 mt-1 border-t border-black/6 dark:border-white/10 space-y-0.5">
           {item.steps !== null && (
             <div className="flex justify-between gap-4">
@@ -221,13 +223,13 @@ const DailyTrendTooltip: React.FC<{
               </span>
             </div>
           )}
-          {item.sleepHours !== null && (
+          {item.sleepMinutes !== null && (
             <div className="flex justify-between gap-4">
               <span className="text-[#5E6B63] dark:text-[#98A69D]">
                 {isEn ? 'Sleep:' : 'การนอน:'}
               </span>
               <span className="font-mono-num font-medium">
-                {item.sleepHours} {isEn ? 'h' : 'ชม.'}
+                {formatSleepDuration(item.sleepMinutes, isEn)}
               </span>
             </div>
           )}
@@ -300,6 +302,7 @@ export const WeeklyInsightsModule: React.FC<WeeklyInsightsModuleProps> = ({
         habitsDone,
         habitsTotal: dayTasks.length,
         foodEarned,
+        sleepMinutes: effectiveHealth.sleepMinutes,
         sleepHours: effectiveHealth.sleepHours,
         steps: effectiveHealth.steps,
       };
@@ -341,12 +344,12 @@ export const WeeklyInsightsModule: React.FC<WeeklyInsightsModuleProps> = ({
           ).toFixed(1)
         : null;
 
-    const sleepDays = dailySeries.filter((d) => d.sleepHours !== null);
-    const avgSleep =
+    const sleepDays = dailySeries.filter((d) => d.sleepMinutes !== null);
+    const avgSleepMinutes =
       sleepDays.length > 0
-        ? (
-            sleepDays.reduce((s, d) => s + (d.sleepHours || 0), 0) / sleepDays.length
-          ).toFixed(1)
+        ? Math.round(
+            sleepDays.reduce((s, d) => s + (d.sleepMinutes || 0), 0) / sleepDays.length
+          )
         : null;
 
     const stepsDays = dailySeries.filter((d) => d.steps !== null);
@@ -368,7 +371,7 @@ export const WeeklyInsightsModule: React.FC<WeeklyInsightsModuleProps> = ({
       activeGoalDays,
       avgGoalPct,
       avgMood,
-      avgSleep,
+      avgSleepMinutes,
       avgSteps,
       hasLocalHealthData,
       totalDone,
@@ -456,14 +459,14 @@ export const WeeklyInsightsModule: React.FC<WeeklyInsightsModuleProps> = ({
             {kpis.avgMood ? `${kpis.avgMood}/5` : '—'}
           </div>
           <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] font-mono-num mt-0.5">
-            {kpis.avgSleep || kpis.avgSteps ? (
+            {kpis.avgSleepMinutes !== null || kpis.avgSteps ? (
               <>
-                {kpis.avgSleep
+                {kpis.avgSleepMinutes !== null
                   ? isEn
-                    ? `Sleep ${kpis.avgSleep}h`
-                    : `นอน ${kpis.avgSleep} ชม.`
+                    ? `Sleep ${formatSleepDuration(kpis.avgSleepMinutes, true)}`
+                    : `นอน ${formatSleepDuration(kpis.avgSleepMinutes, false)}`
                   : ''}
-                {kpis.avgSleep && kpis.avgSteps ? ' · ' : ''}
+                {kpis.avgSleepMinutes !== null && kpis.avgSteps ? ' · ' : ''}
                 {kpis.avgSteps
                   ? isEn
                     ? `${kpis.avgSteps.toLocaleString('en-US')} steps/d`
@@ -766,7 +769,7 @@ export const WeeklyInsightsModule: React.FC<WeeklyInsightsModuleProps> = ({
                     />
                     <Tooltip
                       contentStyle={{ borderRadius: '12px', fontSize: '12px' }}
-                      formatter={(value, name) => {
+                      formatter={(value, name, item) => {
                         const num = Number(value ?? 0);
                         if (name === 'steps') {
                           return [
@@ -774,8 +777,19 @@ export const WeeklyInsightsModule: React.FC<WeeklyInsightsModuleProps> = ({
                             isEn ? 'Steps' : 'ก้าวเดิน',
                           ];
                         }
+                        const payloadMins = (
+                          item as { payload?: { sleepMinutes?: number | null } } | undefined
+                        )?.payload?.sleepMinutes;
+                        const mins =
+                          typeof payloadMins === 'number' && Number.isFinite(payloadMins)
+                            ? payloadMins
+                            : Math.round(num * 60);
                         return [
-                          `${num} ${isEn ? 'h' : 'ชม.'}`,
+                          mins > 0
+                            ? formatSleepDuration(mins, isEn)
+                            : isEn
+                            ? '0m'
+                            : '0 น.',
                           isEn ? 'Sleep' : 'การนอนหลับ',
                         ];
                       }}

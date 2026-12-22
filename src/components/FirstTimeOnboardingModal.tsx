@@ -863,7 +863,7 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
                   <Fish className="w-4 h-4 shrink-0" />
                   <span className="whitespace-normal text-center leading-snug">
                     {isEn
-                      ? 'Includes +10 Welcome Fish 🐟 ready in your Cat House'
+                      ? 'Includes +10 Welcome Cat Food 🐟 ready in your Cat House'
                       : 'รับปลาต้อนรับ +10 ตัว 🐟 พร้อมป้อนน้องในบ้านแมวทันที'}
                   </span>
                 </div>

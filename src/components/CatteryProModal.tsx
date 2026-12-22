@@ -77,9 +77,9 @@ const REASON_COPY: Record<ProPaywallReason, ReasonCopy> = {
   },
   diary: {
     titleTh: 'ปลดล็อกรูปแบบสมุดไดอารี่ครบทุกเทมเพลต',
-    titleEn: 'Unlock all Diary Scrapbook templates',
+    titleEn: 'Unlock all Journal Scrapbook templates',
     descTh: 'เวอร์ชันฟรีใช้งานรูปแบบมาตรฐานได้ 1 แบบ อัปเกรด Cattery Pro เพื่อสลับใช้งานเทมเพลตสแครปบุ๊คครบทั้ง 5 สไตล์',
-    descEn: 'Free includes 1 standard diary template. Upgrade to Cattery Pro to unlock all 5 scrapbook layouts.',
+    descEn: 'Free includes 1 standard journal template. Upgrade to Cattery Pro to unlock all 5 scrapbook layouts.',
   },
   achievements: {
     titleTh: 'ปลดล็อกและสะสมเหรียญรางวัลทั้งหมด',
@@ -152,7 +152,7 @@ export const CatteryProModal: React.FC<CatteryProModalProps> = ({
       titleTh: 'รับแมวคริสตัลทันที + เลี้ยงแมวและแมวลับไม่จำกัด',
       titleEn: 'Instant Crystal Cat gift + unlimited cats & Secret Cats',
       subTh: `รับของขวัญแมวคริสตัลทันที พร้อมเปิดไพ่ทาโรต์ไม่จำกัดและเทมเพลตไดอารี่ครบทุกแบบ`,
-      subEn: `Receive Crystal Cat immediately, plus unlimited Daily Tarot draws and all Diary templates`,
+      subEn: `Receive Crystal Cat immediately, plus unlimited Daily Tarot draws and all Journal templates`,
       highlight: reason === 'cats' || reason === 'tarot' || reason === 'diary',
     },
     {

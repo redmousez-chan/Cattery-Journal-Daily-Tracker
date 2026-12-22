@@ -5,6 +5,7 @@ import {
 import { isActivePersonalGoal } from './goalPeriod';
 import { doesEntryOccurOnDate, isEntryDoneOnDate } from './recurrence';
 import { getEffectiveDailyHealthMetrics } from './journalMetrics';
+import { formatSleepDuration, resolveSleepMinutes } from '../services/weatherAndHealth';
 import type {
   AppLanguage,
   BuJoEntry,
@@ -34,6 +35,8 @@ export interface DominantMoodSummary {
 }
 
 export interface ProDeepHealthTrends {
+  minSleepMinutes: number | null;
+  maxSleepMinutes: number | null;
   minSleepHours: number | null;
   maxSleepHours: number | null;
   healthySleepNights: number;
@@ -64,6 +67,7 @@ export interface WeekendWeeklySummaryData {
   lowMoodDaysCount: number;
   happyMoodDaysCount: number;
   averageMoodScore: number | null;
+  avgSleepMinutes: number | null;
   avgSleepHours: number | null;
   sleepDaysCount: number;
   avgDailySteps: number | null;
@@ -135,7 +139,7 @@ function getMondayToSundayDates(referenceDate: Date): Date[] {
 function hasMeaningfulDailyLog(log?: DailyTrackerLog): boolean {
   if (!log) return false;
   if (log.moodScore) return true;
-  if (typeof log.sleepHours === 'number' && log.sleepHours > 0) return true;
+  if (resolveSleepMinutes(log) !== null) return true;
   if (log.bedtimeStory && log.bedtimeStory.trim().length > 0) return true;
   if (log.moodReason && log.moodReason.trim().length > 0) return true;
   if (log.activities && log.activities.length > 0) return true;
@@ -205,7 +209,7 @@ export function computeWeekendWeeklySummary(params: {
   let happyMoodDaysCount = 0;
 
   // Sleep & Steps accumulators (strictly on-device)
-  const sleepValues: number[] = [];
+  const sleepMinuteValues: number[] = [];
   let healthySleepNights = 0;
   let shortSleepNights = 0;
   let wellRestedMoodSum = 0;
@@ -241,16 +245,16 @@ export function computeWeekendWeeklySummary(params: {
     }
 
     // Sleep (Single Source of Truth: Health Connect -> DailyTrackerLog fallback)
-    const rawSleep = health.sleepHours;
-    if (rawSleep !== null && rawSleep <= 24) {
-      sleepValues.push(rawSleep);
-      if (rawSleep >= 7) {
+    const rawSleepMinutes = health.sleepMinutes;
+    if (rawSleepMinutes !== null && rawSleepMinutes <= 1440) {
+      sleepMinuteValues.push(rawSleepMinutes);
+      if (rawSleepMinutes >= 420) {
         healthySleepNights += 1;
         if (mood) {
           wellRestedMoodSum += mood;
           wellRestedMoodN += 1;
         }
-      } else if (rawSleep < 6) {
+      } else if (rawSleepMinutes < 360) {
         shortSleepNights += 1;
         if (mood) {
           shortSleepMoodSum += mood;
@@ -350,16 +354,19 @@ export function computeWeekendWeeklySummary(params: {
   const averageMoodScore =
     moodDaysCount > 0 ? Math.round((moodSum / moodDaysCount) * 10) / 10 : null;
 
-  // Sleep summary
-  const sleepDaysCount = sleepValues.length;
-  const avgSleepHours =
+  // Sleep summary (exact integer minutes)
+  const sleepDaysCount = sleepMinuteValues.length;
+  const avgSleepMinutes =
     sleepDaysCount > 0
-      ? Math.round((sleepValues.reduce((a, b) => a + b, 0) / sleepDaysCount) * 10) / 10
+      ? Math.round(sleepMinuteValues.reduce((a, b) => a + b, 0) / sleepDaysCount)
       : null;
-  const minSleepHours =
-    sleepDaysCount > 0 ? Math.round(Math.min(...sleepValues) * 10) / 10 : null;
-  const maxSleepHours =
-    sleepDaysCount > 0 ? Math.round(Math.max(...sleepValues) * 10) / 10 : null;
+  const minSleepMinutes =
+    sleepDaysCount > 0 ? Math.min(...sleepMinuteValues) : null;
+  const maxSleepMinutes =
+    sleepDaysCount > 0 ? Math.max(...sleepMinuteValues) : null;
+  const avgSleepHours = avgSleepMinutes !== null ? avgSleepMinutes / 60 : null;
+  const minSleepHours = minSleepMinutes !== null ? minSleepMinutes / 60 : null;
+  const maxSleepHours = maxSleepMinutes !== null ? maxSleepMinutes / 60 : null;
 
   // Steps summary
   const stepsDaysCount = stepsByDayIdx.length;
@@ -402,22 +409,24 @@ export function computeWeekendWeeklySummary(params: {
   if (wellRestedAvgMood !== null && shortSleepAvgMood !== null && wellRestedAvgMood > shortSleepAvgMood) {
     deepTipTh = `คืนที่นอน 7 ชม.+ คะแนนอารมณ์เฉลี่ยอยู่ที่ ${wellRestedAvgMood}/5 เทียบกับ ${shortSleepAvgMood}/5 ในคืนที่นอนน้อย — การนอนให้พอช่วยฮีลใจเธอได้จริง ๆ ค่ะ`;
     deepTipEn = `On nights with 7h+ sleep, your average mood was ${wellRestedAvgMood}/5 vs ${shortSleepAvgMood}/5 on short nights — good rest genuinely lifts your mood.`;
-  } else if (avgSleepHours !== null && avgSleepHours < 6) {
-    deepTipTh = `สัปดาห์นี้มีคืนที่นอนน้อยกว่า 6 ชม. ถึง ${shortSleepNights} คืน (ต่ำสุด ${minSleepHours} ชม.) ลองวางมือถือเร็วขึ้น 30 นาทีคืนนี้เพื่อให้ร่างกายได้ซ่อมแซมเต็มที่นะ`;
-    deepTipEn = `You had ${shortSleepNights} short night(s) under 6h this week (lowest ${minSleepHours}h). Try winding down 30 minutes earlier tonight to recharge.`;
+  } else if (avgSleepMinutes !== null && avgSleepMinutes < 360) {
+    const minSleepTh = minSleepMinutes !== null ? formatSleepDuration(minSleepMinutes, false) : '';
+    const minSleepEn = minSleepMinutes !== null ? formatSleepDuration(minSleepMinutes, true) : '';
+    deepTipTh = `สัปดาห์นี้มีคืนที่นอนน้อยกว่า 6 ชม. ถึง ${shortSleepNights} คืน (ต่ำสุด ${minSleepTh}) ลองวางมือถือเร็วขึ้น 30 นาทีคืนนี้เพื่อให้ร่างกายได้ซ่อมแซมเต็มที่นะ`;
+    deepTipEn = `You had ${shortSleepNights} short night(s) under 6h this week (lowest ${minSleepEn}). Try winding down 30 minutes earlier tonight to recharge.`;
   } else if (stepsTrend === 'up' && avgDailySteps !== null) {
     deepTipTh = `ช่วงปลายสัปดาห์ก้าวเดินขยับเพิ่มขึ้นสวยมาก (เฉลี่ย ${avgDailySteps.toLocaleString('th-TH')} ก้าว/วัน) รักษาจังหวะการขยับร่างกายแบบนี้ต่อได้เลยค่ะ`;
     deepTipEn = `Your step momentum climbed in the second half of the week (avg ${avgDailySteps.toLocaleString('en-US')}/day) — wonderful energy!`;
   } else if (stepsTrend === 'down' && avgDailySteps !== null) {
     deepTipTh = `ช่วงปลายสัปดาห์ก้าวเดินลดลงเล็กน้อย อาจเพราะร่างกายเริ่มล้า วันหยุดนี้ลองเดินเล่นเบา ๆ รับแดดอ่อน ๆ สัก 15 นาทีก็เพียงพอแล้วค่ะ`;
     deepTipEn = `Your steps dipped slightly late this week — likely a sign you need gentle recovery. A light 15-minute stroll this weekend is plenty.`;
-  } else if (avgSleepHours !== null && avgSleepHours >= 7) {
-    deepTipTh = `สัปดาห์นี้ดูแลเวลานอนได้ดีมาก เฉลี่ย ${avgSleepHours} ชม./คืน (${healthySleepNights} คืนที่นอนครบ 7 ชม.+) เป็นฐานพลังใจที่แข็งแรงมากค่ะ`;
-    deepTipEn = `Great sleep rhythm this week at ${avgSleepHours}h/night (${healthySleepNights} nights at 7h+) — a strong foundation for your mind and body.`;
+  } else if (avgSleepMinutes !== null && avgSleepMinutes >= 420) {
+    deepTipTh = `สัปดาห์นี้ดูแลเวลานอนได้ดีมาก เฉลี่ย ${formatSleepDuration(avgSleepMinutes, false)}/คืน (${healthySleepNights} คืนที่นอนครบ 7 ชม.+) เป็นฐานพลังใจที่แข็งแรงมากค่ะ`;
+    deepTipEn = `Great sleep rhythm this week at ${formatSleepDuration(avgSleepMinutes, true)}/night (${healthySleepNights} nights at 7h+) — a strong foundation for your mind and body.`;
   }
 
   // 3. Dynamic Warm Older-Sister Narrative
-  const isSleepDeprived = avgSleepHours !== null && avgSleepHours < 6;
+  const isSleepDeprived = avgSleepMinutes !== null && avgSleepMinutes < 360;
   const isMoodStrained =
     lowMoodDaysCount >= 2 || (dominantMood !== null && (dominantMood as DominantMoodSummary).score <= 2);
   const isHighAchieving =
@@ -465,9 +474,9 @@ export function computeWeekendWeeklySummary(params: {
 
     const careReasonsTh: string[] = [];
     const careReasonsEn: string[] = [];
-    if (isSleepDeprived && avgSleepHours !== null) {
-      careReasonsTh.push(`นอนเฉลี่ยเพียง ${avgSleepHours} ชม./คืน`);
-      careReasonsEn.push(`averaged only ${avgSleepHours}h of sleep`);
+    if (isSleepDeprived && avgSleepMinutes !== null) {
+      careReasonsTh.push(`นอนเฉลี่ยเพียง ${formatSleepDuration(avgSleepMinutes, false)}/คืน`);
+      careReasonsEn.push(`averaged only ${formatSleepDuration(avgSleepMinutes, true)} of sleep`);
     }
     if (isMoodStrained) {
       careReasonsTh.push(
@@ -495,12 +504,12 @@ export function computeWeekendWeeklySummary(params: {
     messageTh = `สัปดาห์นี้เธอสม่ำเสมอมาก เข้ามาจดบันทึกถึง ${activeDaysCount}/7 วัน${topGoalSnippetTh}${catSnippetTh}`;
     messageEn = `You showed remarkable consistency this week — checking in ${activeDaysCount}/7 days${topGoalSnippetEn}.${catSnippetEn}`;
     encouragementTh =
-      avgSleepHours !== null && avgSleepHours >= 7
-        ? `พักผ่อนก็เยี่ยม (เฉลี่ย ${avgSleepHours} ชม./คืน) วันหยุดนี้ให้รางวัลตัวเองแบบสบายใจได้เลยนะคะ`
+      avgSleepMinutes !== null && avgSleepMinutes >= 420
+        ? `พักผ่อนก็เยี่ยม (เฉลี่ย ${formatSleepDuration(avgSleepMinutes, false)}/คืน) วันหยุดนี้ให้รางวัลตัวเองแบบสบายใจได้เลยนะคะ`
         : 'เธอทุ่มเทมาตลอดทั้งสัปดาห์แล้ว อย่าลืมให้รางวัลตัวเองด้วยการพักผ่อนชิล ๆ ในวันหยุดนี้นะคะ';
     encouragementEn =
-      avgSleepHours !== null && avgSleepHours >= 7
-        ? `With solid rest (${avgSleepHours}h/night avg), you earned a joyful, guilt-free weekend reward!`
+      avgSleepMinutes !== null && avgSleepMinutes >= 420
+        ? `With solid rest (${formatSleepDuration(avgSleepMinutes, true)}/night avg), you earned a joyful, guilt-free weekend reward!`
         : 'You gave so much steady effort all week — treat yourself to real relaxation this weekend!';
   } else if (activeDaysCount >= 3) {
     narrativeTone = 'steady';
@@ -539,6 +548,7 @@ export function computeWeekendWeeklySummary(params: {
     lowMoodDaysCount,
     happyMoodDaysCount,
     averageMoodScore,
+    avgSleepMinutes,
     avgSleepHours,
     sleepDaysCount,
     avgDailySteps,
@@ -551,6 +561,8 @@ export function computeWeekendWeeklySummary(params: {
     encouragementTh,
     encouragementEn,
     proHealthTrends: {
+      minSleepMinutes,
+      maxSleepMinutes,
       minSleepHours,
       maxSleepHours,
       healthySleepNights,

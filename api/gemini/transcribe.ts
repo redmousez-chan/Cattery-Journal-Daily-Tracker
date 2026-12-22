@@ -96,8 +96,20 @@ function getHeaderValue(
   return '';
 }
 
-function isAllowedOrigin(origin: string): boolean {
-  return Boolean(origin && ALLOWED_ORIGINS.has(origin));
+function isAllowedOrigin(origin: string, requestHost?: string): boolean {
+  if (!origin) return false;
+  if (ALLOWED_ORIGINS.has(origin)) return true;
+  if (requestHost) {
+    try {
+      const normalizedHost = requestHost.split(',')[0].trim().toLowerCase();
+      if (normalizedHost && new URL(origin).host.toLowerCase() === normalizedHost) {
+        return true;
+      }
+    } catch {
+      // ignore invalid origin
+    }
+  }
+  return false;
 }
 
 function verifyAppSecretHeader(
@@ -351,7 +363,9 @@ export default async function handler(
 ): Promise<void> {
   try {
     const origin = getHeaderValue(req.headers, 'origin');
-    const originAllowed = isAllowedOrigin(origin);
+    const requestHost =
+      getHeaderValue(req.headers, 'x-forwarded-host') || getHeaderValue(req.headers, 'host');
+    const originAllowed = isAllowedOrigin(origin, requestHost);
 
     if (originAllowed) {
       res.setHeader('Access-Control-Allow-Origin', origin);

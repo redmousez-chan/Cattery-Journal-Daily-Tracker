@@ -590,11 +590,15 @@ export async function syncHealthConnectData(options?: {
     const records: HealthDailyRecord[] = [];
     buckets.forEach((b) => {
       const steps = b.stepsSum > 0 ? Math.round(b.stepsSum) : undefined;
-      const rawSleepHours = b.sleepMinutesSum > 0 ? b.sleepMinutesSum / 60 : undefined;
-      const sleepHours =
-        rawSleepHours !== undefined && rawSleepHours >= 0.2 && rawSleepHours <= 20
-          ? Number(rawSleepHours.toFixed(1))
+      const roundedSleepMinutes =
+        b.sleepMinutesSum > 0 ? Math.round(b.sleepMinutesSum) : undefined;
+      const sleepMinutes =
+        roundedSleepMinutes !== undefined &&
+        roundedSleepMinutes >= 12 &&
+        roundedSleepMinutes <= 1200
+          ? roundedSleepMinutes
           : undefined;
+      const sleepHours = sleepMinutes !== undefined ? sleepMinutes / 60 : undefined;
       const workoutMinutes =
         b.workoutMinutesSum > 0 ? Math.max(1, Math.round(b.workoutMinutesSum)) : undefined;
       const workoutSessions = b.workoutSessions > 0 ? b.workoutSessions : undefined;
@@ -604,13 +608,14 @@ export async function syncHealthConnectData(options?: {
 
       if (
         steps !== undefined ||
-        sleepHours !== undefined ||
+        sleepMinutes !== undefined ||
         workoutMinutes !== undefined ||
         calories !== undefined
       ) {
         records.push({
           date: b.date,
           steps,
+          sleepMinutes,
           sleepHours,
           sleepQuality: deriveSleepQuality(sleepHours),
           workoutMinutes,

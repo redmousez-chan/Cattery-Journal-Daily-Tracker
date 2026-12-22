@@ -81,6 +81,7 @@ import {
   formatLocalDateKey,
   formatSubEmotionLabel,
   getAllActivityItems,
+  getFinanceCategoryLabel,
   getFolderLabel,
   getJournalCategoryGroup,
   getTagLabel,
@@ -107,8 +108,12 @@ import {
 } from '../utils/goalPeriod';
 import {
   HEALTH_DIARY_NOTE_TAG,
-  formatSleepHoursReadable,
+  formatSleepDuration,
 } from '../services/weatherAndHealth';
+import {
+  formatHealthSourceLabel,
+  getEffectiveDailyHealthMetrics,
+} from '../utils/journalMetrics';
 import { getLogicalTodayKey } from '../utils/logicalDate';
 import type {
   ActivityCategory,
@@ -1186,7 +1191,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
       return;
     }
     try {
-      const created = await createGoogleCalendarEvent(token, pendingGoogleEvent);
+      const created = await createGoogleCalendarEvent(token, pendingGoogleEvent, state.language);
       onMergeCalendarEvents([created]);
       showNotice(
         isEn
@@ -1206,7 +1211,10 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
   };
 
   const openEditCalendarEvent = (ev: CalendarEventItem) => {
-    const isAllDay = ev.startTime === 'ทั้งวัน' || !/^\d{2}:\d{2}$/.test(ev.startTime);
+    const isAllDay =
+      ev.startTime === 'ทั้งวัน' ||
+      ev.startTime === 'All day' ||
+      !/^\d{2}:\d{2}$/.test(ev.startTime);
     const normStart = isAllDay ? '09:00' : ev.startTime.slice(0, 5);
     let normEnd = ev.endTime && /^\d{2}:\d{2}$/.test(ev.endTime) ? ev.endTime.slice(0, 5) : '';
     if (!normEnd) {
@@ -1247,15 +1255,15 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
           description: editCalDesc,
         };
 
-        let token = await ensureGoogleCalendarWriteToken();
+        let token = await ensureGoogleCalendarWriteToken({ language: state.language });
         let updated: CalendarEventItem;
         try {
-          updated = await updateGoogleCalendarEvent(token, editingCalendarEvent, updates);
+          updated = await updateGoogleCalendarEvent(token, editingCalendarEvent, updates, state.language);
         } catch (err: any) {
           if (err?.name === 'INSUFFICIENT_CALENDAR_SCOPE') {
             // Upgrade from calendar.readonly -> calendar.events and retry PATCH once
-            token = await ensureGoogleCalendarWriteToken({ forceUpgrade: true });
-            updated = await updateGoogleCalendarEvent(token, editingCalendarEvent, updates);
+            token = await ensureGoogleCalendarWriteToken({ forceUpgrade: true, language: state.language });
+            updated = await updateGoogleCalendarEvent(token, editingCalendarEvent, updates, state.language);
           } else {
             throw err;
           }
@@ -1279,7 +1287,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
           ...editingCalendarEvent,
           title: cleanTitle,
           date: editCalDate || editingCalendarEvent.date,
-          startTime: editCalAllDay ? 'ทั้งวัน' : editCalStart,
+          startTime: editCalAllDay ? (isEn ? 'All day' : 'ทั้งวัน') : editCalStart,
           endTime: editCalAllDay ? undefined : editCalEnd,
           description: editCalDesc.trim() || undefined,
         };
@@ -1313,13 +1321,13 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
     setEditCalError('');
     try {
       if (target.source === 'google') {
-        let token = await ensureGoogleCalendarWriteToken();
+        let token = await ensureGoogleCalendarWriteToken({ language: state.language });
         try {
-          await deleteGoogleCalendarEvent(token, target);
+          await deleteGoogleCalendarEvent(token, target, state.language);
         } catch (err: any) {
           if (err?.name === 'INSUFFICIENT_CALENDAR_SCOPE') {
-            token = await ensureGoogleCalendarWriteToken({ forceUpgrade: true });
-            await deleteGoogleCalendarEvent(token, target);
+            token = await ensureGoogleCalendarWriteToken({ forceUpgrade: true, language: state.language });
+            await deleteGoogleCalendarEvent(token, target, state.language);
           } else {
             throw err;
           }
@@ -1872,7 +1880,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                   }`}
                 >
                   <BookHeart className="w-3.5 h-3.5 shrink-0" />
-                  <span>{isEn ? 'Diary Card' : 'หน้าไดอารี่'}</span>
+                  <span>{isEn ? 'Journal Card' : 'หน้าไดอารี่'}</span>
                 </button>
               </div>
             )}
@@ -2371,7 +2379,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                       className="min-h-[30px] px-2.5 rounded-xl bg-[#FAF8F4] dark:bg-white/5 border border-black/10 dark:border-white/12 text-[11px] font-medium inline-flex items-center gap-1 hover:border-[#2F6B4F] whitespace-nowrap shrink-0"
                     >
                       <Settings className="w-3 h-3" />
-                      <span>{isEn ? 'Manage Family Home' : 'จัดการบ้านครอบครัว'}</span>
+                      <span>{isEn ? 'Manage Family Space' : 'จัดการบ้านครอบครัว'}</span>
                     </button>
                   )}
                 </div>
@@ -2476,7 +2484,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                   onClick={onOpenFamilyManage}
                   className="px-2.5 py-1 rounded-lg bg-[#2F6B4F]/10 text-[#2F6B4F] dark:text-[#7AC49D] font-semibold hover:bg-[#2F6B4F]/18 whitespace-nowrap"
                 >
-                  ⚙️ {isEn ? 'Manage Family Home' : 'จัดการบ้านครอบครัว'}
+                  ⚙️ {isEn ? 'Manage Family Space' : 'จัดการบ้านครอบครัว'}
                 </button>
               </div>
             ) : null}
@@ -3318,7 +3326,10 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                               setPendingGoogleEvent({
                                 title: ev.title,
                                 date: ev.date,
-                                startTime: ev.startTime === 'ทั้งวัน' ? '09:00' : ev.startTime,
+                                startTime:
+                                  ev.startTime === 'ทั้งวัน' || ev.startTime === 'All day'
+                                    ? '09:00'
+                                    : ev.startTime,
                               });
                             }}
                             title={
@@ -3433,11 +3444,17 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
 
             {/* PRIORITY 3: บันทึกวันนี้ จัดกลุ่มตามหมวดหมู่ (Color-Coded Grouped Journal + Daily Finance + Health Connect) */}
             {isSectionVisible('dailyNotes') && (() => {
-              const dayHealthRec = state.healthData?.recordsByDate?.[selectedDate];
-              const hcSteps = dayHealthRec?.steps ?? dayLog?.googleFitSteps ?? 0;
-              const hcSleep = dayHealthRec?.sleepHours ?? dayLog?.sleepHours ?? 0;
-              const hcWorkout = dayHealthRec?.workoutMinutes ?? dayLog?.workoutMinutes ?? 0;
-              const hasDayHealthConnectData = hcSteps > 0 || hcSleep > 0 || hcWorkout > 0;
+              const dayHealthMetrics = getEffectiveDailyHealthMetrics(
+                selectedDate,
+                state.dailyLogs,
+                state.healthData
+              );
+              const hcSteps = dayHealthMetrics.stepsOrZero;
+              const hcSleepMins = dayHealthMetrics.sleepMinutesOrZero;
+              const hcWorkout = dayHealthMetrics.workoutMinutesOrZero;
+              const dayHealthOrigin = dayHealthMetrics.overallSource;
+              const dayHealthOriginLabel = formatHealthSourceLabel(dayHealthOrigin, isEn);
+              const hasDayHealthConnectData = hcSteps > 0 || hcSleepMins > 0 || hcWorkout > 0;
               const hasHealthCategoryCard = groupedDailyNotes.some((g) => g.groupId === 'health');
               const hasSavedHealthNote = dayEntries.some(
                 (e) =>
@@ -3457,11 +3474,11 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                   </span>
                 );
               }
-              if (hcSleep > 0) {
+              if (hcSleepMins > 0) {
                 healthMetricNodes.push(
                   <span key="sleep" className="inline-flex items-center gap-1 whitespace-nowrap">
                     <span aria-hidden="true">😴</span>
-                    <strong>{formatSleepHoursReadable(hcSleep, isEn)}</strong>
+                    <strong>{formatSleepDuration(hcSleepMins, isEn)}</strong>
                   </span>
                 );
               }
@@ -3487,17 +3504,20 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                       <span className="w-8 h-8 rounded-xl bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D] flex items-center justify-center shrink-0">
                         <Activity className="w-4 h-4" />
                       </span>
-                      <div className="flex-1 min-w-0 text-xs sm:text-sm font-semibold text-[#2F6B4F] dark:text-[#7AC49D] leading-snug">
-                        {isEn ? (
-                          <>
-                            <span>Health Connect Summary </span>
-                            <span className="whitespace-nowrap">(On-Device)</span>
-                          </>
-                        ) : (
-                          <>
-                            <span>ข้อมูลสุขภาพจาก Health Connect </span>
-                            <span className="whitespace-nowrap">(เฉพาะในเครื่อง)</span>
-                          </>
+                      <div className="flex-1 min-w-0 flex flex-wrap items-center gap-1.5 text-xs sm:text-sm font-semibold text-[#2F6B4F] dark:text-[#7AC49D] leading-snug">
+                        <span>{isEn ? 'Daily Health Summary' : 'สรุปข้อมูลสุขภาพ'}</span>
+                        {dayHealthOrigin && dayHealthOriginLabel && (
+                          <span
+                            className={`inline-flex items-center px-1.5 py-0.5 rounded-md text-[10px] font-semibold leading-none ${
+                              dayHealthOrigin === 'manual'
+                                ? 'bg-amber-500/12 text-amber-800 dark:text-amber-300 border border-amber-500/25'
+                                : dayHealthOrigin === 'health_connect'
+                                ? 'bg-emerald-500/12 text-[#2F6B4F] dark:text-[#7AC49D] border border-emerald-500/25'
+                                : 'bg-sky-500/12 text-sky-800 dark:text-sky-300 border border-sky-500/25'
+                            }`}
+                          >
+                            {dayHealthOriginLabel}
+                          </span>
                         )}
                       </div>
                     </div>
@@ -3533,12 +3553,12 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                         {hasSavedHealthNote ? (
                           <>
                             <Check className="w-4 h-4 shrink-0" />
-                            <span>{isEn ? 'Saved · Update Diary' : 'บันทึกแล้ว · อัปเดตไดอารี่'}</span>
+                            <span>{isEn ? 'Saved · Update Journal' : 'บันทึกแล้ว · อัปเดตไดอารี่'}</span>
                           </>
                         ) : (
                           <>
                             <BookOpen className="w-4 h-4 shrink-0" />
-                            <span>{isEn ? 'Save to Diary' : 'บันทึกลงไดอารี่'}</span>
+                            <span>{isEn ? 'Save to Journal' : 'บันทึกลงไดอารี่'}</span>
                           </>
                         )}
                       </button>
@@ -3653,10 +3673,10 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                           >
                             <div className="min-w-0 flex-1 space-y-0.5">
                               <div className="text-sm font-medium text-[#1A2620] dark:text-[#EDF2EE] break-words">
-                                {tx.note || tx.category}
+                                {tx.note || getFinanceCategoryLabel(tx.category, state.language)}
                               </div>
                               <div className="text-xs text-[#4C6458] dark:text-[#98B4A6] break-words">
-                                {tx.category}
+                                {getFinanceCategoryLabel(tx.category, state.language)}
                               </div>
                             </div>
                             <span className="text-sm font-mono-num font-bold text-[#1F5A3F] dark:text-[#86D3AB] whitespace-nowrap shrink-0">
@@ -3704,10 +3724,10 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                           >
                             <div className="min-w-0 flex-1 space-y-0.5">
                               <div className="text-sm font-medium text-[#1A2620] dark:text-[#EDF2EE] break-words">
-                                {tx.note || tx.category}
+                                {tx.note || getFinanceCategoryLabel(tx.category, state.language)}
                               </div>
                               <div className="text-xs text-[#6E5468] dark:text-[#B89BB0] break-words">
-                                {tx.category}
+                                {getFinanceCategoryLabel(tx.category, state.language)}
                               </div>
                             </div>
                             <span className="text-sm font-mono-num font-bold text-[#8E4A7D] dark:text-[#DFA0CE] whitespace-nowrap shrink-0">
@@ -3755,10 +3775,10 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                           >
                             <div className="min-w-0 flex-1 space-y-0.5">
                               <div className="text-sm font-medium text-[#1A2620] dark:text-[#EDF2EE] break-words">
-                                {tx.note || tx.category}
+                                {tx.note || getFinanceCategoryLabel(tx.category, state.language)}
                               </div>
                               <div className="text-xs text-[#73613A] dark:text-[#BBA77A] break-words">
-                                {tx.category}
+                                {getFinanceCategoryLabel(tx.category, state.language)}
                               </div>
                             </div>
                             <span className="text-sm font-mono-num font-bold text-[#8C5E0B] dark:text-[#EDCA72] whitespace-nowrap shrink-0">
@@ -3828,7 +3848,9 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                                       {entry.expenseAmount && entry.expenseAmount > 0 && (
                                         <span className="font-mono-num font-semibold text-[#8E4A7D] dark:text-[#DFA0CE]">
                                           ฿{entry.expenseAmount.toLocaleString(isEn ? 'en-US' : 'th-TH')}
-                                          {entry.expenseCategory ? ` (${entry.expenseCategory})` : ''}
+                                          {entry.expenseCategory
+                                            ? ` (${getFinanceCategoryLabel(entry.expenseCategory, state.language)})`
+                                            : ''}
                                         </span>
                                       )}
                                       {entry.expenseAmount && entry.tags && entry.tags.length > 0 && (
@@ -4579,7 +4601,13 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                   onChange={async (e) => {
                     const files = e.target.files;
                     if (!files || files.length === 0) return;
-                    const compressed = await compressImageFiles(files, 4 - entryImages.length);
+                    const compressed = await compressImageFiles(
+                      files,
+                      4 - entryImages.length,
+                      960,
+                      0.72,
+                      state.language
+                    );
                     if (compressed.length > 0) {
                       setEntryImages((prev) => [...prev, ...compressed].slice(0, 4));
                     }

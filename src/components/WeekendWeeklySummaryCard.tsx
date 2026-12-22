@@ -15,6 +15,7 @@ import {
   TrendingUp,
 } from 'lucide-react';
 import { DIMENSION_MAP } from '../data/dimensions';
+import { formatSleepDuration } from '../services/weatherAndHealth';
 import type { ProPaywallReason } from '../services/proEntitlement';
 import type { AppLanguage } from '../types/journal';
 import type { WeekendWeeklySummaryData } from '../utils/weekendWeeklySummary';
@@ -213,10 +214,10 @@ export const WeekendWeeklySummaryCard: React.FC<WeekendWeeklySummaryCardProps> =
                 <span className="break-words">{isEn ? 'Rest & Steps' : 'การนอนและก้าว'}</span>
               </div>
               <div className="text-xs sm:text-sm font-bold font-mono-num text-[#4A3525] dark:text-[#F4ECE4] leading-snug break-words">
-                {summary.avgSleepHours !== null
+                {summary.avgSleepMinutes !== null
                   ? isEn
-                    ? `${summary.avgSleepHours}h / night`
-                    : `นอนเฉลี่ย ${summary.avgSleepHours} ชม.`
+                    ? `${formatSleepDuration(summary.avgSleepMinutes, true)} / night`
+                    : `นอนเฉลี่ย ${formatSleepDuration(summary.avgSleepMinutes, false)}`
                   : isEn
                   ? 'No sleep data'
                   : 'ยังไม่มียอดนอน'}
@@ -314,8 +315,8 @@ export const WeekendWeeklySummaryCard: React.FC<WeekendWeeklySummaryCardProps> =
                     {isEn ? 'Sleep Range' : 'ช่วงเวลานอน'}
                   </div>
                   <div className="text-xs sm:text-sm font-bold font-mono-num text-[#1A2620] dark:text-[#EDF2EE] mt-0.5 leading-snug">
-                    {trends.minSleepHours !== null && trends.maxSleepHours !== null
-                      ? `${trends.minSleepHours}–${trends.maxSleepHours} ${isEn ? 'h' : 'ชม.'}`
+                    {trends.minSleepMinutes !== null && trends.maxSleepMinutes !== null
+                      ? `${formatSleepDuration(trends.minSleepMinutes, isEn)} – ${formatSleepDuration(trends.maxSleepMinutes, isEn)}`
                       : '—'}
                   </div>
                   {summary.sleepDaysCount > 0 && (

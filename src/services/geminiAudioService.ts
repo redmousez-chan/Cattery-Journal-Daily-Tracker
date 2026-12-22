@@ -414,6 +414,7 @@ export async function transcribeAudioViaGemini(params: {
 
     window.clearTimeout(timeoutId);
 
+    const isEn = params.language === 'en';
     const contentType = response.headers.get('content-type') || '';
     if (!contentType.includes('application/json')) {
       if (response.status === 413) {
@@ -421,7 +422,9 @@ export async function transcribeAudioViaGemini(params: {
           ok: false,
           statusCode: 413,
           fallbackReason: 'payload_too_large',
-          errorMessage: 'ไฟล์เสียงมีขนาดเกิน 1.5 MB กรุณาอัดเสียงให้สั้นลงแล้วลองใหม่อีกครั้งค่ะ',
+          errorMessage: isEn
+            ? 'Audio clip exceeds the 1.5 MB limit. Please record a shorter clip and try again.'
+            : 'ไฟล์เสียงมีขนาดเกิน 1.5 MB กรุณาอัดเสียงให้สั้นลงแล้วลองใหม่อีกครั้งค่ะ',
         };
       }
       if (response.status === 401) {
@@ -431,7 +434,11 @@ export async function transcribeAudioViaGemini(params: {
           statusCode: 401,
           fallbackReason: 'unauthorized',
           errorMessage: import.meta.env.DEV
-            ? 'ไม่ได้รับอนุญาตให้ใช้งานบริการถอดความเสียง (401)'
+            ? isEn
+              ? 'Unauthorized voice transcription request (401).'
+              : 'ไม่ได้รับอนุญาตให้ใช้งานบริการถอดความเสียง (401)'
+            : isEn
+            ? 'Voice transcription service is temporarily unavailable. Please try again or type instead.'
             : 'บริการถอดเสียงยังไม่พร้อมใช้งานในขณะนี้ กรุณาลองใหม่หรือพิมพ์ข้อความแทนค่ะ',
         };
       }
@@ -445,6 +452,8 @@ export async function transcribeAudioViaGemini(params: {
         errorMessage: !response.ok
           ? import.meta.env.DEV
             ? `Transcription server error (HTTP ${response.status})`
+            : isEn
+            ? 'Server temporarily unavailable. Could not transcribe audio right now—please retry or type instead.'
             : 'เซิร์ฟเวอร์ขัดข้องชั่วคราว ไม่สามารถถอดเสียงได้ในขณะนี้ กรุณาลองใหม่หรือพิมพ์ข้อความแทนค่ะ'
           : undefined,
       };
@@ -472,7 +481,12 @@ export async function transcribeAudioViaGemini(params: {
         statusCode: 401,
         fallbackReason: 'unauthorized',
         errorMessage: import.meta.env.DEV
-          ? apiError || 'ไม่ได้รับอนุญาตให้ใช้งานบริการถอดความเสียง (401)'
+          ? apiError ||
+            (isEn
+              ? 'Unauthorized voice transcription request (401).'
+              : 'ไม่ได้รับอนุญาตให้ใช้งานบริการถอดความเสียง (401)')
+          : isEn
+          ? 'Voice transcription service is temporarily unavailable. Please try again or type instead.'
           : 'บริการถอดเสียงยังไม่พร้อมใช้งานในขณะนี้ กรุณาลองใหม่หรือพิมพ์ข้อความแทนค่ะ',
       };
     }
@@ -482,7 +496,9 @@ export async function transcribeAudioViaGemini(params: {
         ok: false,
         statusCode: 413,
         fallbackReason: 'payload_too_large',
-        errorMessage: 'ไฟล์เสียงมีขนาดเกิน 1.5 MB กรุณาอัดเสียงให้สั้นลงแล้วลองใหม่อีกครั้งค่ะ',
+        errorMessage: isEn
+          ? 'Audio clip exceeds the 1.5 MB limit. Please record a shorter clip and try again.'
+          : 'ไฟล์เสียงมีขนาดเกิน 1.5 MB กรุณาอัดเสียงให้สั้นลงแล้วลองใหม่อีกครั้งค่ะ',
       };
     }
 
@@ -511,6 +527,8 @@ export async function transcribeAudioViaGemini(params: {
         fallbackReason: 'unconfigured',
         errorMessage: import.meta.env.DEV
           ? apiError
+          : isEn
+          ? 'Transcription server is temporarily unavailable. Please try again or type instead.'
           : 'เซิร์ฟเวอร์ขัดข้องชั่วคราว กรุณาลองใหม่หรือพิมพ์ข้อความแทนค่ะ',
       };
     }
@@ -533,6 +551,8 @@ export async function transcribeAudioViaGemini(params: {
       fallbackReason: 'upstream_error',
       errorMessage: import.meta.env.DEV
         ? rawUpstream
+        : isEn
+        ? 'Server temporarily unavailable. Could not transcribe audio—please try again or type instead.'
         : 'เซิร์ฟเวอร์ขัดข้องชั่วคราว ไม่สามารถถอดเสียงได้ กรุณาลองใหม่หรือพิมพ์ข้อความแทนค่ะ',
     };
   } catch (err: unknown) {

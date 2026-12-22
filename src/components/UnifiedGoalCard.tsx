@@ -36,6 +36,7 @@ import type {
 import {
   formatHealthSyncTimestamp,
   inferHealthConnectMetricForGoal,
+  resolveSleepMinutes,
 } from '../services/weatherAndHealth';
 import {
   getFamilyGoalPeriodStatus,
@@ -241,7 +242,7 @@ export const UnifiedGoalCard: React.FC<UnifiedGoalCardProps> = (props) => {
         healthMetric === 'steps'
           ? exactTodayHealthRec?.steps ?? todayLog?.googleFitSteps
           : healthMetric === 'sleep'
-          ? exactTodayHealthRec?.sleepHours ?? todayLog?.sleepHours
+          ? resolveSleepMinutes(exactTodayHealthRec) ?? resolveSleepMinutes(todayLog) ?? undefined
           : healthMetric === 'workout'
           ? exactTodayHealthRec?.workoutMinutes ?? todayLog?.workoutMinutes
           : undefined;

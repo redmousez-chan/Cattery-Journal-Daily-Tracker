@@ -190,7 +190,7 @@ export async function syncScheduledPhoneNotifications(
         id: ID_CAT_FEEDING,
         title: isEn ? '🐟 Cat Feeding & Care Time!' : '🐟 ได้เวลาเช็กอาหารน้องแมวแล้ว!',
         body: isEn
-          ? 'Drop by your Cat Sanctuary to pet and feed your companion cats.'
+          ? 'Drop by your Cat House to pet and feed your companion cats.'
           : 'แวะเข้าไปลูบหัวและป้อนอาหารให้น้องแมวในบ้านแมวกันเถอะ 🐾',
         channelId,
         schedule: {

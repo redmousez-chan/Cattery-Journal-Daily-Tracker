@@ -21,6 +21,7 @@ import {
   LineChart as LineChartIcon,
   Lock,
   Moon,
+  PenLine,
   Printer,
   RefreshCw,
   Search,
@@ -45,17 +46,18 @@ import {
   YAxis,
 } from 'recharts';
 import type { AppState, BuJoEntry, Goal } from '../types/journal';
-import { DIMENSION_MAP, formatLocalDateKey, getTagLabel } from '../data/dimensions';
+import { DIMENSION_MAP, formatLocalDateKey, getFinanceCategoryLabel, getTagLabel } from '../data/dimensions';
 import { getLogicalTodayDate, getLogicalTodayKey } from '../utils/logicalDate';
 import type { NativeHealthConnectSyncResult } from '../services/healthConnectService';
 import {
   HEALTH_DIARY_NOTE_TAG,
-  formatSleepHoursReadable,
+  formatSleepDuration,
   inferHealthConnectMetricForGoal,
   isHealthConnectMetricCompatibleWithUnit,
 } from '../services/weatherAndHealth';
 import { isActivePersonalGoal } from '../utils/goalPeriod';
 import {
+  formatHealthSourceLabel,
   getEffectiveDailyHealthMetrics,
   summarizeTransactions,
 } from '../utils/journalMetrics';
@@ -90,6 +92,7 @@ interface HistoryInsightsModalProps {
   isAndroidNativeHealthConnect?: boolean;
   isPro?: boolean;
   onRequestPro?: (reason: ProPaywallReason) => void;
+  onOpenManualHealthEntry?: (dateKey?: string) => void;
   onSaveHealthToDiary?: (dateKey: string) => {
     saved: boolean;
     updated: boolean;
@@ -356,6 +359,7 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
   isAndroidNativeHealthConnect = false,
   isPro = true,
   onRequestPro,
+  onOpenManualHealthEntry,
   onSaveHealthToDiary,
   onActionToast,
 }) => {
@@ -1016,27 +1020,30 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
   }, [activityDays]);
 
   const sleepDays = useMemo(() => {
+    const targetMinutes = Math.round(sleepTarget * 60);
     return dateKeys.map((dk) => {
       const metrics = getEffectiveDailyHealthMetrics(dk, state.dailyLogs, state.healthData);
+      const sleepMinutes = metrics.sleepMinutesOrZero;
       const sleepHours = metrics.sleepHoursOrZero;
       return {
         date: dk,
         axisLabel: formatAxisDate(dk, isEn),
+        sleepMinutes,
         sleepHours,
-        metTarget: sleepHours >= sleepTarget && sleepHours > 0,
+        metTarget: sleepMinutes >= targetMinutes && sleepMinutes > 0,
       };
     });
   }, [dateKeys, state.healthData, state.dailyLogs, isEn, sleepTarget]);
 
   const sleepStats = useMemo(() => {
-    const logged = sleepDays.filter((d) => d.sleepHours > 0);
-    const avgHours =
+    const logged = sleepDays.filter((d) => d.sleepMinutes > 0);
+    const avgMinutes =
       logged.length > 0
-        ? Math.round((logged.reduce((s, d) => s + d.sleepHours, 0) / logged.length) * 10) / 10
+        ? Math.round(logged.reduce((s, d) => s + d.sleepMinutes, 0) / logged.length)
         : 0;
-    const bestHours = Math.max(0, ...sleepDays.map((d) => d.sleepHours));
+    const bestMinutes = Math.max(0, ...sleepDays.map((d) => d.sleepMinutes));
     const hitNights = sleepDays.filter((d) => d.metTarget).length;
-    return { loggedCount: logged.length, avgHours, bestHours, hitNights };
+    return { loggedCount: logged.length, avgMinutes, bestMinutes, hitNights };
   }, [sleepDays]);
 
   const savedHealthDiaryDates = useMemo(() => {
@@ -1060,15 +1067,19 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
       .map((dk) => {
         const metrics = getEffectiveDailyHealthMetrics(dk, state.dailyLogs, state.healthData);
         const steps = metrics.stepsOrZero;
-        const sleepHours = metrics.sleepHoursOrZero;
+        const sleepMinutes = metrics.sleepMinutesOrZero;
         const workoutMinutes = metrics.workoutMinutesOrZero;
-        if (steps <= 0 && sleepHours <= 0 && workoutMinutes <= 0) return null;
+        if (steps <= 0 && sleepMinutes <= 0 && workoutMinutes <= 0) return null;
         return {
           date: dk,
           axisLabel: formatAxisDate(dk, isEn),
           steps,
-          sleepHours,
+          sleepMinutes,
           workoutMinutes,
+          overallSource: metrics.overallSource,
+          sleepSource: metrics.sleepSource,
+          stepsSource: metrics.stepsSource,
+          workoutSource: metrics.workoutSource,
           savedToDiary: savedHealthDiaryDates.has(dk),
         };
       })
@@ -1091,7 +1102,7 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
         bucket.income += safeAmt;
       } else if (tx.type === 'expense') {
         bucket.expense += safeAmt;
-        const cat = tx.category || (isEn ? 'Other' : 'อื่นๆ');
+        const cat = getFinanceCategoryLabel(tx.category || 'อื่นๆ', state.language);
         catMap.set(cat, (catMap.get(cat) || 0) + safeAmt);
       }
       byDateMap.set(tx.date, bucket);
@@ -1240,7 +1251,8 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
           'Date',
           'Steps',
           'WorkoutMinutes',
-          'SleepHours',
+          'SleepDuration',
+          'SleepMinutes',
           'MoodScore',
           'Income',
           'Expense',
@@ -1248,13 +1260,15 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
         ],
         ...dateKeys.map((dk) => {
           const log = state.dailyLogs[dk];
+          const health = getEffectiveDailyHealthMetrics(dk, state.dailyLogs, state.healthData);
           const entryCount = (state.bujoEntries || []).filter((e) => e.date === dk).length;
           const fin = txByDate.get(dk);
           return [
             dk,
-            String(log?.googleFitSteps ?? ''),
-            String(log?.workoutMinutes ?? ''),
-            String(log?.sleepHours ?? ''),
+            String(health.steps ?? ''),
+            String(health.workoutMinutes ?? ''),
+            health.sleepMinutes !== null ? formatSleepDuration(health.sleepMinutes, isEn) : '',
+            String(health.sleepMinutes ?? ''),
             String(log?.moodScore ?? ''),
             String(fin?.income ?? 0),
             String(fin?.expense ?? 0),
@@ -1348,10 +1362,14 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
             const log = state.dailyLogs[dk];
             const health = getEffectiveDailyHealthMetrics(dk, state.dailyLogs, state.healthData);
             const cnt = (state.bujoEntries || []).filter((e) => e.date === dk).length;
-            return `<tr><td>${escapeHtml(dk)}</td><td>${health.steps ?? '-'}</td><td>${health.sleepHours ?? '-'}</td><td>${log?.moodScore ?? '-'}</td><td>${cnt}</td></tr>`;
+            const sleepCell =
+              health.sleepMinutes !== null
+                ? escapeHtml(formatSleepDuration(health.sleepMinutes, isEn))
+                : '-';
+            return `<tr><td>${escapeHtml(dk)}</td><td>${health.steps ?? '-'}</td><td>${sleepCell}</td><td>${log?.moodScore ?? '-'}</td><td>${cnt}</td></tr>`;
           })
           .join('');
-        const htmlDoc = `<!DOCTYPE html><html lang="${isEn ? 'en' : 'th'}"><head><meta charset="utf-8"/><title>Cattery Journal Report</title><style>body{font-family:sans-serif;padding:24px;color:#1a2620;}h1{font-size:20px;margin:0 0 4px;}p{color:#5e6b63;margin:0 0 16px;font-size:13px;}.cards{display:flex;gap:12px;margin-bottom:16px;flex-wrap:wrap;}.card{border:1px solid #d7dfd9;border-radius:10px;padding:10px 14px;min-width:120px;}table{width:100%;border-collapse:collapse;font-size:12px;}th,td{border:1px solid #e2e7e3;padding:6px 8px;text-align:left;}th{background:#f2f6f3;}</style></head><body><h1>Cattery Journal — ${escapeHtml(topicTitle)}</h1><p>${escapeHtml(rangeLabel)}</p><div class="cards"><div class="card"><b>${isEn ? 'Entries' : 'บันทึก'}</b><div>${totalEntriesInRange}</div></div><div class="card"><b>${isEn ? 'Income' : 'รายรับ'}</b><div>฿${Math.round(totalIncome).toLocaleString(locale)}</div></div><div class="card"><b>${isEn ? 'Expense' : 'รายจ่าย'}</b><div>฿${Math.round(totalExpense).toLocaleString(locale)}</div></div><div class="card"><b>${isEn ? 'Saving' : 'เงินออม'}</b><div>฿${Math.round(totalSaving).toLocaleString(locale)}</div></div></div><table><thead><tr><th>${isEn ? 'Date' : 'วันที่'}</th><th>${isEn ? 'Steps' : 'ก้าวเดิน'}</th><th>${isEn ? 'Sleep (h)' : 'การนอน (ชม.)'}</th><th>${isEn ? 'Mood' : 'อารมณ์'}</th><th>${isEn ? 'Entries' : 'บันทึก'}</th></tr></thead><tbody>${tableRows}</tbody></table></body></html>`;
+        const htmlDoc = `<!DOCTYPE html><html lang="${isEn ? 'en' : 'th'}"><head><meta charset="utf-8"/><title>Cattery Journal Report</title><style>body{font-family:sans-serif;padding:24px;color:#1a2620;}h1{font-size:20px;margin:0 0 4px;}p{color:#5e6b63;margin:0 0 16px;font-size:13px;}.cards{display:flex;gap:12px;margin-bottom:16px;flex-wrap:wrap;}.card{border:1px solid #d7dfd9;border-radius:10px;padding:10px 14px;min-width:120px;}table{width:100%;border-collapse:collapse;font-size:12px;}th,td{border:1px solid #e2e7e3;padding:6px 8px;text-align:left;}th{background:#f2f6f3;}</style></head><body><h1>Cattery Journal — ${escapeHtml(topicTitle)}</h1><p>${escapeHtml(rangeLabel)}</p><div class="cards"><div class="card"><b>${isEn ? 'Entries' : 'บันทึก'}</b><div>${totalEntriesInRange}</div></div><div class="card"><b>${isEn ? 'Income' : 'รายรับ'}</b><div>฿${Math.round(totalIncome).toLocaleString(locale)}</div></div><div class="card"><b>${isEn ? 'Expense' : 'รายจ่าย'}</b><div>฿${Math.round(totalExpense).toLocaleString(locale)}</div></div><div class="card"><b>${isEn ? 'Saving' : 'เงินออม'}</b><div>฿${Math.round(totalSaving).toLocaleString(locale)}</div></div></div><table><thead><tr><th>${isEn ? 'Date' : 'วันที่'}</th><th>${isEn ? 'Steps' : 'ก้าวเดิน'}</th><th>${isEn ? 'Sleep' : 'การนอน'}</th><th>${isEn ? 'Mood' : 'อารมณ์'}</th><th>${isEn ? 'Entries' : 'บันทึก'}</th></tr></thead><tbody>${tableRows}</tbody></table></body></html>`;
         const fileName = `cattery-report-${startKey}-to-${endKey}.html`;
         const cachePath = `exports/${fileName}`;
         const writeRes = await Filesystem.writeFile({
@@ -2967,43 +2985,55 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
                   </button>
                 </div>
 
-                {isHealthConnectEnabled && onSyncNativeHealthConnect && (
-                  <button
-                    type="button"
-                    disabled={nativeHealthSyncBusy}
-                    onClick={() => {
-                      if (!isPro) {
-                        onRequestPro?.('sync');
-                        return;
-                      }
-                      void onSyncNativeHealthConnect(true);
-                    }}
-                    className={`min-h-[34px] px-3 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-60 transition-colors ${
-                      !isPro
-                        ? 'border-[#D99B38]/45 bg-[#FFF6E6] dark:bg-[#2B2314] text-[#9A6012] dark:text-[#F0B45A] hover:bg-[#FCEFD2] dark:hover:bg-[#352B19]'
-                        : 'border-[#2F6B4F]/35 bg-white dark:bg-[#17211C] text-[#2F6B4F] dark:text-[#7AC49D]'
-                    }`}
-                  >
-                    {!isPro ? (
-                      <Lock className="w-3.5 h-3.5 shrink-0" />
-                    ) : (
-                      <RefreshCw className={`w-3.5 h-3.5 ${nativeHealthSyncBusy ? 'animate-spin' : ''}`} />
-                    )}
-                    <span>
-                      {!isPro
-                        ? isEn
-                          ? 'Sync Health Connect · Pro'
-                          : 'ซิงก์ Health Connect · Pro'
-                        : isAndroidNativeHealthConnect
-                        ? isEn
-                          ? 'Sync Health Connect'
-                          : 'ซิงก์ Health Connect'
-                        : isEn
-                        ? 'Sync Health'
-                        : 'ซิงก์สุขภาพ'}
-                    </span>
-                  </button>
-                )}
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {onOpenManualHealthEntry && (
+                    <button
+                      type="button"
+                      onClick={() => onOpenManualHealthEntry(todayKey)}
+                      className="min-h-[34px] px-3 rounded-xl border border-black/10 dark:border-white/15 bg-white dark:bg-[#17211C] text-xs font-semibold text-[#324039] dark:text-[#D1DDD6] hover:border-[#2F6B4F] hover:text-[#2F6B4F] dark:hover:text-[#7AC49D] inline-flex items-center gap-1.5 transition-colors"
+                    >
+                      <PenLine className="w-3.5 h-3.5 shrink-0" />
+                      <span>{isEn ? 'Log Manually' : 'กรอกเอง'}</span>
+                    </button>
+                  )}
+                  {isHealthConnectEnabled && onSyncNativeHealthConnect && (
+                    <button
+                      type="button"
+                      disabled={nativeHealthSyncBusy}
+                      onClick={() => {
+                        if (!isPro) {
+                          onRequestPro?.('sync');
+                          return;
+                        }
+                        void onSyncNativeHealthConnect(true);
+                      }}
+                      className={`min-h-[34px] px-3 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-60 transition-colors ${
+                        !isPro
+                          ? 'border-[#D99B38]/45 bg-[#FFF6E6] dark:bg-[#2B2314] text-[#9A6012] dark:text-[#F0B45A] hover:bg-[#FCEFD2] dark:hover:bg-[#352B19]'
+                          : 'border-[#2F6B4F]/35 bg-white dark:bg-[#17211C] text-[#2F6B4F] dark:text-[#7AC49D]'
+                      }`}
+                    >
+                      {!isPro ? (
+                        <Lock className="w-3.5 h-3.5 shrink-0" />
+                      ) : (
+                        <RefreshCw className={`w-3.5 h-3.5 ${nativeHealthSyncBusy ? 'animate-spin' : ''}`} />
+                      )}
+                      <span>
+                        {!isPro
+                          ? isEn
+                            ? 'Sync Health Connect · Pro'
+                            : 'ซิงก์ Health Connect · Pro'
+                          : isAndroidNativeHealthConnect
+                          ? isEn
+                            ? 'Sync Health Connect'
+                            : 'ซิงก์ Health Connect'
+                          : isEn
+                          ? 'Sync Health'
+                          : 'ซิงก์สุขภาพ'}
+                      </span>
+                    </button>
+                  )}
+                </div>
               </div>
 
               <div
@@ -3128,23 +3158,45 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
                       <Activity className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D]" />
                       <span>
                         {isEn
-                          ? 'Daily Health Connect Records (On-Device)'
-                          : 'บันทึกสุขภาพรายวันจาก Health Connect (เฉพาะในเครื่อง)'}
+                          ? 'Daily Health Records (On-Device)'
+                          : 'บันทึกสุขภาพรายวัน (เฉพาะในเครื่อง)'}
                       </span>
                     </h3>
                     <span className="text-[10px] text-[#536159] dark:text-[#A6B4AB]">
-                      {isEn ? 'Tap to save a summary to Diary' : 'กดเพื่อสรุปบันทึกลงไดอารี่'}
+                      {isEn ? 'Tap to edit or save a summary to Journal' : 'กดแก้ไขหรือสรุปบันทึกลงไดอารี่'}
                     </span>
                   </div>
                   <div className="divide-y divide-black/6 dark:divide-white/8">
-                    {healthDailyCards.slice(0, 14).map((item) => (
+                    {healthDailyCards.slice(0, 14).map((item) => {
+                      const srcLabel = formatHealthSourceLabel(item.overallSource, isEn);
+                      return (
                       <div
                         key={`act-hc-${item.date}`}
                         className="py-2.5 first:pt-1 last:pb-0 flex flex-wrap items-center justify-between gap-2"
                       >
                         <div className="min-w-0 space-y-0.5">
-                          <div className="text-xs font-semibold text-[#1A2620] dark:text-white">
-                            {item.axisLabel}
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="text-xs font-semibold text-[#1A2620] dark:text-white">
+                              {item.axisLabel}
+                            </span>
+                            {item.overallSource && srcLabel && (
+                              <span
+                                className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md text-[9.5px] font-semibold leading-none ${
+                                  item.overallSource === 'manual'
+                                    ? 'bg-amber-500/12 text-amber-800 dark:text-amber-300 border border-amber-500/25'
+                                    : item.overallSource === 'health_connect'
+                                    ? 'bg-emerald-500/12 text-[#2F6B4F] dark:text-[#7AC49D] border border-emerald-500/25'
+                                    : 'bg-sky-500/12 text-sky-800 dark:text-sky-300 border border-sky-500/25'
+                                }`}
+                              >
+                                {item.overallSource === 'manual' ? (
+                                  <PenLine className="w-2.5 h-2.5 shrink-0" />
+                                ) : (
+                                  <RefreshCw className="w-2.5 h-2.5 shrink-0" />
+                                )}
+                                <span>{srcLabel}</span>
+                              </span>
+                            )}
                           </div>
                           <div className="text-[11px] font-mono-num text-[#536159] dark:text-[#A6B4AB] flex flex-wrap items-center gap-x-2 gap-y-0.5">
                             {item.steps > 0 && (
@@ -3152,9 +3204,9 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
                                 👟 {item.steps.toLocaleString(locale)} {isEn ? 'steps' : 'ก้าว'}
                               </span>
                             )}
-                            {item.sleepHours > 0 && (
+                            {item.sleepMinutes > 0 && (
                               <span>
-                                😴 {formatSleepHoursReadable(item.sleepHours, isEn)}
+                                😴 {formatSleepDuration(item.sleepMinutes, isEn)}
                               </span>
                             )}
                             {item.workoutMinutes > 0 && (
@@ -3164,31 +3216,45 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
                             )}
                           </div>
                         </div>
-                        {onSaveHealthToDiary && (
-                          <button
-                            type="button"
-                            onClick={() => onSaveHealthToDiary(item.date)}
-                            className={`min-h-[32px] px-2.5 rounded-xl text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap transition-colors ${
-                              item.savedToDiary
-                                ? 'bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D] border border-[#2F6B4F]/25 hover:bg-[#2F6B4F]/20'
-                                : 'bg-[#2F6B4F] hover:bg-[#24543D] text-white'
-                            }`}
-                          >
-                            {item.savedToDiary ? (
-                              <>
-                                <Check className="w-3 h-3 shrink-0" />
-                                <span>{isEn ? 'Saved · Update' : 'บันทึกแล้ว · อัปเดต'}</span>
-                              </>
-                            ) : (
-                              <>
-                                <BookOpen className="w-3 h-3 shrink-0" />
-                                <span>{isEn ? 'Save to Diary' : 'บันทึกลงไดอารี่'}</span>
-                              </>
-                            )}
-                          </button>
-                        )}
+                        <div className="flex items-center gap-1.5">
+                          {onOpenManualHealthEntry && (
+                            <button
+                              type="button"
+                              onClick={() => onOpenManualHealthEntry(item.date)}
+                              aria-label={isEn ? 'Edit manually' : 'แก้ไขข้อมูลเอง'}
+                              title={isEn ? 'Edit manually' : 'แก้ไขข้อมูลเอง'}
+                              className="min-h-[32px] min-w-[32px] px-2 rounded-xl border border-black/10 dark:border-white/15 bg-[#FAF8F4] dark:bg-white/5 text-[#536159] dark:text-[#A6B4AB] hover:border-[#2F6B4F] hover:text-[#2F6B4F] dark:hover:text-[#7AC49D] inline-flex items-center justify-center transition-colors"
+                            >
+                              <PenLine className="w-3 h-3 shrink-0" />
+                            </button>
+                          )}
+                          {onSaveHealthToDiary && (
+                            <button
+                              type="button"
+                              onClick={() => onSaveHealthToDiary(item.date)}
+                              className={`min-h-[32px] px-2.5 rounded-xl text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap transition-colors ${
+                                item.savedToDiary
+                                  ? 'bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D] border border-[#2F6B4F]/25 hover:bg-[#2F6B4F]/20'
+                                  : 'bg-[#2F6B4F] hover:bg-[#24543D] text-white'
+                              }`}
+                            >
+                              {item.savedToDiary ? (
+                                <>
+                                  <Check className="w-3 h-3 shrink-0" />
+                                  <span>{isEn ? 'Saved · Update' : 'บันทึกแล้ว · อัปเดต'}</span>
+                                </>
+                              ) : (
+                                <>
+                                  <BookOpen className="w-3 h-3 shrink-0" />
+                                  <span>{isEn ? 'Save to Journal' : 'บันทึกลงไดอารี่'}</span>
+                                </>
+                              )}
+                            </button>
+                          )}
+                        </div>
                       </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 </section>
               )}
@@ -3197,6 +3263,53 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
 
           {sourceGroup === 'presets' && activePreset === 'sleep' && (
             <div className="space-y-4">
+              {(onOpenManualHealthEntry || (isHealthConnectEnabled && onSyncNativeHealthConnect)) && (
+                <div className="flex flex-wrap items-center justify-end gap-1.5">
+                  {onOpenManualHealthEntry && (
+                    <button
+                      type="button"
+                      onClick={() => onOpenManualHealthEntry(todayKey)}
+                      className="min-h-[34px] px-3 rounded-xl border border-black/10 dark:border-white/15 bg-white dark:bg-[#17211C] text-xs font-semibold text-[#324039] dark:text-[#D1DDD6] hover:border-[#2F6B4F] hover:text-[#2F6B4F] dark:hover:text-[#7AC49D] inline-flex items-center gap-1.5 transition-colors"
+                    >
+                      <PenLine className="w-3.5 h-3.5 shrink-0" />
+                      <span>{isEn ? 'Log Sleep Manually' : 'กรอกเวลานอนเอง'}</span>
+                    </button>
+                  )}
+                  {isHealthConnectEnabled && onSyncNativeHealthConnect && (
+                    <button
+                      type="button"
+                      disabled={nativeHealthSyncBusy}
+                      onClick={() => {
+                        if (!isPro) {
+                          onRequestPro?.('sync');
+                          return;
+                        }
+                        void onSyncNativeHealthConnect(true);
+                      }}
+                      className={`min-h-[34px] px-3 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-60 transition-colors ${
+                        !isPro
+                          ? 'border-[#D99B38]/45 bg-[#FFF6E6] dark:bg-[#2B2314] text-[#9A6012] dark:text-[#F0B45A] hover:bg-[#FCEFD2] dark:hover:bg-[#352B19]'
+                          : 'border-[#2F6B4F]/35 bg-white dark:bg-[#17211C] text-[#2F6B4F] dark:text-[#7AC49D]'
+                      }`}
+                    >
+                      {!isPro ? (
+                        <Lock className="w-3.5 h-3.5 shrink-0" />
+                      ) : (
+                        <RefreshCw className={`w-3.5 h-3.5 ${nativeHealthSyncBusy ? 'animate-spin' : ''}`} />
+                      )}
+                      <span>
+                        {!isPro
+                          ? isEn
+                            ? 'Sync Health Connect · Pro'
+                            : 'ซิงก์ Health Connect · Pro'
+                          : isEn
+                          ? 'Sync Health Connect'
+                          : 'ซิงก์ Health Connect'}
+                      </span>
+                    </button>
+                  )}
+                </div>
+              )}
               <div
                 data-senior-kpi-list="true"
                 className="grid grid-cols-3 gap-2.5"
@@ -3205,8 +3318,10 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
                   <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
                     {isEn ? 'Avg Sleep' : 'นอนเฉลี่ย'}
                   </div>
-                  <div className="mt-1 text-lg font-mono-num font-bold tabular-nums">
-                    {sleepStats.avgHours > 0 ? `${sleepStats.avgHours} ${isEn ? 'h' : 'ชม.'}` : '—'}
+                  <div className="mt-1 text-base sm:text-lg font-mono-num font-bold tabular-nums">
+                    {sleepStats.avgMinutes > 0
+                      ? formatSleepDuration(sleepStats.avgMinutes, isEn)
+                      : '—'}
                   </div>
                 </div>
                 <div className="rounded-2xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 p-3.5">
@@ -3221,8 +3336,10 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
                   <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
                     {isEn ? 'Best Night' : 'มากสุด'}
                   </div>
-                  <div className="mt-1 text-lg font-mono-num font-bold tabular-nums">
-                    {sleepStats.bestHours > 0 ? `${sleepStats.bestHours} ${isEn ? 'h' : 'ชม.'}` : '—'}
+                  <div className="mt-1 text-base sm:text-lg font-mono-num font-bold tabular-nums">
+                    {sleepStats.bestMinutes > 0
+                      ? formatSleepDuration(sleepStats.bestMinutes, isEn)
+                      : '—'}
                   </div>
                 </div>
               </div>
@@ -3247,7 +3364,23 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
                           <ReferenceLine y={sleepTarget} stroke="#2F6B4F" strokeDasharray="4 4" strokeOpacity={0.7} />
                           <Tooltip
                             contentStyle={{ borderRadius: '12px', fontSize: '12px' }}
-                            formatter={(value) => [`${Number(value ?? 0)} ${isEn ? 'hrs' : 'ชม.'}`, isEn ? 'Sleep' : 'การนอน']}
+                            formatter={(value, _name, item) => {
+                              const payloadMins = (
+                                item as { payload?: { sleepMinutes?: number } } | undefined
+                              )?.payload?.sleepMinutes;
+                              const mins =
+                                typeof payloadMins === 'number' && Number.isFinite(payloadMins)
+                                  ? payloadMins
+                                  : Math.round(Number(value ?? 0) * 60);
+                              return [
+                                mins > 0
+                                  ? formatSleepDuration(mins, isEn)
+                                  : isEn
+                                  ? '0m'
+                                  : '0 น.',
+                                isEn ? 'Sleep' : 'การนอน',
+                              ];
+                            }}
                           />
                           <Bar dataKey="sleepHours" radius={[6, 6, 0, 0]}>
                             {sleepDays.slice(-31).map((entry) => (
@@ -3279,7 +3412,7 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
                 )}
               </section>
 
-              {healthDailyCards.filter((item) => item.sleepHours > 0).length > 0 && (
+              {healthDailyCards.filter((item) => item.sleepMinutes > 0).length > 0 && (
                 <section className="rounded-2xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 p-4 space-y-2.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h3 className="text-xs sm:text-sm font-bold flex items-center gap-1.5">
@@ -3287,25 +3420,46 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
                       <span>
                         {isEn
                           ? 'Daily Sleep & Health Records (On-Device)'
-                          : 'บันทึกการนอนรายวันจาก Health Connect (เฉพาะในเครื่อง)'}
+                          : 'บันทึกการนอนรายวัน (เฉพาะในเครื่อง)'}
                       </span>
                     </h3>
                   </div>
                   <div className="divide-y divide-black/6 dark:divide-white/8">
                     {healthDailyCards
-                      .filter((item) => item.sleepHours > 0)
+                      .filter((item) => item.sleepMinutes > 0)
                       .slice(0, 14)
-                      .map((item) => (
+                      .map((item) => {
+                        const sleepOrigin = item.sleepSource || item.overallSource;
+                        const sleepSrcLabel = formatHealthSourceLabel(sleepOrigin, isEn);
+                        return (
                         <div
                           key={`sleep-hc-${item.date}`}
                           className="py-2.5 first:pt-1 last:pb-0 flex flex-wrap items-center justify-between gap-2"
                         >
                           <div className="min-w-0 space-y-0.5">
-                            <div className="text-xs font-semibold text-[#1A2620] dark:text-white">
-                              {item.axisLabel}
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="text-xs font-semibold text-[#1A2620] dark:text-white">
+                                {item.axisLabel}
+                              </span>
+                              {sleepOrigin && sleepSrcLabel && (
+                                <span
+                                  className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md text-[9.5px] font-semibold leading-none ${
+                                    sleepOrigin === 'manual'
+                                      ? 'bg-amber-500/12 text-amber-800 dark:text-amber-300 border border-amber-500/25'
+                                      : 'bg-emerald-500/12 text-[#2F6B4F] dark:text-[#7AC49D] border border-emerald-500/25'
+                                  }`}
+                                >
+                                  {sleepOrigin === 'manual' ? (
+                                    <PenLine className="w-2.5 h-2.5 shrink-0" />
+                                  ) : (
+                                    <RefreshCw className="w-2.5 h-2.5 shrink-0" />
+                                  )}
+                                  <span>{sleepSrcLabel}</span>
+                                </span>
+                              )}
                             </div>
                             <div className="text-[11px] font-mono-num text-[#536159] dark:text-[#A6B4AB] flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                              <span>😴 {formatSleepHoursReadable(item.sleepHours, isEn)}</span>
+                              <span>😴 {formatSleepDuration(item.sleepMinutes, isEn)}</span>
                               {item.steps > 0 && (
                                 <span>
                                   👟 {item.steps.toLocaleString(locale)} {isEn ? 'steps' : 'ก้าว'}
@@ -3313,31 +3467,45 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
                               )}
                             </div>
                           </div>
-                          {onSaveHealthToDiary && (
-                            <button
-                              type="button"
-                              onClick={() => onSaveHealthToDiary(item.date)}
-                              className={`min-h-[32px] px-2.5 rounded-xl text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap transition-colors ${
-                                item.savedToDiary
-                                  ? 'bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D] border border-[#2F6B4F]/25 hover:bg-[#2F6B4F]/20'
-                                  : 'bg-[#2F6B4F] hover:bg-[#24543D] text-white'
-                              }`}
-                            >
-                              {item.savedToDiary ? (
-                                <>
-                                  <Check className="w-3 h-3 shrink-0" />
-                                  <span>{isEn ? 'Saved · Update' : 'บันทึกแล้ว · อัปเดต'}</span>
-                                </>
-                              ) : (
-                                <>
-                                  <BookOpen className="w-3 h-3 shrink-0" />
-                                  <span>{isEn ? 'Save to Diary' : 'บันทึกลงไดอารี่'}</span>
-                                </>
-                              )}
-                            </button>
-                          )}
+                          <div className="flex items-center gap-1.5">
+                            {onOpenManualHealthEntry && (
+                              <button
+                                type="button"
+                                onClick={() => onOpenManualHealthEntry(item.date)}
+                                aria-label={isEn ? 'Edit sleep manually' : 'แก้ไขเวลานอนเอง'}
+                                title={isEn ? 'Edit sleep manually' : 'แก้ไขเวลานอนเอง'}
+                                className="min-h-[32px] min-w-[32px] px-2 rounded-xl border border-black/10 dark:border-white/15 bg-[#FAF8F4] dark:bg-white/5 text-[#536159] dark:text-[#A6B4AB] hover:border-[#2F6B4F] hover:text-[#2F6B4F] dark:hover:text-[#7AC49D] inline-flex items-center justify-center transition-colors"
+                              >
+                                <PenLine className="w-3 h-3 shrink-0" />
+                              </button>
+                            )}
+                            {onSaveHealthToDiary && (
+                              <button
+                                type="button"
+                                onClick={() => onSaveHealthToDiary(item.date)}
+                                className={`min-h-[32px] px-2.5 rounded-xl text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap transition-colors ${
+                                  item.savedToDiary
+                                    ? 'bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D] border border-[#2F6B4F]/25 hover:bg-[#2F6B4F]/20'
+                                    : 'bg-[#2F6B4F] hover:bg-[#24543D] text-white'
+                                }`}
+                              >
+                                {item.savedToDiary ? (
+                                  <>
+                                    <Check className="w-3 h-3 shrink-0" />
+                                    <span>{isEn ? 'Saved · Update' : 'บันทึกแล้ว · อัปเดต'}</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <BookOpen className="w-3 h-3 shrink-0" />
+                                    <span>{isEn ? 'Save to Journal' : 'บันทึกลงไดอารี่'}</span>
+                                  </>
+                                )}
+                              </button>
+                            )}
+                          </div>
                         </div>
-                      ))}
+                        );
+                      })}
                   </div>
                 </section>
               )}
@@ -3431,7 +3599,9 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
                       {financeData.categories.map((cat) => (
                         <div key={cat.category} className="space-y-1">
                           <div className="flex items-start justify-between gap-2 text-xs">
-                            <span className="font-medium leading-snug break-words min-w-0">{cat.category}</span>
+                            <span className="font-medium leading-snug break-words min-w-0">
+                              {getFinanceCategoryLabel(cat.category, state.language)}
+                            </span>
                             <span className="font-mono-num tabular-nums whitespace-nowrap shrink-0 text-[#5E6B63] dark:text-[#98A69D]">
                               <strong className="text-[#1A2620] dark:text-white mr-1.5">
                                 {formatMoney(cat.amount)}

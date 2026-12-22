@@ -3,6 +3,7 @@ import {
   BiometricAuth,
   BiometryErrorType,
 } from '@aparajita/capacitor-biometric-auth';
+import type { AppLanguage } from '../types/journal';
 
 export const NATIVE_BIOMETRIC_CREDENTIAL_ID = 'capacitor-native-biometric';
 
@@ -192,7 +193,12 @@ function generateRandomBytes(length: number): Uint8Array {
   return bytes;
 }
 
-function formatNativeBiometricError(err: unknown, fallback: string): string {
+function formatNativeBiometricError(
+  err: unknown,
+  fallback: string,
+  language: AppLanguage = 'th'
+): string {
+  const isEn = language === 'en';
   const code =
     err && typeof err === 'object' && 'code' in err
       ? String((err as { code?: unknown }).code || '')
@@ -202,16 +208,24 @@ function formatNativeBiometricError(err: unknown, fallback: string): string {
     code === BiometryErrorType.systemCancel ||
     code === BiometryErrorType.appCancel
   ) {
-    return 'ยกเลิกการยืนยันตัวตนด้วยลายนิ้วมือ / ใบหน้า — คุณยังสามารถใช้รหัส PIN 4 หลักได้ตามปกติ';
+    return isEn
+      ? 'Fingerprint / Face ID verification cancelled — you can still use your 4-digit PIN.'
+      : 'ยกเลิกการยืนยันตัวตนด้วยลายนิ้วมือ / ใบหน้า — คุณยังสามารถใช้รหัส PIN 4 หลักได้ตามปกติ';
   }
   if (code === BiometryErrorType.biometryNotEnrolled) {
-    return 'ยังไม่ได้ตั้งค่าลายนิ้วมือหรือใบหน้าไว้ในเครื่อง กรุณาเพิ่มในหน้าตั้งค่าระบบของ Android ก่อนค่ะ';
+    return isEn
+      ? 'No fingerprint or Face ID is enrolled on this device yet. Please set it up in device settings first.'
+      : 'ยังไม่ได้ตั้งค่าลายนิ้วมือหรือใบหน้าไว้ในเครื่อง กรุณาเพิ่มในหน้าตั้งค่าระบบของ Android ก่อนค่ะ';
   }
   if (code === BiometryErrorType.biometryNotAvailable) {
-    return 'อุปกรณ์นี้ไม่รองรับเซ็นเซอร์สแกนลายนิ้วมือ / ใบหน้า กรุณาใช้รหัส PIN 4 หลักแทนค่ะ';
+    return isEn
+      ? 'This device does not support fingerprint or Face ID sensors. Please use your 4-digit PIN instead.'
+      : 'อุปกรณ์นี้ไม่รองรับเซ็นเซอร์สแกนลายนิ้วมือ / ใบหน้า กรุณาใช้รหัส PIN 4 หลักแทนค่ะ';
   }
   if (code === BiometryErrorType.biometryLockout) {
-    return 'สแกนไม่ผ่านหลายครั้ง ระบบล็อกชั่วคราว กรุณารอสักครู่หรือใช้รหัส PIN 4 หลักแทนค่ะ';
+    return isEn
+      ? 'Too many failed attempts. Biometrics are temporarily locked — please wait or use your 4-digit PIN.'
+      : 'สแกนไม่ผ่านหลายครั้ง ระบบล็อกชั่วคราว กรุณารอสักครู่หรือใช้รหัส PIN 4 หลักแทนค่ะ';
   }
   if (err instanceof Error && err.message.trim()) {
     console.error('[BiometricLock] Biometric error:', err);
@@ -222,7 +236,11 @@ function formatNativeBiometricError(err: unknown, fallback: string): string {
   return fallback;
 }
 
-export async function registerDeviceBiometric(displayName: string): Promise<string> {
+export async function registerDeviceBiometric(
+  displayName: string,
+  language: AppLanguage = 'th'
+): Promise<string> {
+  const isEn = language === 'en';
   // Native Android / iOS (Capacitor): verify hardware biometry via BiometricPrompt
   if (isNativeCapacitorPlatform()) {
     try {
@@ -230,19 +248,29 @@ export async function registerDeviceBiometric(displayName: string): Promise<stri
       if (!info?.isAvailable) {
         if (info?.code === BiometryErrorType.biometryNotEnrolled) {
           throw new Error(
-            'ยังไม่ได้ลงทะเบียนลายนิ้วมือหรือใบหน้าไว้ในเครื่อง Android กรุณาตั้งค่าในเครื่องก่อนแล้วลองใหม่ค่ะ'
+            isEn
+              ? 'No fingerprint or Face ID is registered on this device. Please set it up in system settings and try again.'
+              : 'ยังไม่ได้ลงทะเบียนลายนิ้วมือหรือใบหน้าไว้ในเครื่อง Android กรุณาตั้งค่าในเครื่องก่อนแล้วลองใหม่ค่ะ'
           );
         }
         throw new Error(
-          'อุปกรณ์นี้ยังไม่รองรับหรือยังไม่เปิดใช้การสแกนลายนิ้วมือ / ใบหน้า กรุณาใช้รหัส PIN 4 หลักแทนค่ะ'
+          isEn
+            ? 'Fingerprint / Face ID is unavailable on this device. Please use your 4-digit PIN instead.'
+            : 'อุปกรณ์นี้ยังไม่รองรับหรือยังไม่เปิดใช้การสแกนลายนิ้วมือ / ใบหน้า กรุณาใช้รหัส PIN 4 หลักแทนค่ะ'
         );
       }
 
       await BiometricAuth.authenticate({
-        reason: 'ยืนยันตัวตนเพื่อเข้าใช้งาน Cattery Journal',
-        androidTitle: 'เปิดใช้งานสแกนลายนิ้วมือ / ใบหน้า',
-        androidSubtitle: 'ยืนยันตัวตนเพื่อผูกกับสมุดบันทึก Cattery Journal',
-        cancelTitle: 'ยกเลิก',
+        reason: isEn
+          ? 'Verify your identity to access Cattery Journal'
+          : 'ยืนยันตัวตนเพื่อเข้าใช้งาน Cattery Journal',
+        androidTitle: isEn
+          ? 'Enable Fingerprint / Face ID'
+          : 'เปิดใช้งานสแกนลายนิ้วมือ / ใบหน้า',
+        androidSubtitle: isEn
+          ? 'Verify your identity to link with Cattery Journal'
+          : 'ยืนยันตัวตนเพื่อผูกกับสมุดบันทึก Cattery Journal',
+        cancelTitle: isEn ? 'Cancel' : 'ยกเลิก',
         allowDeviceCredential: true,
       });
 
@@ -251,7 +279,10 @@ export async function registerDeviceBiometric(displayName: string): Promise<stri
       throw new Error(
         formatNativeBiometricError(
           err,
-          'ไม่สามารถเปิดใช้งานสแกนลายนิ้วมือ / ใบหน้าบนเครื่องนี้ได้ กรุณาใช้รหัส PIN 4 หลักแทนค่ะ'
+          isEn
+            ? 'Could not enable fingerprint / Face ID on this device. Please use your 4-digit PIN instead.'
+            : 'ไม่สามารถเปิดใช้งานสแกนลายนิ้วมือ / ใบหน้าบนเครื่องนี้ได้ กรุณาใช้รหัส PIN 4 หลักแทนค่ะ',
+          language
         )
       );
     }
@@ -260,7 +291,9 @@ export async function registerDeviceBiometric(displayName: string): Promise<stri
   try {
     if (isAndroidWebView() || isInAppBrowser()) {
       throw new Error(
-        'เบราว์เซอร์หรือโหมดแอปนี้ไม่รองรับการสแกนลายนิ้วมือ / ใบหน้า กรุณาใช้รหัส PIN 4 หลักแทน'
+        isEn
+          ? 'This browser or app mode does not support fingerprint / Face ID. Please use your 4-digit PIN instead.'
+          : 'เบราว์เซอร์หรือโหมดแอปนี้ไม่รองรับการสแกนลายนิ้วมือ / ใบหน้า กรุณาใช้รหัส PIN 4 หลักแทน'
       );
     }
 
@@ -272,7 +305,9 @@ export async function registerDeviceBiometric(displayName: string): Promise<stri
       typeof navigator.credentials.create !== 'function'
     ) {
       throw new Error(
-        'อุปกรณ์หรือเบราว์เซอร์นี้ไม่รองรับการสแกนลายนิ้วมือ / ใบหน้า กรุณาใช้รหัส PIN 4 หลักแทน'
+        isEn
+          ? 'This device or browser does not support fingerprint / Face ID. Please use your 4-digit PIN instead.'
+          : 'อุปกรณ์หรือเบราว์เซอร์นี้ไม่รองรับการสแกนลายนิ้วมือ / ใบหน้า กรุณาใช้รหัส PIN 4 หลักแทน'
       );
     }
 
@@ -288,7 +323,9 @@ export async function registerDeviceBiometric(displayName: string): Promise<stri
         user: {
           id: userId as unknown as BufferSource,
           name: 'cattery-journal-owner',
-          displayName: (displayName || '').trim() || 'เจ้าของสมุดบันทึก Cattery Journal',
+          displayName:
+            (displayName || '').trim() ||
+            (isEn ? 'Cattery Journal Owner' : 'เจ้าของสมุดบันทึก Cattery Journal'),
         },
         pubKeyCredParams: [
           { alg: -7, type: 'public-key' },
@@ -304,41 +341,63 @@ export async function registerDeviceBiometric(displayName: string): Promise<stri
     })) as PublicKeyCredential | null;
 
     if (!credential || !credential.rawId) {
-      throw new Error('ไม่สามารถลงทะเบียนลายนิ้วมือ / ใบหน้าบนอุปกรณ์นี้ได้');
+      throw new Error(
+        isEn
+          ? 'Unable to register fingerprint / Face ID on this device.'
+          : 'ไม่สามารถลงทะเบียนลายนิ้วมือ / ใบหน้าบนอุปกรณ์นี้ได้'
+      );
     }
 
     const encodedId = toBase64Url(credential.rawId);
     if (!encodedId) {
-      throw new Error('ไม่สามารถบันทึกรหัสยืนยันตัวตนของอุปกรณ์นี้ได้');
+      throw new Error(
+        isEn
+          ? 'Unable to save biometric credential for this device.'
+          : 'ไม่สามารถบันทึกรหัสยืนยันตัวตนของอุปกรณ์นี้ได้'
+      );
     }
     return encodedId;
   } catch (err: any) {
     if (err?.name === 'NotAllowedError') {
       throw new Error(
-        'ยกเลิกหรืออุปกรณ์ไม่อนุญาตการสแกนลายนิ้วมือ / ใบหน้า — คุณยังสามารถใช้รหัส PIN 4 หลักได้ตามปกติ'
+        isEn
+          ? 'Fingerprint / Face ID cancelled or not allowed — you can still use your 4-digit PIN.'
+          : 'ยกเลิกหรืออุปกรณ์ไม่อนุญาตการสแกนลายนิ้วมือ / ใบหน้า — คุณยังสามารถใช้รหัส PIN 4 หลักได้ตามปกติ'
       );
     }
     if (err?.name === 'SecurityError' || err?.name === 'NotSupportedError') {
       throw new Error(
-        'เบราว์เซอร์นี้ไม่รองรับการสแกนลายนิ้วมือ / ใบหน้า กรุณาใช้รหัส PIN 4 หลักแทน'
+        isEn
+          ? 'This browser does not support fingerprint / Face ID. Please use your 4-digit PIN instead.'
+          : 'เบราว์เซอร์นี้ไม่รองรับการสแกนลายนิ้วมือ / ใบหน้า กรุณาใช้รหัส PIN 4 หลักแทน'
       );
     }
     throw new Error(
       err?.message ||
-        'อุปกรณ์หรือเบราว์เซอร์นี้ไม่รองรับการสแกนลายนิ้วมือ / ใบหน้า กรุณาใช้รหัส PIN 4 หลักแทน'
+        (isEn
+          ? 'This device or browser does not support fingerprint / Face ID. Please use your 4-digit PIN instead.'
+          : 'อุปกรณ์หรือเบราว์เซอร์นี้ไม่รองรับการสแกนลายนิ้วมือ / ใบหน้า กรุณาใช้รหัส PIN 4 หลักแทน')
     );
   }
 }
 
-export async function verifyDeviceBiometric(credentialId: string): Promise<boolean> {
+export async function verifyDeviceBiometric(
+  credentialId: string,
+  language: AppLanguage = 'th'
+): Promise<boolean> {
+  const isEn = language === 'en';
   // Native Android / iOS (Capacitor): invoke native BiometricPrompt directly
   if (isNativeCapacitorPlatform()) {
     try {
       await BiometricAuth.authenticate({
-        reason: 'ยืนยันตัวตนเพื่อเข้าใช้งาน Cattery Journal',
-        androidTitle: 'ปลดล็อก Cattery Journal',
-        androidSubtitle: 'สแกนลายนิ้วมือหรือใบหน้าเพื่อเข้าใช้งาน',
-        cancelTitle: 'ใช้รหัส PIN แทน',
+        reason: isEn
+          ? 'Verify your identity to access Cattery Journal'
+          : 'ยืนยันตัวตนเพื่อเข้าใช้งาน Cattery Journal',
+        androidTitle: isEn ? 'Unlock Cattery Journal' : 'ปลดล็อก Cattery Journal',
+        androidSubtitle: isEn
+          ? 'Use fingerprint or Face ID to continue'
+          : 'สแกนลายนิ้วมือหรือใบหน้าเพื่อเข้าใช้งาน',
+        cancelTitle: isEn ? 'Use PIN instead' : 'ใช้รหัส PIN แทน',
         allowDeviceCredential: true,
       });
       return true;
@@ -346,7 +405,10 @@ export async function verifyDeviceBiometric(credentialId: string): Promise<boole
       throw new Error(
         formatNativeBiometricError(
           err,
-          'ไม่สามารถปลดล็อกด้วยลายนิ้วมือ / ใบหน้าได้ กรุณาใช้รหัส PIN 4 หลักแทน'
+          isEn
+            ? 'Could not unlock with fingerprint / Face ID. Please use your 4-digit PIN instead.'
+            : 'ไม่สามารถปลดล็อกด้วยลายนิ้วมือ / ใบหน้าได้ กรุณาใช้รหัส PIN 4 หลักแทน',
+          language
         )
       );
     }
@@ -362,13 +424,21 @@ export async function verifyDeviceBiometric(credentialId: string): Promise<boole
       !navigator.credentials ||
       typeof navigator.credentials.get !== 'function'
     ) {
-      throw new Error('อุปกรณ์หรือเบราว์เซอร์นี้ไม่รองรับการสแกนลายนิ้วมือ กรุณาใช้รหัส PIN 4 หลักแทน');
+      throw new Error(
+        isEn
+          ? 'This device or browser does not support fingerprint unlock. Please use your 4-digit PIN instead.'
+          : 'อุปกรณ์หรือเบราว์เซอร์นี้ไม่รองรับการสแกนลายนิ้วมือ กรุณาใช้รหัส PIN 4 หลักแทน'
+      );
     }
 
     const challenge = generateRandomBytes(32);
     const rawId = fromBase64Url(credentialId);
     if (rawId.byteLength === 0) {
-      throw new Error('ข้อมูลการสแกนนิ้วของเครื่องนี้ไม่สมบูรณ์ กรุณาใช้รหัส PIN 4 หลักแทน');
+      throw new Error(
+        isEn
+          ? 'Biometric credential data on this device is incomplete. Please use your 4-digit PIN instead.'
+          : 'ข้อมูลการสแกนนิ้วของเครื่องนี้ไม่สมบูรณ์ กรุณาใช้รหัส PIN 4 หลักแทน'
+      );
     }
 
     const assertion = await navigator.credentials.get({
@@ -388,12 +458,18 @@ export async function verifyDeviceBiometric(credentialId: string): Promise<boole
     return Boolean(assertion);
   } catch (err: any) {
     if (err?.name === 'NotAllowedError') {
-      throw new Error('การยืนยันตัวตนถูกยกเลิกหรือไม่สำเร็จ กรุณาลองใหม่หรือใช้รหัส PIN 4 หลัก');
+      throw new Error(
+        isEn
+          ? 'Verification cancelled or failed. Please try again or use your 4-digit PIN.'
+          : 'การยืนยันตัวตนถูกยกเลิกหรือไม่สำเร็จ กรุณาลองใหม่หรือใช้รหัส PIN 4 หลัก'
+      );
     }
     console.error('[BiometricLock] Verification failed:', err);
     throw new Error(
       import.meta.env.DEV && err?.message
         ? err.message
+        : isEn
+        ? 'Could not unlock with fingerprint / Face ID. Please use your 4-digit PIN.'
         : 'ไม่สามารถปลดล็อกด้วยลายนิ้วมือ / ใบหน้าได้ กรุณาใช้รหัส PIN 4 หลัก'
     );
   }

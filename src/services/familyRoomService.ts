@@ -40,6 +40,7 @@ import {
   getLogicalTodayKey,
 } from '../utils/logicalDate';
 import type {
+  AppLanguage,
   CatCoat,
   FamilyCheerMessage,
   FamilyJoinRequest,
@@ -146,9 +147,12 @@ function logAndThrowFamilyFirestoreError(
   error: unknown,
   operationType: OperationType,
   path: string,
-  actionTh: string,
-  extraHintTh?: string
+  action: { th: string; en: string },
+  language: AppLanguage = 'th',
+  extraHint?: { th: string; en: string }
 ): never {
+  const isEn = language === 'en';
+  const actionText = isEn ? action.en : action.th;
   const currentUser = auth?.currentUser;
   const activeCfg = getActiveFirebaseConfig();
   const code = extractFirestoreErrorCode(error);
@@ -177,40 +181,58 @@ function logAndThrowFamilyFirestoreError(
   });
 
   const isDev = Boolean(import.meta.env.DEV);
-  const diag = `โปรเจกต์: ${activeCfg.projectId || '-'} · DB: ${activeCfg.databaseId}`;
+  const diag = isEn
+    ? `Project: ${activeCfg.projectId || '-'} · DB: ${activeCfg.databaseId}`
+    : `โปรเจกต์: ${activeCfg.projectId || '-'} · DB: ${activeCfg.databaseId}`;
   const rawSuffix = rawMessage ? ` | ${rawMessage.slice(0, 180)}` : '';
   const devTail = isDev ? ` [${code}]${rawSuffix} (${diag})` : '';
 
   if (code === 'permission-denied') {
     const verifyHint =
       currentUser && !currentUser.emailVerified
-        ? ' (กรุณายืนยันอีเมลของบัญชี Google ก่อนใช้งาน)'
+        ? isEn
+          ? ' (Please verify your Google account email first)'
+          : ' (กรุณายืนยันอีเมลของบัญชี Google ก่อนใช้งาน)'
         : '';
-    const detail = extraHintTh
-      ? `${extraHintTh}`
+    const detail = extraHint
+      ? isEn
+        ? extraHint.en
+        : extraHint.th
+      : isEn
+      ? 'Permission denied. Please check your sign-in status and try again.'
       : 'ยังไม่มีสิทธิ์ดำเนินการนี้ กรุณาตรวจสอบการเข้าสู่ระบบแล้วลองใหม่อีกครั้ง';
-    throw new Error(`${actionTh}${verifyHint} — ${detail}${devTail}`);
+    throw new Error(`${actionText}${verifyHint} — ${detail}${devTail}`);
   }
 
   if (code === 'not-found') {
     throw new Error(
-      `${actionTh} — ไม่พบข้อมูลที่ต้องการบนเซิร์ฟเวอร์ กรุณาลองใหม่อีกครั้ง${devTail}`
+      isEn
+        ? `${actionText} — Requested data was not found on the server. Please try again.${devTail}`
+        : `${actionText} — ไม่พบข้อมูลที่ต้องการบนเซิร์ฟเวอร์ กรุณาลองใหม่อีกครั้ง${devTail}`
     );
   }
 
   if (code === 'unavailable' || code === 'deadline-exceeded') {
     throw new Error(
-      `${actionTh} — ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้ กรุณาตรวจสอบอินเทอร์เน็ตแล้วลองใหม่อีกครั้ง${devTail}`
+      isEn
+        ? `${actionText} — Could not connect to the server. Please check your internet connection and try again.${devTail}`
+        : `${actionText} — ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้ กรุณาตรวจสอบอินเทอร์เน็ตแล้วลองใหม่อีกครั้ง${devTail}`
     );
   }
 
   if (code === 'unauthenticated') {
     throw new Error(
-      `${actionTh} — เซสชัน Google หมดอายุ กรุณาออกจากระบบแล้วเข้าสู่ระบบใหม่${devTail}`
+      isEn
+        ? `${actionText} — Your Google session expired. Please sign out and sign in again.${devTail}`
+        : `${actionText} — เซสชัน Google หมดอายุ กรุณาออกจากระบบแล้วเข้าสู่ระบบใหม่${devTail}`
     );
   }
 
-  throw new Error(`${actionTh} กรุณาลองใหม่อีกครั้ง${devTail}`);
+  throw new Error(
+    isEn
+      ? `${actionText}. Please try again.${devTail}`
+      : `${actionText} กรุณาลองใหม่อีกครั้ง${devTail}`
+  );
 }
 
 export function generateRoomId(): string {
@@ -250,7 +272,11 @@ function extractIsoTimestamp(ts: unknown): string {
   return new Date().toISOString();
 }
 
-function sanitizeMemberProfile(profile: FamilyMemberProfile): FamilyMemberProfile {
+function sanitizeMemberProfile(
+  profile: FamilyMemberProfile,
+  language: AppLanguage = 'th'
+): FamilyMemberProfile {
+  const defaultMemberName = language === 'en' ? 'Family Member' : 'สมาชิกบ้านแมว';
   const privacy: FamilyPrivacySettings = {
     shareMood: Boolean(profile.privacy?.shareMood),
     shareRestDay: Boolean(profile.privacy?.shareRestDay),
@@ -260,7 +286,8 @@ function sanitizeMemberProfile(profile: FamilyMemberProfile): FamilyMemberProfil
   };
   const clean: FamilyMemberProfile = {
     uid: String(profile.uid || '').slice(0, 128),
-    displayName: String(profile.displayName || 'สมาชิกบ้านแมว').trim().slice(0, 60) || 'สมาชิกบ้านแมว',
+    displayName:
+      String(profile.displayName || defaultMemberName).trim().slice(0, 60) || defaultMemberName,
     avatarEmoji: String(profile.avatarEmoji || '🐱').slice(0, 16) || '🐱',
     role: profile.role === 'owner' ? 'owner' : 'member',
     status: profile.status === 'pending' ? 'pending' : 'approved',
@@ -313,7 +340,10 @@ function stripUndefinedDeep<T>(value: T): T {
   return value;
 }
 
-export function hydrateRoomDoc(data: Record<string, unknown>): FamilyRoom {
+export function hydrateRoomDoc(
+  data: Record<string, unknown>,
+  language: AppLanguage = 'th'
+): FamilyRoom {
   const safeData = data && typeof data === 'object' && !Array.isArray(data) ? data : {};
   const rawGoals = Array.isArray(safeData.sharedGoals)
     ? (safeData.sharedGoals.filter(
@@ -341,7 +371,9 @@ export function hydrateRoomDoc(data: Record<string, unknown>): FamilyRoom {
   return {
     roomId: String(safeData.roomId || ''),
     inviteCode: normalizeInviteCode(String(safeData.inviteCode || '')),
-    roomName: String(safeData.roomName || 'บ้านครอบครัวของเรา'),
+    roomName: String(
+      safeData.roomName || (language === 'en' ? 'Our Family Space' : 'บ้านครอบครัวของเรา')
+    ),
     ownerId: String(safeData.ownerId || ''),
     memberIds: rawMemberIds,
     members: rawMembers,
@@ -379,18 +411,25 @@ export function hydrateRoomDoc(data: Record<string, unknown>): FamilyRoom {
 export async function createCloudFamilyRoom(
   user: CloudUserProfile,
   roomName: string,
-  ownerProfile: FamilyMemberProfile
+  ownerProfile: FamilyMemberProfile,
+  language: AppLanguage = 'th'
 ): Promise<FamilyRoom> {
+  const isEn = language === 'en';
   if (!db) {
     const activeCfg = getActiveFirebaseConfig();
     console.error('[FamilyRoom] Cloud database unavailable:', activeCfg);
     throw new Error(
       import.meta.env.DEV
-        ? `ยังไม่ได้เชื่อมต่อระบบคลาวด์ (โปรเจกต์: ${activeCfg.projectId || '-'} · DB: ${activeCfg.databaseId})`
+        ? isEn
+          ? `Cloud database is not connected (Project: ${activeCfg.projectId || '-'} · DB: ${activeCfg.databaseId})`
+          : `ยังไม่ได้เชื่อมต่อระบบคลาวด์ (โปรเจกต์: ${activeCfg.projectId || '-'} · DB: ${activeCfg.databaseId})`
+        : isEn
+        ? 'Could not connect to the server right now. Please try again.'
         : 'ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้ในขณะนี้ กรุณาลองใหม่อีกครั้ง'
     );
   }
-  const cleanName = roomName.trim().slice(0, 80) || 'บ้านแมวของเรา';
+  const cleanName =
+    roomName.trim().slice(0, 80) || (isEn ? 'Our Family Space' : 'บ้านแมวของเรา');
   const roomId = generateRoomId();
   let inviteCode = normalizeInviteCode(generateInviteCode(6));
 
@@ -406,14 +445,17 @@ export async function createCloudFamilyRoom(
     }
   }
 
-  const sanitizedOwner = sanitizeMemberProfile({
-    ...ownerProfile,
-    uid: user.uid,
-    role: 'owner',
-    status: 'approved',
-    joinedAt: new Date().toISOString(),
-    lastActiveAt: new Date().toISOString(),
-  });
+  const sanitizedOwner = sanitizeMemberProfile(
+    {
+      ...ownerProfile,
+      uid: user.uid,
+      role: 'owner',
+      status: 'approved',
+      joinedAt: new Date().toISOString(),
+      lastActiveAt: new Date().toISOString(),
+    },
+    language
+  );
 
   const roomPath = `${FAMILY_ROOMS_COLLECTION}/${roomId}`;
   const invitePath = `${FAMILY_INVITES_COLLECTION}/${inviteCode}`;
@@ -458,7 +500,11 @@ export async function createCloudFamilyRoom(
       error,
       OperationType.CREATE,
       `${roomPath} + ${invitePath}`,
-      'สร้างบ้านครอบครัวบนคลาวด์ไม่สำเร็จ'
+      {
+        th: 'สร้างบ้านครอบครัวบนคลาวด์ไม่สำเร็จ',
+        en: 'Could not create Family Space in the cloud',
+      },
+      language
     );
   }
 
@@ -472,23 +518,35 @@ export async function createCloudFamilyRoom(
         projectId: activeCfg.projectId,
         databaseId: activeCfg.databaseId,
       });
-      throw new Error(
+      const verifyErr = new Error(
         import.meta.env.DEV
-          ? `บันทึกรหัสเชิญ "${inviteCode}" ลงระบบคลาวด์ไม่สมบูรณ์ กรุณาลองใหม่อีกครั้ง (โปรเจกต์: ${
-              activeCfg.projectId || '-'
-            } · DB: ${activeCfg.databaseId})`
+          ? isEn
+            ? `Invite code "${inviteCode}" was not saved completely to the cloud. Please try again. (Project: ${
+                activeCfg.projectId || '-'
+              } · DB: ${activeCfg.databaseId})`
+            : `บันทึกรหัสเชิญ "${inviteCode}" ลงระบบคลาวด์ไม่สมบูรณ์ กรุณาลองใหม่อีกครั้ง (โปรเจกต์: ${
+                activeCfg.projectId || '-'
+              } · DB: ${activeCfg.databaseId})`
+          : isEn
+          ? `Invite code "${inviteCode}" could not be saved completely. Please try again.`
           : `บันทึกรหัสเชิญ "${inviteCode}" ไม่สมบูรณ์ กรุณาลองใหม่อีกครั้ง`
       );
+      verifyErr.name = 'FAMILY_INVITE_VERIFY_ERROR';
+      throw verifyErr;
     }
   } catch (error) {
-    if (error instanceof Error && error.message.includes('บันทึกรหัสเชิญ')) {
+    if (error instanceof Error && error.name === 'FAMILY_INVITE_VERIFY_ERROR') {
       throw error;
     }
     logAndThrowFamilyFirestoreError(
       error,
       OperationType.GET,
       invitePath,
-      `ยืนยันรหัสเชิญ "${inviteCode}" บนคลาวด์ไม่สำเร็จ`
+      {
+        th: `ยืนยันรหัสเชิญ "${inviteCode}" บนคลาวด์ไม่สำเร็จ`,
+        en: `Could not verify invite code "${inviteCode}" on the cloud`,
+      },
+      language
     );
   }
 
@@ -519,18 +577,27 @@ export async function createCloudFamilyRoom(
  */
 export async function ensureCloudFamilyInviteDoc(
   user: CloudUserProfile,
-  room: FamilyRoom
+  room: FamilyRoom,
+  language: AppLanguage = 'th'
 ): Promise<{ ok: boolean; error?: string }> {
+  const isEn = language === 'en';
   if (!db || !user?.uid || !room?.roomId || room.ownerId !== user.uid) {
     return { ok: true };
   }
   const code = normalizeInviteCode(room.inviteCode || '');
   if (code.length < 6) {
-    return { ok: false, error: 'รหัสเชิญบ้านครอบครัวไม่สมบูรณ์ (น้อยกว่า 6 ตัวอักษร)' };
+    return {
+      ok: false,
+      error: isEn
+        ? 'Family Space invite code is invalid (fewer than 6 characters).'
+        : 'รหัสเชิญบ้านครอบครัวไม่สมบูรณ์ (น้อยกว่า 6 ตัวอักษร)',
+    };
   }
 
   const activeCfg = getActiveFirebaseConfig();
-  const diag = `โปรเจกต์: ${activeCfg.projectId || '-'} · DB: ${activeCfg.databaseId}`;
+  const diag = isEn
+    ? `Project: ${activeCfg.projectId || '-'} · DB: ${activeCfg.databaseId}`
+    : `โปรเจกต์: ${activeCfg.projectId || '-'} · DB: ${activeCfg.databaseId}`;
   const inviteRef = doc(db, FAMILY_INVITES_COLLECTION, code);
   try {
     const snap = await getDocFromServer(inviteRef);
@@ -542,14 +609,22 @@ export async function ensureCloudFamilyInviteDoc(
     return {
       ok: false,
       error: import.meta.env.DEV
-        ? `ตรวจสอบรหัสเชิญ "${code}" บนเซิร์ฟเวอร์ไม่สำเร็จ [${errCode}]${
-            rawMsg ? `: ${rawMsg.slice(0, 120)}` : ''
-          } (${diag})`
+        ? isEn
+          ? `Failed to verify invite code "${code}" on server [${errCode}]${
+              rawMsg ? `: ${rawMsg.slice(0, 120)}` : ''
+            } (${diag})`
+          : `ตรวจสอบรหัสเชิญ "${code}" บนเซิร์ฟเวอร์ไม่สำเร็จ [${errCode}]${
+              rawMsg ? `: ${rawMsg.slice(0, 120)}` : ''
+            } (${diag})`
+        : isEn
+        ? `Unable to verify invite code "${code}" right now. Please try again.`
         : `ไม่สามารถตรวจสอบรหัสเชิญ "${code}" ได้ชั่วคราว กรุณาลองใหม่อีกครั้ง`,
     };
   }
 
-  const cleanRoomName = String(room.roomName || 'บ้านแมวของเรา').trim().slice(0, 80) || 'บ้านแมวของเรา';
+  const defaultRoomName = isEn ? 'Our Family Space' : 'บ้านแมวของเรา';
+  const cleanRoomName =
+    String(room.roomName || defaultRoomName).trim().slice(0, 80) || defaultRoomName;
   const safeMemberCount = Math.max(
     1,
     Math.min(MAX_FAMILY_MEMBERS, (room.memberIds || []).length || 1)
@@ -571,9 +646,15 @@ export async function ensureCloudFamilyInviteDoc(
     return {
       ok: false,
       error: import.meta.env.DEV
-        ? `ยังไม่ได้บันทึกรหัสเชิญ "${code}" [${errCode}]${
-            rawMsg ? `: ${rawMsg.slice(0, 120)}` : ''
-          } (${diag})`
+        ? isEn
+          ? `Invite code "${code}" could not be saved [${errCode}]${
+              rawMsg ? `: ${rawMsg.slice(0, 120)}` : ''
+            } (${diag})`
+          : `ยังไม่ได้บันทึกรหัสเชิญ "${code}" [${errCode}]${
+              rawMsg ? `: ${rawMsg.slice(0, 120)}` : ''
+            } (${diag})`
+        : isEn
+        ? `Could not sync invite code "${code}" right now. Please try again.`
         : `ยังไม่สามารถซิงก์รหัสเชิญ "${code}" ได้ชั่วคราว กรุณาลองใหม่อีกครั้ง`,
     };
   }
@@ -582,15 +663,19 @@ export async function ensureCloudFamilyInviteDoc(
 function hydrateJoinRequestDoc(
   data: Record<string, unknown>,
   fallbackRoomId: string,
-  fallbackUid: string
+  fallbackUid: string,
+  language: AppLanguage = 'th'
 ): FamilyJoinRequest {
+  const isEn = language === 'en';
+  const defaultMemberName = isEn ? 'Family Member' : 'สมาชิกบ้านแมว';
+  const defaultRoomName = isEn ? 'Our Family Space' : 'บ้านครอบครัวของเรา';
   const safe = data && typeof data === 'object' && !Array.isArray(data) ? data : {};
   const rawProfile =
     safe.profile && typeof safe.profile === 'object' && !Array.isArray(safe.profile)
       ? (safe.profile as FamilyMemberProfile)
       : ({
           uid: String(safe.uid || fallbackUid),
-          displayName: String(safe.displayName || 'สมาชิกบ้านแมว'),
+          displayName: String(safe.displayName || defaultMemberName),
           avatarEmoji: String(safe.avatarEmoji || '🐱'),
           role: 'member',
           status: 'pending',
@@ -603,8 +688,8 @@ function hydrateJoinRequestDoc(
     uid: String(safe.uid || fallbackUid),
     roomId: String(safe.roomId || fallbackRoomId),
     inviteCode: String(safe.inviteCode || ''),
-    roomName: String(safe.roomName || 'บ้านครอบครัวของเรา'),
-    displayName: String(safe.displayName || rawProfile.displayName || 'สมาชิกบ้านแมว'),
+    roomName: String(safe.roomName || defaultRoomName),
+    displayName: String(safe.displayName || rawProfile.displayName || defaultMemberName),
     avatarEmoji: String(safe.avatarEmoji || rawProfile.avatarEmoji || '🐱'),
     status: 'pending',
     profile: rawProfile,
@@ -626,26 +711,37 @@ export type RequestJoinFamilyResult =
 export async function requestJoinCloudFamilyRoomByCode(
   user: CloudUserProfile,
   rawInviteCode: string,
-  memberProfile: FamilyMemberProfile
+  memberProfile: FamilyMemberProfile,
+  language: AppLanguage = 'th'
 ): Promise<RequestJoinFamilyResult> {
+  const isEn = language === 'en';
   if (!db) {
     const activeCfg = getActiveFirebaseConfig();
     console.error('[FamilyRoom] Cloud database unavailable for join:', activeCfg);
     throw new Error(
       import.meta.env.DEV
-        ? `ยังไม่ได้เชื่อมต่อระบบคลาวด์ (โปรเจกต์: ${activeCfg.projectId || '-'} · DB: ${activeCfg.databaseId})`
+        ? isEn
+          ? `Cloud database is not connected (Project: ${activeCfg.projectId || '-'} · DB: ${activeCfg.databaseId})`
+          : `ยังไม่ได้เชื่อมต่อระบบคลาวด์ (โปรเจกต์: ${activeCfg.projectId || '-'} · DB: ${activeCfg.databaseId})`
+        : isEn
+        ? 'Could not connect to the server right now. Please try again.'
         : 'ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้ในขณะนี้ กรุณาลองใหม่อีกครั้ง'
     );
   }
   const code = normalizeInviteCode(rawInviteCode);
   if (code.length < 6) {
-    throw new Error('กรุณากรอกรหัสบ้านครอบครัวอย่างน้อย 6 ตัวอักษร');
+    throw new Error(
+      isEn
+        ? 'Please enter a Family Space invite code of at least 6 characters.'
+        : 'กรุณากรอกรหัสบ้านครอบครัวอย่างน้อย 6 ตัวอักษร'
+    );
   }
 
   const activeCfg = getActiveFirebaseConfig();
   const invitePath = `${FAMILY_INVITES_COLLECTION}/${code}`;
   let roomId = '';
-  let roomName = 'บ้านครอบครัวของเรา';
+  const defaultRoomName = isEn ? 'Our Family Space' : 'บ้านครอบครัวของเรา';
+  let roomName = defaultRoomName;
   let ownerId = '';
   let inviteMemberCount: number | null = null;
   try {
@@ -657,38 +753,54 @@ export async function requestJoinCloudFamilyRoomByCode(
         projectId: activeCfg.projectId,
         databaseId: activeCfg.databaseId,
       });
-      throw new Error(
+      const notFoundErr = new Error(
         import.meta.env.DEV
-          ? `ไม่พบบ้านครอบครัวจากรหัส "${code}" กรุณาตรวจสอบรหัสอีกครั้ง (โปรเจกต์: ${
-              activeCfg.projectId || '-'
-            } · DB: ${activeCfg.databaseId})`
+          ? isEn
+            ? `No Family Space found for code "${code}". Please check the code again. (Project: ${
+                activeCfg.projectId || '-'
+              } · DB: ${activeCfg.databaseId})`
+            : `ไม่พบบ้านครอบครัวจากรหัส "${code}" กรุณาตรวจสอบรหัสอีกครั้ง (โปรเจกต์: ${
+                activeCfg.projectId || '-'
+              } · DB: ${activeCfg.databaseId})`
+          : isEn
+          ? `No Family Space found for code "${code}". Please check the code and try again.`
           : `ไม่พบบ้านครอบครัวจากรหัส "${code}" กรุณาตรวจสอบรหัสอีกครั้ง`
       );
+      notFoundErr.name = 'FAMILY_INVITE_NOT_FOUND';
+      throw notFoundErr;
     }
     const invData = inviteSnap.data() || {};
     roomId = String(invData.roomId || '').trim();
     roomName =
-      String(invData.roomName || 'บ้านครอบครัวของเรา')
+      String(invData.roomName || defaultRoomName)
         .trim()
-        .slice(0, 80) || 'บ้านครอบครัวของเรา';
+        .slice(0, 80) || defaultRoomName;
     ownerId = String(invData.ownerId || '').trim();
     if (typeof invData.memberCount === 'number' && Number.isFinite(invData.memberCount)) {
       inviteMemberCount = Math.floor(invData.memberCount);
     }
   } catch (error) {
-    if (error instanceof Error && error.message.includes('ไม่พบบ้านครอบครัวจากรหัส')) {
+    if (error instanceof Error && error.name === 'FAMILY_INVITE_NOT_FOUND') {
       throw error;
     }
     logAndThrowFamilyFirestoreError(
       error,
       OperationType.GET,
       invitePath,
-      `ตรวจสอบรหัสบ้าน "${code}" ไม่สำเร็จ`
+      {
+        th: `ตรวจสอบรหัสบ้าน "${code}" ไม่สำเร็จ`,
+        en: `Could not verify invite code "${code}"`,
+      },
+      language
     );
   }
 
   if (!roomId) {
-    throw new Error(`ข้อมูลรหัสเชิญ "${code}" ไม่สมบูรณ์ (ไม่พบ roomId)`);
+    throw new Error(
+      isEn
+        ? `Invite code "${code}" data is incomplete (missing roomId).`
+        : `ข้อมูลรหัสเชิญ "${code}" ไม่สมบูรณ์ (ไม่พบ roomId)`
+    );
   }
 
   // If the user is already the Host or an already-approved member of this house, reconnect cleanly
@@ -696,7 +808,7 @@ export async function requestJoinCloudFamilyRoomByCode(
   try {
     const existingRoomSnap = await getDocFromServer(roomRef);
     if (existingRoomSnap.exists()) {
-      const hydrated = hydrateRoomDoc(existingRoomSnap.data() as Record<string, unknown>);
+      const hydrated = hydrateRoomDoc(existingRoomSnap.data() as Record<string, unknown>, language);
       if (hydrated.ownerId === user.uid || hydrated.memberIds.includes(user.uid)) {
         return { outcome: 'already_member', room: hydrated };
       }
@@ -706,22 +818,31 @@ export async function requestJoinCloudFamilyRoomByCode(
   }
 
   if (ownerId && ownerId === user.uid) {
-    throw new Error('คุณเป็นเจ้าของบ้านหลังนี้อยู่แล้ว');
+    throw new Error(
+      isEn ? 'You are already the host of this Family Space.' : 'คุณเป็นเจ้าของบ้านหลังนี้อยู่แล้ว'
+    );
   }
 
   if (inviteMemberCount !== null && inviteMemberCount >= MAX_FAMILY_MEMBERS) {
-    throw new Error('บ้านนี้มีสมาชิกครบ 7 คนแล้ว ไม่สามารถเข้าร่วมเพิ่มได้');
+    throw new Error(
+      isEn
+        ? 'This Family Space is full (7/7 members) and cannot accept more members.'
+        : 'บ้านนี้มีสมาชิกครบ 7 คนแล้ว ไม่สามารถเข้าร่วมเพิ่มได้'
+    );
   }
 
   const nowIso = new Date().toISOString();
-  const sanitizedMember = sanitizeMemberProfile({
-    ...memberProfile,
-    uid: user.uid,
-    role: 'member',
-    status: 'pending',
-    joinedAt: nowIso,
-    lastActiveAt: nowIso,
-  });
+  const sanitizedMember = sanitizeMemberProfile(
+    {
+      ...memberProfile,
+      uid: user.uid,
+      role: 'member',
+      status: 'pending',
+      joinedAt: nowIso,
+      lastActiveAt: nowIso,
+    },
+    language
+  );
 
   const requestPath = `${FAMILY_ROOMS_COLLECTION}/${roomId}/${FAMILY_JOIN_REQUESTS_SUBCOLLECTION}/${user.uid}`;
   const requestRef = doc(
@@ -768,8 +889,15 @@ export async function requestJoinCloudFamilyRoomByCode(
       error,
       OperationType.CREATE,
       requestPath,
-      'ส่งคำขอเข้าร่วมบ้านไม่สำเร็จ',
-      'อาจเกิดจากบ้านมีสมาชิกครบ 7 คนแล้ว หรือบัญชียังไม่ได้ยืนยันอีเมล กรุณาตรวจสอบแล้วลองใหม่อีกครั้ง'
+      {
+        th: 'ส่งคำขอเข้าร่วมบ้านไม่สำเร็จ',
+        en: 'Could not send join request',
+      },
+      language,
+      {
+        th: 'อาจเกิดจากบ้านมีสมาชิกครบ 7 คนแล้ว หรือบัญชียังไม่ได้ยืนยันอีเมล กรุณาตรวจสอบแล้วลองใหม่อีกครั้ง',
+        en: 'This Family Space may already be full (7/7 members) or your email is not verified yet. Please check and try again.',
+      }
     );
   }
 
@@ -787,13 +915,18 @@ export async function requestJoinCloudFamilyRoomByCode(
 export async function joinCloudFamilyRoomByCode(
   user: CloudUserProfile,
   rawInviteCode: string,
-  memberProfile: FamilyMemberProfile
+  memberProfile: FamilyMemberProfile,
+  language: AppLanguage = 'th'
 ): Promise<FamilyRoom> {
-  const res = await requestJoinCloudFamilyRoomByCode(user, rawInviteCode, memberProfile);
+  const res = await requestJoinCloudFamilyRoomByCode(user, rawInviteCode, memberProfile, language);
   if (res.outcome === 'already_member') {
     return res.room;
   }
-  throw new Error('ส่งคำขอเข้าร่วมแล้ว รอเจ้าของบ้านอนุมัติ');
+  throw new Error(
+    language === 'en'
+      ? 'Join request sent. Waiting for host approval.'
+      : 'ส่งคำขอเข้าร่วมแล้ว รอเจ้าของบ้านอนุมัติ'
+  );
 }
 
 export async function cancelCloudFamilyJoinRequest(
@@ -891,29 +1024,45 @@ export function subscribeCloudFamilyJoinRequests(
 
 export async function approveCloudFamilyJoinRequest(
   room: FamilyRoom,
-  request: FamilyJoinRequest
+  request: FamilyJoinRequest,
+  language: AppLanguage = 'th'
 ): Promise<FamilyMemberProfile> {
+  const isEn = language === 'en';
   if (!db || !room?.roomId || !request?.uid) {
-    throw new Error('ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้ในขณะนี้ กรุณาลองใหม่อีกครั้ง');
+    throw new Error(
+      isEn
+        ? 'Could not connect to the server right now. Please try again.'
+        : 'ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้ในขณะนี้ กรุณาลองใหม่อีกครั้ง'
+    );
   }
   const currentCount = getApprovedFamilyMemberCount(room);
   const alreadyMember = (room.memberIds || []).includes(request.uid);
   if (!alreadyMember && currentCount >= MAX_FAMILY_MEMBERS) {
-    throw new Error('สมาชิกครบ 7/7 คนแล้ว ลบสมาชิกเก่าออกก่อนจึงจะอนุมัติคนใหม่ได้');
+    throw new Error(
+      isEn
+        ? 'Member limit reached (7/7). Please remove an existing member before approving a new one.'
+        : 'สมาชิกครบ 7/7 คนแล้ว ลบสมาชิกเก่าออกก่อนจึงจะอนุมัติคนใหม่ได้'
+    );
   }
 
   const nowIso = new Date().toISOString();
-  const approvedProfile = sanitizeMemberProfile({
-    ...(request.profile || ({} as FamilyMemberProfile)),
-    uid: request.uid,
-    displayName: request.displayName || request.profile?.displayName || 'สมาชิกบ้านแมว',
-    avatarEmoji: request.avatarEmoji || request.profile?.avatarEmoji || '🐱',
-    role: 'member',
-    status: 'approved',
-    joinedAt: nowIso,
-    lastActiveAt: nowIso,
-    privacy: request.profile?.privacy || { ...DEFAULT_FAMILY_PRIVACY },
-  });
+  const approvedProfile = sanitizeMemberProfile(
+    {
+      ...(request.profile || ({} as FamilyMemberProfile)),
+      uid: request.uid,
+      displayName:
+        request.displayName ||
+        request.profile?.displayName ||
+        (isEn ? 'Family Member' : 'สมาชิกบ้านแมว'),
+      avatarEmoji: request.avatarEmoji || request.profile?.avatarEmoji || '🐱',
+      role: 'member',
+      status: 'approved',
+      joinedAt: nowIso,
+      lastActiveAt: nowIso,
+      privacy: request.profile?.privacy || { ...DEFAULT_FAMILY_PRIVACY },
+    },
+    language
+  );
 
   const roomRef = doc(db, FAMILY_ROOMS_COLLECTION, room.roomId);
   const reqRef = doc(
@@ -964,11 +1113,19 @@ export async function approveCloudFamilyJoinRequest(
 
 export async function removeCloudFamilyMember(
   room: FamilyRoom,
-  targetUid: string
+  targetUid: string,
+  language: AppLanguage = 'th'
 ): Promise<void> {
+  const isEn = language === 'en';
   if (!db || !room?.roomId || !targetUid) return;
   if (targetUid === room.ownerId) {
-    throw new Error('ไม่สามารถลบเจ้าของบ้านออกจากรายชื่อสมาชิกได้');
+    const ownerErr = new Error(
+      isEn
+        ? 'The host cannot be removed from the member list.'
+        : 'ไม่สามารถลบเจ้าของบ้านออกจากรายชื่อสมาชิกได้'
+    );
+    ownerErr.name = 'FAMILY_OWNER_IMMUTABLE';
+    throw ownerErr;
   }
 
   const roomPath = `${FAMILY_ROOMS_COLLECTION}/${room.roomId}`;
@@ -985,9 +1142,15 @@ export async function removeCloudFamilyMember(
       if (!roomSnap.exists()) return;
       const inviteSnap = inviteCandidateRef ? await tx.get(inviteCandidateRef) : null;
 
-      const liveRoom = hydrateRoomDoc(roomSnap.data() as Record<string, unknown>);
+      const liveRoom = hydrateRoomDoc(roomSnap.data() as Record<string, unknown>, language);
       if (targetUid === liveRoom.ownerId) {
-        throw new Error('ไม่สามารถลบเจ้าของบ้านออกจากรายชื่อสมาชิกได้');
+        const ownerErr = new Error(
+          isEn
+            ? 'The host cannot be removed from the member list.'
+            : 'ไม่สามารถลบเจ้าของบ้านออกจากรายชื่อสมาชิกได้'
+        );
+        ownerErr.name = 'FAMILY_OWNER_IMMUTABLE';
+        throw ownerErr;
       }
       if (!(liveRoom.memberIds || []).includes(targetUid)) return;
       const remainingMemberIds = (liveRoom.memberIds || []).filter((id) => id !== targetUid);
@@ -1003,7 +1166,7 @@ export async function removeCloudFamilyMember(
       }
     });
   } catch (error) {
-    if (error instanceof Error && error.message.includes('ไม่สามารถลบเจ้าของบ้าน')) {
+    if (error instanceof Error && error.name === 'FAMILY_OWNER_IMMUTABLE') {
       throw error;
     }
     handleFirestoreError(error, OperationType.UPDATE, roomPath);
@@ -1114,7 +1277,8 @@ export async function mutateCloudFamilyRoom(
       | 'totalCheersSent'
       | 'completedGoalsCount'
     >
-  >
+  >,
+  language: AppLanguage = 'th'
 ): Promise<void> {
   if (!db || !roomId) return;
   const path = `${FAMILY_ROOMS_COLLECTION}/${roomId}`;
@@ -1122,7 +1286,9 @@ export async function mutateCloudFamilyRoom(
     updatedAt: serverTimestamp(),
   };
   if (patch.roomName !== undefined) {
-    cleanPatch.roomName = patch.roomName.trim().slice(0, 80) || 'บ้านแมวของเรา';
+    cleanPatch.roomName =
+      patch.roomName.trim().slice(0, 80) ||
+      (language === 'en' ? 'Our Family Space' : 'บ้านแมวของเรา');
   }
   if (patch.sharedGoals !== undefined) {
     cleanPatch.sharedGoals = stripUndefinedDeep(patch.sharedGoals.slice(0, 100));
@@ -1328,20 +1494,25 @@ export async function cleanupUserCloudFamilyRoomsOnReset(
 export function createLocalRoomObject(
   ownerUid: string,
   roomName: string,
-  ownerProfile: FamilyMemberProfile
+  ownerProfile: FamilyMemberProfile,
+  language: AppLanguage = 'th'
 ): FamilyRoom {
+  const isEn = language === 'en';
   const nowIso = new Date().toISOString();
-  const cleanOwner = sanitizeMemberProfile({
-    ...ownerProfile,
-    uid: ownerUid,
-    role: 'owner',
-    joinedAt: nowIso,
-    lastActiveAt: nowIso,
-  });
+  const cleanOwner = sanitizeMemberProfile(
+    {
+      ...ownerProfile,
+      uid: ownerUid,
+      role: 'owner',
+      joinedAt: nowIso,
+      lastActiveAt: nowIso,
+    },
+    language
+  );
   return {
     roomId: generateRoomId(),
     inviteCode: normalizeInviteCode(generateInviteCode(6)),
-    roomName: roomName.trim().slice(0, 80) || 'บ้านแมวของเรา',
+    roomName: roomName.trim().slice(0, 80) || (isEn ? 'Our Family Space' : 'บ้านแมวของเรา'),
     ownerId: ownerUid,
     memberIds: [ownerUid],
     members: {
@@ -1358,32 +1529,36 @@ export function createLocalRoomObject(
   };
 }
 
-export function buildNewSharedGoal(input: {
-  title: string;
-  description?: string;
-  dimension: LifeDimension;
-  unit: string;
-  targetTotal: number;
-  dailyStepHint?: number;
-  targetDate: string;
-  catCoat: CatCoat;
-  createdByUid: string;
-  createdByName: string;
-}): FamilySharedGoal {
+export function buildNewSharedGoal(
+  input: {
+    title: string;
+    description?: string;
+    dimension: LifeDimension;
+    unit: string;
+    targetTotal: number;
+    dailyStepHint?: number;
+    targetDate: string;
+    catCoat: CatCoat;
+    createdByUid: string;
+    createdByName: string;
+  },
+  language: AppLanguage = 'th'
+): FamilySharedGoal {
+  const isEn = language === 'en';
   const nowIso = new Date().toISOString();
   return {
     id: `fgoal_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
     title: input.title.trim().slice(0, 100),
     description: input.description?.trim().slice(0, 200) || undefined,
     dimension: input.dimension,
-    unit: input.unit.trim().slice(0, 24) || 'ครั้ง',
+    unit: input.unit.trim().slice(0, 24) || (isEn ? 'times' : 'ครั้ง'),
     targetTotal: Math.max(1, Math.round(input.targetTotal)),
     currentTotal: 0,
     dailyStepHint: input.dailyStepHint ? Math.max(1, Math.round(input.dailyStepHint)) : undefined,
     targetDate: input.targetDate,
     catCoat: input.catCoat,
     createdByUid: input.createdByUid,
-    createdByName: input.createdByName.trim().slice(0, 60) || 'สมาชิกบ้าน',
+    createdByName: input.createdByName.trim().slice(0, 60) || (isEn ? 'Member' : 'สมาชิกบ้าน'),
     contributions: {},
     completed: false,
     createdAt: nowIso,
@@ -1395,8 +1570,10 @@ export function applyGoalProgressToRoom(
   goalId: string,
   contributorUid: string,
   contributorName: string,
-  delta: number
+  delta: number,
+  language: AppLanguage = 'th'
 ): { nextRoom: FamilyRoom; justCompletedGoal?: FamilySharedGoal; newlyUnlockedCats: SecretCatId[] } {
+  const isEn = language === 'en';
   const safeDelta = Number.isFinite(Number(delta)) ? Number(delta) : 0;
   if (safeDelta === 0) {
     return { nextRoom: room, newlyUnlockedCats: [] };
@@ -1415,7 +1592,7 @@ export function applyGoalProgressToRoom(
     const nextContributions = {
       ...(goal.contributions || {}),
       [contributorUid]: {
-        displayName: contributorName.trim().slice(0, 60) || 'สมาชิกบ้าน',
+        displayName: contributorName.trim().slice(0, 60) || (isEn ? 'Member' : 'สมาชิกบ้าน'),
         amount: nextAmount,
         lastUpdatedAt: nowIso,
       },
@@ -1547,13 +1724,15 @@ export function applyGoalProgressToRoom(
 
 export function applyCheerToRoom(
   room: FamilyRoom,
-  cheerInput: Omit<FamilyCheerMessage, 'id' | 'createdAt'>
+  cheerInput: Omit<FamilyCheerMessage, 'id' | 'createdAt'>,
+  language: AppLanguage = 'th'
 ): { nextRoom: FamilyRoom; newlyUnlockedCats: SecretCatId[] } {
   const nowIso = new Date().toISOString();
   const cheer: FamilyCheerMessage = {
     id: `cheer_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
     fromUid: cheerInput.fromUid,
-    fromName: cheerInput.fromName.trim().slice(0, 60) || 'สมาชิกบ้าน',
+    fromName:
+      cheerInput.fromName.trim().slice(0, 60) || (language === 'en' ? 'Member' : 'สมาชิกบ้าน'),
     toUid: cheerInput.toUid,
     toName: cheerInput.toName?.trim().slice(0, 60),
     emoji: cheerInput.emoji.slice(0, 8) || '💛',

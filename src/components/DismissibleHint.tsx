@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import { PAGE_TIPS_RESET_EVENT } from '../utils/pageTips';
+import type { AppLanguage } from '../types/journal';
 
 export const DISMISSIBLE_HINT_PREFIX = 'cattery_hint_';
 
@@ -9,6 +10,8 @@ export interface DismissibleHintProps {
   storageKey: string;
   /** Short, single-line usage hint text */
   text: string;
+  /** Optional UI language (falls back to document.documentElement.lang) */
+  language?: AppLanguage;
   /** Accessible label for the dismiss button */
   dismissLabel?: string;
   /** Optional extra classes for the outer flex row */
@@ -28,10 +31,16 @@ function isHintDismissed(storageKey: string): boolean {
 export const DismissibleHint: React.FC<DismissibleHintProps> = ({
   storageKey,
   text,
-  dismissLabel = 'ปิดคำแนะนำ',
+  language,
+  dismissLabel,
   className = '',
   textClassName = 'text-[#5E6B63]/85 dark:text-[#98A69D]/85',
 }) => {
+  const isEn =
+    language !== undefined
+      ? language === 'en'
+      : typeof document !== 'undefined' && document.documentElement.lang === 'en';
+  const resolvedDismissLabel = dismissLabel ?? (isEn ? 'Dismiss tip' : 'ปิดคำแนะนำ');
   const [dismissed, setDismissed] = useState<boolean>(() => isHintDismissed(storageKey));
 
   useEffect(() => {
@@ -67,8 +76,8 @@ export const DismissibleHint: React.FC<DismissibleHintProps> = ({
       <button
         type="button"
         onClick={handleDismiss}
-        aria-label={dismissLabel}
-        title={dismissLabel}
+        aria-label={resolvedDismissLabel}
+        title={resolvedDismissLabel}
         className="shrink-0 w-5 h-5 -mr-0.5 rounded-full flex items-center justify-center opacity-70 hover:opacity-100 hover:bg-black/6 dark:hover:bg-white/10 transition-colors cursor-pointer"
       >
         <X className="w-3 h-3" strokeWidth={2.25} />

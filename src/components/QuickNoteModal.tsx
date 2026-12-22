@@ -542,7 +542,7 @@ export const QuickNoteModal: React.FC<QuickNoteModalProps> = ({
               className="hidden"
               onChange={async (e) => {
                 if (!e.target.files) return;
-                const imgs = await compressImageFiles(e.target.files, 4);
+                const imgs = await compressImageFiles(e.target.files, 4, 800, 0.78, language);
                 setImages((prev) => [...prev, ...imgs].slice(0, 4));
                 e.target.value = '';
               }}

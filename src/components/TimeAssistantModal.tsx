@@ -73,6 +73,7 @@ import {
 import {
   fetchLiveWeather,
   formatHealthSyncTimestamp,
+  formatSleepDuration,
   formatWeatherConditionDisplay,
   formatWeatherLocationDisplay,
   getLatestHealthRecordForDate,
@@ -80,8 +81,13 @@ import {
   isHealthConnectMetricCompatibleWithUnit,
   isWeatherSnapshotFresh,
   parseHealthExportFile,
+  resolveSleepMinutes,
 } from '../services/weatherAndHealth';
 import { isActivePersonalGoal } from '../utils/goalPeriod';
+import {
+  formatHealthSourceLabel,
+  getEffectiveDailyHealthMetrics,
+} from '../utils/journalMetrics';
 import { SaturdaySisterTarot } from './SaturdaySisterTarot';
 import { SubEmotionPicker } from './SubEmotionPicker';
 import { UnifiedSwipeCard } from './UnifiedSwipeCard';
@@ -685,7 +691,9 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
   );
   const [healthNoteInput, setHealthNoteInput] = useState('');
   const [sleepEditing, setSleepEditing] = useState(false);
-  const [sleepInput, setSleepInput] = useState(String(todayLog.sleepHours ?? 7.2));
+  const initialSleepMins = resolveSleepMinutes(todayLog) ?? 432;
+  const [sleepHoursDraft, setSleepHoursDraft] = useState(String(Math.floor(initialSleepMins / 60)));
+  const [sleepMinutesDraft, setSleepMinutesDraft] = useState(String(initialSleepMins % 60));
   const [customFocusNote, setCustomFocusNote] = useState('');
   const [, setFocusCardReopened] = useState(false);
 
@@ -763,7 +771,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
     });
     setQuickDailyNoteText('');
     setOpenQuickPanel(null);
-    showSaved(isEn ? 'Note saved to Daily Diary!' : 'บันทึกโน้ตลงสมุดวันนี้แล้ว!');
+    showSaved(isEn ? 'Note saved to Daily Journal!' : 'บันทึกโน้ตลงสมุดวันนี้แล้ว!');
   };
   const [bedtimeStepsEditing, setBedtimeStepsEditing] = useState(false);
   const [bedtimeStepsDraft, setBedtimeStepsDraft] = useState(
@@ -805,7 +813,12 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
       setDreamText('');
       setSelectedDreamTags(todayLog.dreamTags || []);
       setWakeFeeling(todayLog.wakeFeeling);
-      setSleepInput(String(todayLog.sleepHours ?? 7.2));
+      const openingSleepMins =
+        resolveSleepMinutes(healthData?.recordsByDate?.[dayKey]) ??
+        resolveSleepMinutes(todayLog) ??
+        432;
+      setSleepHoursDraft(String(Math.floor(openingSleepMins / 60)));
+      setSleepMinutesDraft(String(openingSleepMins % 60));
       setMoodReason(todayLog.moodReason || '');
       setBedtimeStory(todayLog.bedtimeStory || '');
       setMiddayText('');
@@ -851,7 +864,9 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
     normSchedule,
     todayLog.dreamTags,
     todayLog.wakeFeeling,
+    todayLog.sleepMinutes,
     todayLog.sleepHours,
+    healthData?.recordsByDate,
     todayLog.moodReason,
     todayLog.bedtimeStory,
   ]);
@@ -879,7 +894,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
   const refreshLiveWeatherNow = async (force = false) => {
     setWeatherLoading(true);
     try {
-      const w = await fetchLiveWeather({ force, requestPermission: true });
+      const w = await fetchLiveWeather({ force, requestPermission: true, language });
       setWeather(w);
       onUpdateDailyLog({ weatherSnapshot: w });
     } catch {
@@ -893,16 +908,25 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
 
   useEffect(() => {
     if (!isOpen) return;
-    if (isWeatherSnapshotFresh(todayLog.weatherSnapshot)) {
-      setWeather(todayLog.weatherSnapshot || null);
+    const snap = todayLog.weatherSnapshot;
+    const snapNeedsLangRefresh =
+      isEn && Boolean(snap?.locationLabel && /[\u0E00-\u0E7F]/.test(snap.locationLabel));
+    if (isWeatherSnapshotFresh(snap) && !snapNeedsLangRefresh) {
+      setWeather(snap || null);
       return;
     }
-    if (isWeatherSnapshotFresh(weather)) {
+    const localNeedsLangRefresh =
+      isEn && Boolean(weather?.locationLabel && /[\u0E00-\u0E7F]/.test(weather.locationLabel));
+    if (isWeatherSnapshotFresh(weather) && !localNeedsLangRefresh) {
       return;
     }
     let active = true;
     setWeatherLoading(true);
-    fetchLiveWeather({ force: false, requestPermission: true })
+    fetchLiveWeather({
+      force: snapNeedsLangRefresh || localNeedsLangRefresh,
+      requestPermission: true,
+      language,
+    })
       .then((w) => {
         if (!active) return;
         setWeather(w);
@@ -917,7 +941,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
     return () => {
       active = false;
     };
-  }, [isOpen, todayLog.weatherSnapshot]);
+  }, [isOpen, todayLog.weatherSnapshot, language, isEn]);
 
   if (!isOpen) return null;
 
@@ -1104,12 +1128,18 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
       ? todayLog.weatherSnapshot
       : null;
 
+  const todayEffectiveHealth = getEffectiveDailyHealthMetrics(
+    todayKey,
+    effectiveDailyLogs,
+    healthData
+  );
   const sisterChat = getSisterConversation({
     period,
     tone: adaptiveTone.tone,
     subEmotions: todayLog.subEmotions,
     isLateNight: lateNightNow,
-    sleepHours: todayLog.sleepHours,
+    sleepMinutes: todayEffectiveHealth.sleepMinutes ?? undefined,
+    sleepHours: todayEffectiveHealth.sleepHours ?? todayLog.sleepHours,
     isRestDay: Boolean(todayLog.restDay),
     dateKey: todayKey,
     language,
@@ -1430,7 +1460,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                 if (!file) return;
                 setHealthConnectBusy(true);
                 try {
-                  const parsed = await parseHealthExportFile(file, todayKey);
+                  const parsed = await parseHealthExportFile(file, todayKey, language);
                   onImportHealthConnect(parsed.records, {
                     source: parsed.sourceLabel,
                     fileName: file.name,
@@ -2045,9 +2075,9 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                     date: todayKey,
                     type: 'note',
                     content: noteContent,
-                    topic: 'ไพ่ทาโรต์',
+                    topic: isEn ? 'Tarot' : 'ไพ่ทาโรต์',
                     folder: 'หน้าหลัก',
-                    tags: ['ไพ่ทาโรต์', cardName],
+                    tags: [isEn ? 'Tarot' : 'ไพ่ทาโรต์', cardName],
                     dimension: 'mental',
                     reminderEnabled: false,
                   });
@@ -2495,7 +2525,9 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
             <>
           {/* MORNING (04:00 - 11:59) */}
           {period === 'morning' && (() => {
-            const sleepHrs = todayLog.sleepHours ?? 7.2;
+            const sleepMins = todayEffectiveHealth.sleepMinutes ?? 432;
+            const sleepOrigin = todayEffectiveHealth.sleepSource;
+            const sleepHrs = sleepMins / 60;
             const sleepQualityLabel = formatSleepQualityLabel(
               todayLog.sleepQuality ||
                 (sleepHrs >= 7.5 ? 'ดีมาก' : sleepHrs >= 6.5 ? 'ดี' : sleepHrs >= 6 ? 'ปานกลาง' : 'พักผ่อนน้อย'),
@@ -2508,6 +2540,22 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                 ? 'bg-amber-100 text-amber-800 dark:bg-amber-900/35 dark:text-amber-200 border-amber-200/80 dark:border-amber-500/30'
                 : 'bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D] border-[#2F6B4F]/25';
 
+            const parseDraftSleepMinutes = (): number | null => {
+              const hRaw = sleepHoursDraft.trim() === '' ? 0 : Number(sleepHoursDraft);
+              const mRaw = sleepMinutesDraft.trim() === '' ? 0 : Number(sleepMinutesDraft);
+              if (
+                !Number.isFinite(hRaw) ||
+                !Number.isFinite(mRaw) ||
+                hRaw < 0 ||
+                mRaw < 0 ||
+                mRaw > 59
+              ) {
+                return null;
+              }
+              const total = Math.round(hRaw) * 60 + Math.round(mRaw);
+              if (total <= 0 || total > 1440) return null;
+              return total;
+            };
 
             const handleToggleDreamTag = (tagId: string) => {
               setSelectedDreamTags((prev) =>
@@ -2516,8 +2564,9 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
             };
 
             const handleSaveSleepOnly = () => {
-              const parsedHrs = Number(sleepInput);
-              if (Number.isNaN(parsedHrs) || parsedHrs <= 0 || parsedHrs > 24) return;
+              const parsedMins = parseDraftSleepMinutes();
+              if (parsedMins === null) return;
+              const parsedHrs = parsedMins / 60;
               const nextQuality =
                 parsedHrs >= 7.5
                   ? 'ดีมาก'
@@ -2528,31 +2577,33 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                   : 'พักผ่อนน้อย';
 
               onUpdateDailyLog({
+                sleepMinutes: parsedMins,
                 sleepHours: parsedHrs,
                 sleepQuality: nextQuality,
-                sleepSource: isEn ? 'Watch / Manual' : 'บันทึกจากนาฬิกา/กรอกเอง',
+                sleepSource: isEn ? 'Manual' : 'กรอกเอง',
+                sleepDataSource: 'manual',
+                healthDataSource: 'manual',
                 wakeFeeling,
               });
 
               setSleepEditing(false);
-              const detail = `${parsedHrs} ${isEn ? 'hrs' : 'ชม.'} (${formatSleepQualityLabel(nextQuality, language)})`;
+              const durationText = formatSleepDuration(parsedMins, isEn);
+              const detail = `${durationText} (${formatSleepQualityLabel(nextQuality, language)})`;
               showSaved(
                 isEn
                   ? `Saved sleep duration (${detail})!`
                   : `บันทึกเวลาการนอนหลับแล้ว (${detail})!`
               );
               onActionToast?.(
-                isEn ? 'Sleep hours saved' : 'บันทึกเวลาการนอนหลับแล้ว',
+                isEn ? 'Sleep duration saved' : 'บันทึกเวลาการนอนหลับแล้ว',
                 detail
               );
             };
 
             const handleSaveSleepAndDream = () => {
-              const parsedHrs = Number(sleepInput);
-              const finalHrs =
-                !Number.isNaN(parsedHrs) && parsedHrs > 0 && parsedHrs <= 24
-                  ? parsedHrs
-                  : todayLog.sleepHours ?? 7.2;
+              const draftMins = parseDraftSleepMinutes();
+              const finalMins = draftMins !== null ? draftMins : sleepMins;
+              const finalHrs = finalMins / 60;
               const nextQuality =
                 finalHrs >= 7.5
                   ? 'ดีมาก'
@@ -2563,14 +2614,21 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                   : 'พักผ่อนน้อย';
 
               if (trackSleepEnabled !== false) {
+                const isManualEdit =
+                  sleepEditing ||
+                  (draftMins !== null && draftMins !== todayEffectiveHealth.sleepMinutes) ||
+                  sleepOrigin !== 'health_connect';
                 onUpdateDailyLog({
+                  sleepMinutes: finalMins,
                   sleepHours: finalHrs,
                   sleepQuality: nextQuality,
-                  sleepSource: sleepEditing
+                  sleepSource: isManualEdit
                     ? isEn
-                      ? 'Watch / Manual'
-                      : 'บันทึกจากนาฬิกา/กรอกเอง'
-                    : todayLog.sleepSource || (isEn ? 'Morning Sleep Log' : 'บันทึกการนอนตอนเช้า'),
+                      ? 'Manual'
+                      : 'กรอกเอง'
+                    : todayLog.sleepSource || 'Health Connect',
+                  sleepDataSource: isManualEdit ? 'manual' : 'health_connect',
+                  ...(isManualEdit ? { healthDataSource: 'manual' } : {}),
                   wakeFeeling,
                   dreamTags: selectedDreamTags,
                 });
@@ -2593,9 +2651,9 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                   date: todayKey,
                   type: 'dream',
                   content: dreamContent,
-                  topic: 'ความฝัน',
+                  topic: isEn ? 'Dream' : 'ความฝัน',
                   folder: 'หน้าหลัก',
-                  tags: Array.from(new Set(['ความฝัน', ...selectedDreamTags])),
+                  tags: Array.from(new Set([isEn ? 'Dream' : 'ความฝัน', ...selectedDreamTags])),
                   dimension: 'mental',
                   reminderEnabled: false,
                 });
@@ -2610,9 +2668,9 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                 ? WAKE_FEELING_OPTIONS.find((o) => o.id === wakeFeeling)
                 : undefined;
               const summaryParts = [
-                `${finalHrs} ${isEn ? 'h' : 'ชม.'}`,
+                formatSleepDuration(finalMins, isEn),
                 feelingLabel ? `${feelingLabel.emoji} ${isEn ? feelingLabel.labelEn : feelingLabel.labelTh}` : '',
-                trimmedDream || selectedDreamTags.length > 0 ? '#ความฝัน' : '',
+                trimmedDream || selectedDreamTags.length > 0 ? (isEn ? '#Dream' : '#ความฝัน') : '',
               ].filter(Boolean);
 
               showSaved(
@@ -2773,7 +2831,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                     <div className="flex flex-wrap items-center gap-2 min-w-0">
                       <Moon className="w-4 h-4 text-[var(--accent)] shrink-0" />
                       <span className="font-mono-num font-bold text-[#4A3525] dark:text-[#F4ECE4]">
-                        {sleepHrs} {isEn ? 'hrs' : 'ชม.'}
+                        {formatSleepDuration(sleepMins, isEn)}
                       </span>
                       <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${sleepBadgeStyle}`}>
                         {sleepQualityLabel}
@@ -2790,7 +2848,10 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                     <button
                       type="button"
                       onClick={() => {
-                        if (!sleepEditing) setSleepInput(String(todayLog.sleepHours ?? 7.2));
+                        if (!sleepEditing) {
+                          setSleepHoursDraft(String(Math.floor(sleepMins / 60)));
+                          setSleepMinutesDraft(String(sleepMins % 60));
+                        }
                         setSleepEditing(!sleepEditing);
                       }}
                       aria-label={
@@ -2840,17 +2901,23 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                   return (
                     <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-[#E5D4C1]/50 dark:border-white/8 text-[11px]">
                       <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-                        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-emerald-500/12 text-[#2F6B4F] dark:text-[#7AC49D] text-[10px] font-semibold">
+                        <span
+                          className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-semibold ${
+                            sleepOrigin === 'manual'
+                              ? 'bg-amber-500/12 text-amber-800 dark:text-amber-300 border border-amber-500/25'
+                              : 'bg-emerald-500/12 text-[#2F6B4F] dark:text-[#7AC49D]'
+                          }`}
+                        >
                           <Activity className="w-3 h-3 shrink-0" />
                           <span>
-                            {syncedAt
-                              ? isEn
-                                ? 'Synced from Health Connect'
-                                : 'ซิงก์จาก Health Connect'
+                            {sleepOrigin === 'manual'
+                              ? formatHealthSourceLabel('manual', isEn)
+                              : syncedAt
+                              ? formatHealthSourceLabel('health_connect', isEn)
                               : 'Health Connect'}
                           </span>
                         </span>
-                        {syncedAt && (
+                        {sleepOrigin !== 'manual' && syncedAt && (
                           <span className="text-[10px] text-[#7A5E48] dark:text-[#C8B7A6] font-mono-num">
                             {formatHealthSyncTimestamp(syncedAt, isEn)}
                           </span>
@@ -2942,35 +3009,55 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
 
                 {trackSleepEnabled !== false && sleepEditing && (
                   <div className="pt-2 border-t border-[#E5D4C1]/60 dark:border-white/10 flex flex-wrap items-center gap-2">
-                    <label className="flex items-center gap-1.5 text-xs">
-                      <span className="text-[#7A5E48] dark:text-[#C8B7A6]">
-                        {isEn ? 'Sleep (hrs):' : 'เวลานอนเมื่อคืน (ชม.):'}
-                      </span>
+                    <span className="text-xs text-[#7A5E48] dark:text-[#C8B7A6]">
+                      {isEn ? 'Last night:' : 'เวลานอนเมื่อคืน:'}
+                    </span>
+                    <div className="flex items-center gap-1.5 text-xs">
                       <input
                         type="number"
-                        step="0.25"
-                        min="0.5"
+                        inputMode="numeric"
+                        step="1"
+                        min="0"
                         max="24"
-                        value={sleepInput}
-                        onChange={(e) => setSleepInput(e.target.value)}
+                        aria-label={isEn ? 'Sleep hours' : 'ชั่วโมงนอน'}
+                        value={sleepHoursDraft}
+                        onChange={(e) => setSleepHoursDraft(e.target.value)}
                         onKeyDown={(e) => {
                           if (e.key === 'Enter') {
                             e.preventDefault();
                             handleSaveSleepOnly();
                           }
                         }}
-                        className="w-24 h-9 rounded-lg border border-[#E5D4C1] dark:border-white/15 px-2.5 text-xs font-mono-num bg-[#FAF5EC] dark:bg-[#101714]"
+                        className="w-16 h-9 rounded-lg border border-[#E5D4C1] dark:border-white/15 px-2 text-xs font-mono-num text-center bg-[#FAF5EC] dark:bg-[#101714]"
                       />
-                    </label>
+                      <span className="text-[#7A5E48] dark:text-[#C8B7A6]">
+                        {isEn ? 'h' : 'ชม.'}
+                      </span>
+                      <input
+                        type="number"
+                        inputMode="numeric"
+                        step="1"
+                        min="0"
+                        max="59"
+                        aria-label={isEn ? 'Sleep minutes' : 'นาทีนอน'}
+                        value={sleepMinutesDraft}
+                        onChange={(e) => setSleepMinutesDraft(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            handleSaveSleepOnly();
+                          }
+                        }}
+                        className="w-16 h-9 rounded-lg border border-[#E5D4C1] dark:border-white/15 px-2 text-xs font-mono-num text-center bg-[#FAF5EC] dark:bg-[#101714]"
+                      />
+                      <span className="text-[#7A5E48] dark:text-[#C8B7A6]">
+                        {isEn ? 'm' : 'น.'}
+                      </span>
+                    </div>
                     <button
                       type="button"
                       onClick={handleSaveSleepOnly}
-                      disabled={
-                        !sleepInput.trim() ||
-                        Number.isNaN(Number(sleepInput)) ||
-                        Number(sleepInput) <= 0 ||
-                        Number(sleepInput) > 24
-                      }
+                      disabled={parseDraftSleepMinutes() === null}
                       className="min-h-[36px] px-4 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-45 text-white text-xs font-semibold whitespace-nowrap shrink-0 transition-colors"
                     >
                       {isEn ? 'Save' : 'บันทึก'}
@@ -3994,7 +4081,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                           date: tomorrowKey,
                           type: 'task',
                           content: txt,
-                          topic: 'ติดตามต่อ',
+                          topic: isEn ? 'Follow-up' : 'ติดตามต่อ',
                           folder: 'หน้าหลัก',
                           reminderEnabled: noteReminderOn,
                           reminderDate: noteReminderOn ? noteReminderDate : undefined,
@@ -4041,8 +4128,8 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                             onAddBuJoEntry({
                               date: todayKey,
                               type: 'task',
-                              content: `ซื้อของ: ${itemName}`,
-                              topic: 'รายการซื้อของ',
+                              content: isEn ? `Buy: ${itemName}` : `ซื้อของ: ${itemName}`,
+                              topic: isEn ? 'Shopping List' : 'รายการซื้อของ',
                               folder: 'บ้านและกิจวัตร',
                               reminderEnabled: false,
                             });
@@ -4079,8 +4166,8 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                           onAddBuJoEntry({
                             date: todayKey,
                             type: 'task',
-                            content: `ซื้อของ: ${itemName}`,
-                            topic: 'รายการซื้อของ',
+                            content: isEn ? `Buy: ${itemName}` : `ซื้อของ: ${itemName}`,
+                            topic: isEn ? 'Shopping List' : 'รายการซื้อของ',
                             folder: 'บ้านและกิจวัตร',
                             reminderEnabled: false,
                           });
@@ -4175,11 +4262,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
               {/* Regular Daily Bedtime Steps Tracker (Always visible at Bedtime when trackStepsEnabled !== false) */}
               {trackStepsEnabled !== false && (() => {
                 const todayHcRec = healthData?.recordsByDate?.[todayKey];
-                const isTodayHcRec = Boolean(todayHcRec);
-                const currentSteps =
-                  (isTodayHcRec ? todayHcRec?.steps : undefined) ??
-                  todayLog.googleFitSteps ??
-                  0;
+                const currentSteps = todayEffectiveHealth.stepsOrZero;
                 const linkedStepGoal = activeGoals.find(
                   (g) =>
                     isActivePersonalGoal(g) &&
@@ -4202,6 +4285,8 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                   onUpdateDailyLog({
                     googleFitSteps: parsed,
                     googleFitSyncedSteps: Math.max(prevSynced, parsed),
+                    stepsDataSource: 'manual',
+                    healthDataSource: 'manual',
                   });
                   if (delta > 0 && linkedStepGoal && onLogGoalProgress) {
                     onLogGoalProgress(linkedStepGoal.id, delta);
@@ -4216,10 +4301,9 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
 
                 const hcUpdatedAt =
                   todayLog.healthConnectUpdatedAt || todayHcRec?.updatedAt || healthData?.lastSyncedAt;
-                const workoutMinsToday =
-                  (isTodayHcRec ? todayHcRec?.workoutMinutes : undefined) ??
-                  todayLog.workoutMinutes ??
-                  0;
+                const workoutMinsToday = todayEffectiveHealth.workoutMinutesOrZero;
+                const bedtimeOrigin = todayEffectiveHealth.overallSource;
+                const bedtimeOriginLabel = formatHealthSourceLabel(bedtimeOrigin, isEn);
 
                 const linkedWorkoutGoal = activeGoals.find(
                   (g) =>
@@ -4237,6 +4321,8 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                   const delta = Math.max(0, parsed - prevWorkout);
                   onUpdateDailyLog({
                     workoutMinutes: parsed,
+                    workoutDataSource: 'manual',
+                    healthDataSource: 'manual',
                   });
                   if (delta > 0 && linkedWorkoutGoal && onLogGoalProgress) {
                     onLogGoalProgress(linkedWorkoutGoal.id, delta);
@@ -4256,16 +4342,33 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                       <div className="flex items-center gap-2 min-w-0">
                         <Activity className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
                         <span className="text-xs font-semibold text-[#4A3525] dark:text-[#F4ECE4]">
-                          {isEn ? "Today's Health Summary" : 'สรุปสุขภาพวันนี้ (Health Connect)'}
+                          {isEn ? "Today's Health Summary" : 'สรุปสุขภาพวันนี้'}
                         </span>
                       </div>
-                      {hcUpdatedAt && (
+                      {bedtimeOrigin && bedtimeOriginLabel ? (
+                        <span
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold ${
+                            bedtimeOrigin === 'manual'
+                              ? 'bg-amber-500/12 text-amber-800 dark:text-amber-300 border border-amber-500/25'
+                              : bedtimeOrigin === 'health_connect'
+                              ? 'bg-emerald-500/12 text-[#2F6B4F] dark:text-[#7AC49D]'
+                              : 'bg-sky-500/12 text-sky-800 dark:text-sky-300 border border-sky-500/25'
+                          }`}
+                        >
+                          <span>
+                            {bedtimeOriginLabel}
+                            {bedtimeOrigin === 'health_connect' && hcUpdatedAt
+                              ? ` · ${formatHealthSyncTimestamp(hcUpdatedAt, isEn)}`
+                              : ''}
+                          </span>
+                        </span>
+                      ) : hcUpdatedAt ? (
                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-500/12 text-[#2F6B4F] dark:text-[#7AC49D] text-[10px] font-semibold font-mono-num">
                           <span>
                             {isEn ? 'Synced' : 'ซิงก์แล้ว'} · {formatHealthSyncTimestamp(hcUpdatedAt, isEn)}
                           </span>
                         </span>
-                      )}
+                      ) : null}
                     </div>
 
                     {/* Consolidated Metrics: Today's Steps + Workout Minutes (Full-width 1-col in Senior Mode) */}
@@ -4366,7 +4469,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                       {onSaveHealthToDiary &&
                         (currentSteps > 0 ||
                           workoutMinsToday > 0 ||
-                          (todayHcRec?.sleepHours ?? todayLog.sleepHours ?? 0) > 0) && (
+                          (resolveSleepMinutes(todayHcRec) ?? resolveSleepMinutes(todayLog) ?? 0) > 0) && (
                           <button
                             type="button"
                             onClick={() => {
@@ -4374,7 +4477,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                               if (res.saved) {
                                 showSaved(
                                   isEn
-                                    ? 'Saved health summary to Daily Diary'
+                                    ? 'Saved health summary to Daily Journal'
                                     : 'บันทึกสรุปสุขภาพลงไดอารี่วันนี้แล้ว'
                                 );
                               }
@@ -4382,7 +4485,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                             className="min-h-[34px] px-2.5 rounded-xl border border-[#2F6B4F]/35 bg-[#2F6B4F]/10 text-[#2F6B4F] dark:text-[#7AC49D] hover:bg-[#2F6B4F]/18 text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap transition-colors"
                           >
                             <BookOpen className="w-3 h-3 shrink-0" />
-                            <span>{isEn ? 'Save to Diary' : 'บันทึกลงไดอารี่'}</span>
+                            <span>{isEn ? 'Save to Journal' : 'บันทึกลงไดอารี่'}</span>
                           </button>
                         )}
                       {onImportHealthConnect && (
@@ -4529,8 +4632,8 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                   {
                     id: 'night-story',
                     label: bedtimeStory.trim()
-                      ? isEn ? 'Bedtime Diary ✓' : 'ไดอารี่ก่อนนอน ✓'
-                      : isEn ? '+ Bedtime Diary' : '+ บันทึกไดอารี่ก่อนนอน',
+                      ? isEn ? 'Bedtime Journal ✓' : 'ไดอารี่ก่อนนอน ✓'
+                      : isEn ? '+ Bedtime Journal' : '+ บันทึกไดอารี่ก่อนนอน',
                   },
                   {
                     id: 'night-finance',
@@ -4906,9 +5009,9 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                           date: todayKey,
                           type: 'note',
                           content: bedtimeStory.trim(),
-                          topic: 'บันทึกก่อนนอน',
+                          topic: isEn ? 'Bedtime Note' : 'บันทึกก่อนนอน',
                           folder: 'หน้าหลัก',
-                          tags: ['บันทึกประจำวัน'],
+                          tags: [isEn ? 'Daily Journal' : 'บันทึกประจำวัน'],
                           dimension: 'mental',
                           reminderEnabled: false,
                         });
@@ -5092,7 +5195,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                         date: todayKey,
                         type: 'task',
                         content: txt,
-                        topic: 'สุดสัปดาห์',
+                        topic: isEn ? 'Weekend' : 'สุดสัปดาห์',
                         folder: 'บ้านและกิจวัตร',
                         reminderEnabled: noteReminderOn,
                         reminderDate: noteReminderOn ? noteReminderDate : undefined,

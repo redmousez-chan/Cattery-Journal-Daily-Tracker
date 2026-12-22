@@ -130,7 +130,7 @@ export const AppLockScreen: React.FC<AppLockScreenProps> = ({
     setVerifyingBiometric(true);
     setError('');
     try {
-      const ok = await verifyDeviceBiometric(effectiveCredentialId);
+      const ok = await verifyDeviceBiometric(effectiveCredentialId, language);
       if (ok) {
         resetPinRateLimit();
         onUnlock();

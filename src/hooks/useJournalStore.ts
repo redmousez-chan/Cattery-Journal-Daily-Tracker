@@ -67,8 +67,11 @@ import {
   getLatestHealthRecordForDate,
   inferHealthConnectMetricForGoal,
   isHealthConnectMetricCompatibleWithUnit,
+  isHealthConnectSourceLabel,
   mergeLocalHealthFieldsIntoDailyLogs,
+  resolveSleepMinutes,
 } from '../services/weatherAndHealth';
+import { getEffectiveDailyHealthMetrics } from '../utils/journalMetrics';
 import { computeMilestones } from '../utils/milestones';
 import {
   getGoalPeriodStatus,
@@ -118,6 +121,9 @@ import type {
   GoalsSectionId,
   HealthConnectData,
   HealthDailyRecord,
+  HealthDataOrigin,
+  HealthSyncConflict,
+  HealthSyncConflictMetric,
   LifeDimension,
   PeriodCycleEntry,
   PeriodTrackerSettings,
@@ -210,6 +216,7 @@ function migrateState(rawInput: Partial<AppState> | null | undefined): AppState 
 
   try {
     const parsed = rawInput as Partial<AppState>;
+    const migratedIsEn = parsed.language === 'en';
     const rawGoalsList = Array.isArray(parsed.goals) ? parsed.goals : initial.goals;
     let migratedGoals: Goal[] = rawGoalsList
       .filter((g: unknown): g is Record<string, any> => isPlainObject(g))
@@ -231,11 +238,21 @@ function migrateState(rawInput: Partial<AppState> | null | undefined): AppState 
         const currentProgress = Number.isFinite(Number(g.currentProgress))
           ? Math.max(0, Number(g.currentProgress))
           : 0;
-        const unit = typeof g.unit === 'string' && g.unit.trim() ? g.unit : 'หน่วย';
+        const unit =
+          typeof g.unit === 'string' && g.unit.trim()
+            ? g.unit
+            : migratedIsEn
+            ? 'units'
+            : 'หน่วย';
         return {
           ...g,
           id: typeof g.id === 'string' && g.id ? g.id : `goal-migrated-${idx}`,
-          title: typeof g.title === 'string' && g.title ? g.title : 'เป้าหมายของฉัน',
+          title:
+            typeof g.title === 'string' && g.title
+              ? g.title
+              : migratedIsEn
+              ? 'My Goal'
+              : 'เป้าหมายของฉัน',
           dimension,
           dailyTarget,
           totalTarget,
@@ -245,6 +262,8 @@ function migrateState(rawInput: Partial<AppState> | null | undefined): AppState 
           rewardUnitLabel:
             typeof g.rewardUnitLabel === 'string' && g.rewardUnitLabel
               ? g.rewardUnitLabel
+              : migratedIsEn
+              ? `Complete ${dailyTarget.toLocaleString('en-US')} ${unit}/day to earn food for ${CAT_COATS[coat].nameEn}`
               : `ทำครบ ${dailyTarget.toLocaleString('th-TH')} ${unit}/วัน รับอาหารให้${CAT_COATS[coat].nameTh}`,
         };
       });
@@ -2604,7 +2623,10 @@ export function useJournalStore() {
               yearlyTarget: nextYearly,
               lastScaledAt: today,
               coachDismissedDate: today,
-              rewardUnitLabel: `ทำครบ ${nextDaily.toLocaleString('th-TH')} ${g.unit}/วัน รับอาหารให้${CAT_COATS[g.catCoat].nameTh}`,
+              rewardUnitLabel:
+                prev.language === 'en'
+                  ? `Complete ${nextDaily.toLocaleString('en-US')} ${g.unit}/day to earn food for ${CAT_COATS[g.catCoat].nameEn}`
+                  : `ทำครบ ${nextDaily.toLocaleString('th-TH')} ${g.unit}/วัน รับอาหารให้${CAT_COATS[g.catCoat].nameTh}`,
             }
           : g
       );
@@ -2685,7 +2707,10 @@ export function useJournalStore() {
                   yearlyTarget: nextYearly,
                   lastScaledAt: today,
                   coachDismissedDate: today,
-                  rewardUnitLabel: `ทำครบ ${nextDaily.toLocaleString('th-TH')} ${g.unit}/วัน รับอาหารให้${CAT_COATS[g.catCoat].nameTh}`,
+                  rewardUnitLabel:
+                    prev.language === 'en'
+                      ? `Complete ${nextDaily.toLocaleString('en-US')} ${g.unit}/day to earn food for ${CAT_COATS[g.catCoat].nameEn}`
+                      : `ทำครบ ${nextDaily.toLocaleString('th-TH')} ${g.unit}/วัน รับอาหารให้${CAT_COATS[g.catCoat].nameTh}`,
                 }
               : g
           ),
@@ -3079,7 +3104,10 @@ export function useJournalStore() {
                   completionAlertPermanentlyDismissed: undefined,
                   coachDismissedDate: today,
                   lastScaledAt: today,
-                  rewardUnitLabel: `ทำครบ ${nextDaily.toLocaleString('th-TH')} ${g.unit}/วัน รับอาหารให้${CAT_COATS[g.catCoat].nameTh}`,
+                  rewardUnitLabel:
+                    prev.language === 'en'
+                      ? `Complete ${nextDaily.toLocaleString('en-US')} ${g.unit}/day to earn food for ${CAT_COATS[g.catCoat].nameEn}`
+                      : `ทำครบ ${nextDaily.toLocaleString('th-TH')} ${g.unit}/วัน รับอาหารให้${CAT_COATS[g.catCoat].nameTh}`,
                 }
               : g
           ),
@@ -3793,16 +3821,184 @@ export function useJournalStore() {
           (newlyLoggedMood ? Math.round(15 * mysticMult) : 0) +
           (newlyLoggedNoSpend ? 10 : 0);
 
+        const normalizedSleepPatch: Partial<DailyTrackerLog> = {};
+        const hasSleepPatch = 'sleepMinutes' in patch || 'sleepHours' in patch;
+        if ('sleepMinutes' in patch) {
+          if (
+            typeof patch.sleepMinutes === 'number' &&
+            Number.isFinite(patch.sleepMinutes) &&
+            patch.sleepMinutes > 0
+          ) {
+            const roundedMins = Math.min(1440, Math.round(patch.sleepMinutes));
+            normalizedSleepPatch.sleepMinutes = roundedMins;
+            normalizedSleepPatch.sleepHours = roundedMins / 60;
+          } else {
+            normalizedSleepPatch.sleepMinutes = undefined;
+            if (!('sleepHours' in patch)) {
+              normalizedSleepPatch.sleepHours = undefined;
+            }
+          }
+        } else if ('sleepHours' in patch) {
+          if (
+            typeof patch.sleepHours === 'number' &&
+            Number.isFinite(patch.sleepHours) &&
+            patch.sleepHours > 0
+          ) {
+            const roundedMins = Math.min(1440, Math.round(patch.sleepHours * 60));
+            normalizedSleepPatch.sleepMinutes = roundedMins;
+            normalizedSleepPatch.sleepHours = roundedMins / 60;
+          } else {
+            normalizedSleepPatch.sleepMinutes = undefined;
+            normalizedSleepPatch.sleepHours = undefined;
+          }
+        }
+
+        const hasStepsPatch = 'googleFitSteps' in patch;
+        const hasWorkoutPatch = 'workoutMinutes' in patch;
+        const normalizedHealthMeta: Partial<DailyTrackerLog> = {};
+
+        if (hasSleepPatch) {
+          const nextMins = normalizedSleepPatch.sleepMinutes;
+          if (typeof nextMins === 'number' && nextMins > 0) {
+            const origin: HealthDataOrigin =
+              patch.sleepDataSource ??
+              (isHealthConnectSourceLabel(patch.sleepSource) ? 'health_connect' : 'manual');
+            normalizedHealthMeta.sleepDataSource = origin;
+            if (!patch.sleepQuality) {
+              normalizedHealthMeta.sleepQuality = deriveSleepQuality(nextMins / 60);
+            }
+            if (origin === 'manual' && !patch.sleepSource) {
+              normalizedHealthMeta.sleepSource = prev.language === 'en' ? 'Manual' : 'กรอกเอง';
+            }
+          } else if (nextMins === undefined) {
+            normalizedHealthMeta.sleepDataSource = undefined;
+          }
+        }
+
+        if (hasStepsPatch) {
+          if (
+            typeof patch.googleFitSteps === 'number' &&
+            Number.isFinite(patch.googleFitSteps) &&
+            patch.googleFitSteps > 0
+          ) {
+            normalizedHealthMeta.googleFitSteps = Math.round(patch.googleFitSteps);
+            normalizedHealthMeta.stepsDataSource = patch.stepsDataSource ?? 'manual';
+          } else if (patch.googleFitSteps === undefined || patch.googleFitSteps === 0) {
+            normalizedHealthMeta.googleFitSteps = patch.googleFitSteps === 0 ? 0 : undefined;
+            normalizedHealthMeta.stepsDataSource =
+              patch.googleFitSteps === 0 ? patch.stepsDataSource ?? 'manual' : undefined;
+          }
+        }
+
+        if (hasWorkoutPatch) {
+          if (
+            typeof patch.workoutMinutes === 'number' &&
+            Number.isFinite(patch.workoutMinutes) &&
+            patch.workoutMinutes > 0
+          ) {
+            normalizedHealthMeta.workoutMinutes = Math.min(1440, Math.round(patch.workoutMinutes));
+            normalizedHealthMeta.workoutDataSource = patch.workoutDataSource ?? 'manual';
+          } else if (patch.workoutMinutes === undefined || patch.workoutMinutes === 0) {
+            normalizedHealthMeta.workoutMinutes = patch.workoutMinutes === 0 ? 0 : undefined;
+            normalizedHealthMeta.workoutDataSource =
+              patch.workoutMinutes === 0 ? patch.workoutDataSource ?? 'manual' : undefined;
+          }
+        }
+
+        const mergedDayLog: DailyTrackerLog = {
+          ...existing,
+          ...patch,
+          ...normalizedSleepPatch,
+          ...normalizedHealthMeta,
+        };
+
+        if (
+          hasSleepPatch ||
+          hasStepsPatch ||
+          hasWorkoutPatch ||
+          patch.healthDataSource !== undefined
+        ) {
+          if (patch.healthDataSource) {
+            mergedDayLog.healthDataSource = patch.healthDataSource;
+          } else if (
+            mergedDayLog.sleepDataSource === 'manual' ||
+            mergedDayLog.stepsDataSource === 'manual' ||
+            mergedDayLog.workoutDataSource === 'manual'
+          ) {
+            mergedDayLog.healthDataSource = 'manual';
+          }
+        }
+
+        // Mirror edited health metrics into existing healthData.recordsByDate[dateKey]
+        // so DashboardView, HistoryInsightsModal, and goal sync immediately reflect manual edits.
+        let nextHealthData = prev.healthData;
+        const existingHcRec = prev.healthData?.recordsByDate?.[dateKey];
+        if (prev.healthData && existingHcRec && (hasSleepPatch || hasStepsPatch || hasWorkoutPatch)) {
+          const nowIso = new Date().toISOString();
+          const nextSleepOrigin = hasSleepPatch
+            ? mergedDayLog.sleepDataSource
+            : existingHcRec.sleepSourceOrigin;
+          const nextStepsOrigin = hasStepsPatch
+            ? mergedDayLog.stepsDataSource
+            : existingHcRec.stepsSourceOrigin;
+          const nextWorkoutOrigin = hasWorkoutPatch
+            ? mergedDayLog.workoutDataSource
+            : existingHcRec.workoutSourceOrigin;
+
+          const updatedHcRec: HealthDailyRecord = {
+            ...existingHcRec,
+            ...(hasSleepPatch
+              ? {
+                  sleepMinutes: mergedDayLog.sleepMinutes,
+                  sleepHours: mergedDayLog.sleepHours,
+                  sleepQuality: mergedDayLog.sleepQuality || existingHcRec.sleepQuality,
+                  sleepSourceOrigin: nextSleepOrigin,
+                }
+              : {}),
+            ...(hasStepsPatch
+              ? {
+                  steps:
+                    typeof mergedDayLog.googleFitSteps === 'number'
+                      ? mergedDayLog.googleFitSteps
+                      : undefined,
+                  stepsSourceOrigin: nextStepsOrigin,
+                }
+              : {}),
+            ...(hasWorkoutPatch
+              ? {
+                  workoutMinutes:
+                    typeof mergedDayLog.workoutMinutes === 'number'
+                      ? mergedDayLog.workoutMinutes
+                      : undefined,
+                  workoutSourceOrigin: nextWorkoutOrigin,
+                }
+              : {}),
+            sourceOrigin:
+              nextSleepOrigin === 'manual' ||
+              nextStepsOrigin === 'manual' ||
+              nextWorkoutOrigin === 'manual'
+                ? 'manual'
+                : existingHcRec.sourceOrigin || 'health_connect',
+            updatedAt: nowIso,
+          };
+
+          nextHealthData = {
+            ...prev.healthData,
+            recordsByDate: {
+              ...prev.healthData.recordsByDate,
+              [dateKey]: updatedHcRec,
+            },
+          };
+        }
+
         let nextWorking: AppState = {
           ...prev,
           sharedTreats: (prev.sharedTreats ?? 0) + treatBonus,
           dailyLogs: {
             ...prev.dailyLogs,
-            [dateKey]: {
-              ...existing,
-              ...patch,
-            },
+            [dateKey]: mergedDayLog,
           },
+          ...(nextHealthData !== prev.healthData ? { healthData: nextHealthData } : {}),
         };
 
         const firedEvents: AutoLinkNotification[] = [];
@@ -3819,7 +4015,11 @@ export function useJournalStore() {
           nextWorking = moodLink.nextState;
           firedEvents.push(...moodLink.triggered);
         }
-        if (typeof patch.sleepHours === 'number' && patch.sleepHours > 0) {
+        if (
+          (typeof normalizedSleepPatch.sleepMinutes === 'number' &&
+            normalizedSleepPatch.sleepMinutes > 0) ||
+          (typeof patch.sleepHours === 'number' && patch.sleepHours > 0)
+        ) {
           const sleepLink = applySmartAutoLink(nextWorking, dateKey, 'sleep_log');
           nextWorking = sleepLink.nextState;
           firedEvents.push(...sleepLink.triggered);
@@ -5160,36 +5360,61 @@ export function useJournalStore() {
           focusDimensions: [],
         };
 
+        const prevDateHealthForFit = prev.healthData?.recordsByDate?.[dateKey];
+        const stepsIsManualFit =
+          existingLog.stepsDataSource === 'manual' ||
+          prevDateHealthForFit?.stepsSourceOrigin === 'manual';
+        const sleepIsManualFit =
+          existingLog.sleepDataSource === 'manual' ||
+          prevDateHealthForFit?.sleepSourceOrigin === 'manual';
+
         const prevSyncedSteps = existingLog.googleFitSyncedSteps || 0;
         const prevSyncedCalories = existingLog.googleFitSyncedCalories || 0;
-        const nextSteps =
-          typeof summary.steps === 'number'
-            ? Math.max(prevSyncedSteps, summary.steps)
-            : existingLog.googleFitSteps;
+        const nextSteps = stepsIsManualFit
+          ? existingLog.googleFitSteps
+          : typeof summary.steps === 'number'
+          ? Math.max(prevSyncedSteps, summary.steps)
+          : existingLog.googleFitSteps;
         const nextCalories =
           typeof summary.calories === 'number'
             ? Math.max(prevSyncedCalories, summary.calories)
             : existingLog.googleFitCalories;
 
         const stepsDelta =
-          typeof summary.steps === 'number' ? Math.max(0, summary.steps - prevSyncedSteps) : 0;
+          !stepsIsManualFit && typeof summary.steps === 'number'
+            ? Math.max(0, summary.steps - prevSyncedSteps)
+            : 0;
         const caloriesDelta =
           typeof summary.calories === 'number'
             ? Math.max(0, summary.calories - prevSyncedCalories)
             : 0;
 
+        const syncedFitSleepMinutes = sleepIsManualFit ? null : resolveSleepMinutes(summary);
+        const syncedFitSleepHours =
+          syncedFitSleepMinutes !== null ? syncedFitSleepMinutes / 60 : undefined;
+
         let nextDailyLogs: Record<string, DailyTrackerLog> = {
           ...prev.dailyLogs,
           [dateKey]: {
             ...existingLog,
-            ...(summary.sleepHours !== undefined
+            ...(syncedFitSleepMinutes !== null
               ? {
-                  sleepHours: summary.sleepHours,
-                  sleepQuality: summary.sleepQuality || existingLog.sleepQuality,
+                  sleepMinutes: syncedFitSleepMinutes,
+                  sleepHours: syncedFitSleepHours,
+                  sleepQuality:
+                    summary.sleepQuality ||
+                    deriveSleepQuality(syncedFitSleepHours) ||
+                    existingLog.sleepQuality,
                   sleepSource: 'Google Fit',
+                  sleepDataSource: 'health_connect' as HealthDataOrigin,
                 }
               : {}),
-            ...(nextSteps !== undefined ? { googleFitSteps: nextSteps } : {}),
+            ...(!stepsIsManualFit && nextSteps !== undefined
+              ? {
+                  googleFitSteps: nextSteps,
+                  stepsDataSource: 'health_connect' as HealthDataOrigin,
+                }
+              : {}),
             ...(nextCalories !== undefined ? { googleFitCalories: nextCalories } : {}),
             ...(summary.heartRateBpm !== undefined
               ? { googleFitHeartRateBpm: summary.heartRateBpm }
@@ -5198,7 +5423,7 @@ export function useJournalStore() {
               ? { googleFitBloodPressure: summary.bloodPressure }
               : {}),
             googleFitSyncedSteps:
-              typeof summary.steps === 'number'
+              !stepsIsManualFit && typeof summary.steps === 'number'
                 ? Math.max(prevSyncedSteps, summary.steps)
                 : prevSyncedSteps,
             googleFitSyncedCalories:
@@ -5346,13 +5571,18 @@ export function useJournalStore() {
           recordsByDate: {},
         };
         const prevDateHealth = prevHealth.recordsByDate[dateKey];
+        const mergedFitSleepMinutes =
+          syncedFitSleepMinutes ?? resolveSleepMinutes(prevDateHealth);
+        const mergedFitSleepHours =
+          mergedFitSleepMinutes !== null ? mergedFitSleepMinutes / 60 : undefined;
         const mergedFitHealthRecord: HealthDailyRecord = {
           date: dateKey,
           steps: nextSteps ?? prevDateHealth?.steps,
-          sleepHours: summary.sleepHours ?? prevDateHealth?.sleepHours,
+          sleepMinutes: mergedFitSleepMinutes ?? undefined,
+          sleepHours: mergedFitSleepHours,
           sleepQuality:
             summary.sleepQuality ||
-            deriveSleepQuality(summary.sleepHours) ||
+            deriveSleepQuality(mergedFitSleepHours) ||
             prevDateHealth?.sleepQuality,
           workoutMinutes: prevDateHealth?.workoutMinutes,
           workoutSessions: prevDateHealth?.workoutSessions,
@@ -5388,7 +5618,7 @@ export function useJournalStore() {
           },
         };
 
-        if (typeof summary.sleepHours === 'number' && summary.sleepHours > 0) {
+        if (syncedFitSleepMinutes !== null && syncedFitSleepMinutes > 0) {
           const sleepLink = applySmartAutoLink(workingFitState, dateKey, 'sleep_log');
           workingFitState = sleepLink.nextState;
           sleepLink.triggered.forEach((ev) => updatedGoalTitles.push(ev.goalTitle));
@@ -5660,6 +5890,9 @@ export function useJournalStore() {
       return true;
     });
 
+    const recSleepMinutes = resolveSleepMinutes(record);
+    const recSleepHours = recSleepMinutes !== null ? recSleepMinutes / 60 : undefined;
+
     candidateGoals.forEach((goal) => {
       const metric = inferHealthConnectMetricForGoal(goal);
       if (!metric || !isHealthConnectMetricCompatibleWithUnit(metric, goal.unit)) {
@@ -5667,9 +5900,14 @@ export function useJournalStore() {
       }
       if (metric === 'steps' && typeof record.steps === 'number' && record.steps > 0) {
         creditGoalToTargetValue(goal, record.steps);
-      } else if (metric === 'sleep' && typeof record.sleepHours === 'number' && record.sleepHours > 0) {
-        const wantsHours = !/ครั้ง|วัน|คืน|night|day|time/i.test(goal.unit || '');
-        creditGoalToTargetValue(goal, wantsHours ? record.sleepHours : 1);
+      } else if (metric === 'sleep' && recSleepMinutes !== null && recSleepMinutes > 0) {
+        const unitLower = (goal.unit || '').toLowerCase();
+        const wantsSessions = /ครั้ง|วัน|คืน|night|day|time/i.test(unitLower);
+        const wantsMinutes = /นาที|\bmins?\b|\bminutes?\b/i.test(unitLower);
+        creditGoalToTargetValue(
+          goal,
+          wantsSessions ? 1 : wantsMinutes ? recSleepMinutes : recSleepMinutes / 60
+        );
       } else if (
         metric === 'workout' &&
         typeof record.workoutMinutes === 'number' &&
@@ -5699,12 +5937,14 @@ export function useJournalStore() {
             ),
           }
         : {}),
-      ...(typeof record.sleepHours === 'number'
+      ...(recSleepMinutes !== null
         ? {
-            sleepHours: record.sleepHours,
-            sleepQuality: record.sleepQuality || deriveSleepQuality(record.sleepHours),
+            sleepMinutes: recSleepMinutes,
+            sleepHours: recSleepHours,
+            sleepQuality: record.sleepQuality || deriveSleepQuality(recSleepHours),
             sleepSource: record.source || 'Health Connect',
-            healthConnectSyncedSleepHours: record.sleepHours,
+            healthConnectSyncedSleepMinutes: recSleepMinutes,
+            healthConnectSyncedSleepHours: recSleepHours,
           }
         : {}),
       ...(typeof record.workoutMinutes === 'number'
@@ -5751,6 +5991,8 @@ export function useJournalStore() {
         targetDateKey?: string;
         syncMode?: 'native_android' | 'file_import' | 'google_fit';
         nativeAutoSyncEnabled?: boolean;
+        overwriteManual?: boolean;
+        onConflicts?: (conflicts: HealthSyncConflict[]) => void;
       }
     ): {
       daysImported: number;
@@ -5760,6 +6002,8 @@ export function useJournalStore() {
       foodEarned: number;
       xpEarned: number;
       latestRecord: HealthDailyRecord | null;
+      conflicts: HealthSyncConflict[];
+      skippedManualCount: number;
     } => {
       let outcome = {
         daysImported: 0,
@@ -5769,6 +6013,8 @@ export function useJournalStore() {
         foodEarned: 0,
         xpEarned: 0,
         latestRecord: null as HealthDailyRecord | null,
+        conflicts: [] as HealthSyncConflict[],
+        skippedManualCount: 0,
       };
 
       if (!Array.isArray(records) || records.length === 0) return outcome;
@@ -5776,6 +6022,7 @@ export function useJournalStore() {
       setState((prev) => {
         const nowIso = new Date().toISOString();
         const todayKey = meta.targetDateKey || getLogicalTodayKey(prev.customDayStart);
+        const overwriteManual = Boolean(meta.overwriteManual);
         const prevHealth: HealthConnectData = prev.healthData || {
           enabled: true,
           autoSyncGoals: true,
@@ -5787,32 +6034,209 @@ export function useJournalStore() {
           ...prevHealth.recordsByDate,
         };
         const nextDailyLogs: Record<string, DailyTrackerLog> = { ...prev.dailyLogs };
+        const conflicts: HealthSyncConflict[] = [];
+        let skippedManualCount = 0;
 
         records.forEach((rec) => {
           const existingRec = mergedByDate[rec.date];
+          const existingLog = nextDailyLogs[rec.date];
+          const dayConflicts: HealthSyncConflictMetric[] = [];
+
+          // --- Resolve Sleep with manual-source protection ---
+          const incomingSleepMins = resolveSleepMinutes(rec);
+          const existingLogSleepMins = resolveSleepMinutes(existingLog);
+          const existingRecSleepMins = resolveSleepMinutes(existingRec);
+          const isManualSleep =
+            existingLog?.sleepDataSource === 'manual' ||
+            existingRec?.sleepSourceOrigin === 'manual' ||
+            (existingRec?.sourceOrigin === 'manual' &&
+              existingRec?.sleepSourceOrigin !== 'health_connect' &&
+              existingRecSleepMins !== null) ||
+            (existingLogSleepMins !== null &&
+              existingLog?.sleepDataSource !== 'health_connect' &&
+              Boolean(existingLog?.sleepSource) &&
+              !isHealthConnectSourceLabel(existingLog?.sleepSource));
+          const existingManualSleepMins = existingLogSleepMins ?? existingRecSleepMins;
+
+          let mergedSleepMinutes: number | null = existingLogSleepMins ?? existingRecSleepMins;
+          let mergedSleepOrigin: HealthDataOrigin | undefined = isManualSleep
+            ? 'manual'
+            : existingRec?.sleepSourceOrigin || existingLog?.sleepDataSource;
+          let sleepUpdatedByHc = false;
+
+          if (incomingSleepMins !== null && incomingSleepMins > 0) {
+            if (isManualSleep && existingManualSleepMins !== null && existingManualSleepMins > 0 && !overwriteManual) {
+              mergedSleepMinutes = existingManualSleepMins;
+              mergedSleepOrigin = 'manual';
+              if (incomingSleepMins !== existingManualSleepMins) {
+                dayConflicts.push({
+                  metric: 'sleep',
+                  manualValue: existingManualSleepMins,
+                  healthConnectValue: incomingSleepMins,
+                });
+              }
+            } else {
+              mergedSleepMinutes = incomingSleepMins;
+              mergedSleepOrigin = 'health_connect';
+              sleepUpdatedByHc = true;
+            }
+          }
+          const mergedSleepHours =
+            mergedSleepMinutes !== null ? mergedSleepMinutes / 60 : undefined;
+
+          // --- Resolve Steps with manual-source protection ---
+          const incomingSteps =
+            typeof rec.steps === 'number' && Number.isFinite(rec.steps) && rec.steps > 0
+              ? Math.round(rec.steps)
+              : undefined;
+          const existingLogSteps =
+            typeof existingLog?.googleFitSteps === 'number' &&
+            Number.isFinite(existingLog.googleFitSteps) &&
+            existingLog.googleFitSteps > 0
+              ? Math.round(existingLog.googleFitSteps)
+              : undefined;
+          const existingRecSteps =
+            typeof existingRec?.steps === 'number' &&
+            Number.isFinite(existingRec.steps) &&
+            existingRec.steps > 0
+              ? Math.round(existingRec.steps)
+              : undefined;
+          const isManualSteps =
+            existingLog?.stepsDataSource === 'manual' ||
+            existingRec?.stepsSourceOrigin === 'manual' ||
+            (existingRec?.sourceOrigin === 'manual' &&
+              existingRec?.stepsSourceOrigin !== 'health_connect' &&
+              existingRecSteps !== undefined);
+          const existingManualSteps = existingLogSteps ?? existingRecSteps;
+
+          let mergedSteps: number | undefined = existingRecSteps ?? existingLogSteps;
+          let mergedStepsOrigin: HealthDataOrigin | undefined = isManualSteps
+            ? 'manual'
+            : existingRec?.stepsSourceOrigin || existingLog?.stepsDataSource;
+
+          if (incomingSteps !== undefined) {
+            if (isManualSteps && existingManualSteps !== undefined && !overwriteManual) {
+              mergedSteps = existingManualSteps;
+              mergedStepsOrigin = 'manual';
+              if (incomingSteps !== existingManualSteps) {
+                dayConflicts.push({
+                  metric: 'steps',
+                  manualValue: existingManualSteps,
+                  healthConnectValue: incomingSteps,
+                });
+              }
+            } else {
+              mergedSteps = incomingSteps;
+              mergedStepsOrigin = 'health_connect';
+            }
+          }
+
+          // --- Resolve Workout with manual-source protection ---
+          const incomingWorkout =
+            typeof rec.workoutMinutes === 'number' &&
+            Number.isFinite(rec.workoutMinutes) &&
+            rec.workoutMinutes > 0
+              ? Math.round(rec.workoutMinutes)
+              : undefined;
+          const existingLogWorkout =
+            typeof existingLog?.workoutMinutes === 'number' &&
+            Number.isFinite(existingLog.workoutMinutes) &&
+            existingLog.workoutMinutes > 0
+              ? Math.round(existingLog.workoutMinutes)
+              : undefined;
+          const existingRecWorkout =
+            typeof existingRec?.workoutMinutes === 'number' &&
+            Number.isFinite(existingRec.workoutMinutes) &&
+            existingRec.workoutMinutes > 0
+              ? Math.round(existingRec.workoutMinutes)
+              : undefined;
+          const isManualWorkout =
+            existingLog?.workoutDataSource === 'manual' ||
+            existingRec?.workoutSourceOrigin === 'manual' ||
+            (existingRec?.sourceOrigin === 'manual' &&
+              existingRec?.workoutSourceOrigin !== 'health_connect' &&
+              existingRecWorkout !== undefined);
+          const existingManualWorkout = existingLogWorkout ?? existingRecWorkout;
+
+          let mergedWorkout: number | undefined = existingRecWorkout ?? existingLogWorkout;
+          let mergedWorkoutOrigin: HealthDataOrigin | undefined = isManualWorkout
+            ? 'manual'
+            : existingRec?.workoutSourceOrigin || existingLog?.workoutDataSource;
+          let workoutUpdatedByHc = false;
+
+          if (incomingWorkout !== undefined) {
+            if (isManualWorkout && existingManualWorkout !== undefined && !overwriteManual) {
+              mergedWorkout = existingManualWorkout;
+              mergedWorkoutOrigin = 'manual';
+              if (incomingWorkout !== existingManualWorkout) {
+                dayConflicts.push({
+                  metric: 'workout',
+                  manualValue: existingManualWorkout,
+                  healthConnectValue: incomingWorkout,
+                });
+              }
+            } else {
+              mergedWorkout = incomingWorkout;
+              mergedWorkoutOrigin = 'health_connect';
+              workoutUpdatedByHc = true;
+            }
+          }
+
+          if (dayConflicts.length > 0) {
+            skippedManualCount += dayConflicts.length;
+            conflicts.push({
+              date: rec.date,
+              metrics: dayConflicts,
+              incomingRecord: rec,
+            });
+          }
+
+          const hasManualMetric =
+            mergedSleepOrigin === 'manual' ||
+            mergedStepsOrigin === 'manual' ||
+            mergedWorkoutOrigin === 'manual';
+          const hasHcMetric =
+            mergedSleepOrigin === 'health_connect' ||
+            mergedStepsOrigin === 'health_connect' ||
+            mergedWorkoutOrigin === 'health_connect';
+
+          const hcSourceLabel = rec.source || meta.source || 'Health Connect';
           const mergedRec: HealthDailyRecord = {
             date: rec.date,
-            steps: rec.steps ?? existingRec?.steps,
-            sleepHours: rec.sleepHours ?? existingRec?.sleepHours,
-            sleepQuality:
-              rec.sleepQuality ||
-              deriveSleepQuality(rec.sleepHours) ||
-              existingRec?.sleepQuality,
-            workoutMinutes: rec.workoutMinutes ?? existingRec?.workoutMinutes,
-            workoutSessions: rec.workoutSessions ?? existingRec?.workoutSessions,
-            workoutTypes:
-              rec.workoutTypes && rec.workoutTypes.length > 0
+            steps: mergedSteps,
+            sleepMinutes: mergedSleepMinutes ?? undefined,
+            sleepHours: mergedSleepHours,
+            sleepQuality: sleepUpdatedByHc
+              ? rec.sleepQuality || deriveSleepQuality(mergedSleepHours) || existingRec?.sleepQuality
+              : existingLog?.sleepQuality ||
+                existingRec?.sleepQuality ||
+                deriveSleepQuality(mergedSleepHours),
+            workoutMinutes: mergedWorkout,
+            workoutSessions: workoutUpdatedByHc
+              ? rec.workoutSessions ?? existingRec?.workoutSessions
+              : existingRec?.workoutSessions ?? existingLog?.workoutSessions,
+            workoutTypes: workoutUpdatedByHc
+              ? rec.workoutTypes && rec.workoutTypes.length > 0
                 ? rec.workoutTypes
-                : existingRec?.workoutTypes,
+                : existingRec?.workoutTypes
+              : existingRec?.workoutTypes ?? existingLog?.workoutTypes,
             calories: rec.calories ?? existingRec?.calories,
             heartRateBpm: rec.heartRateBpm ?? existingRec?.heartRateBpm,
             bloodPressure: rec.bloodPressure ?? existingRec?.bloodPressure,
-            source: rec.source || meta.source || 'Health Connect',
+            source: hcSourceLabel,
+            sourceOrigin: hasHcMetric
+              ? 'health_connect'
+              : hasManualMetric
+              ? 'manual'
+              : 'health_connect',
+            sleepSourceOrigin: mergedSleepOrigin,
+            stepsSourceOrigin: mergedStepsOrigin,
+            workoutSourceOrigin: mergedWorkoutOrigin,
             updatedAt: nowIso,
           };
           mergedByDate[rec.date] = mergedRec;
 
-          const dayLog: DailyTrackerLog = nextDailyLogs[rec.date] || {
+          const dayLog: DailyTrackerLog = existingLog || {
             date: rec.date,
             goalProgress: {},
             goalFoodAwarded: {},
@@ -5821,19 +6245,29 @@ export function useJournalStore() {
           };
           nextDailyLogs[rec.date] = {
             ...dayLog,
-            ...(mergedRec.steps !== undefined ? { googleFitSteps: mergedRec.steps } : {}),
-            ...(mergedRec.sleepHours !== undefined
+            ...(mergedRec.steps !== undefined
               ? {
-                  sleepHours: mergedRec.sleepHours,
+                  googleFitSteps: mergedRec.steps,
+                  ...(mergedStepsOrigin ? { stepsDataSource: mergedStepsOrigin } : {}),
+                }
+              : {}),
+            ...(mergedSleepMinutes !== null
+              ? {
+                  sleepMinutes: mergedSleepMinutes,
+                  sleepHours: mergedSleepHours,
                   sleepQuality: mergedRec.sleepQuality || dayLog.sleepQuality,
-                  sleepSource: mergedRec.source,
+                  sleepSource: sleepUpdatedByHc
+                    ? hcSourceLabel
+                    : dayLog.sleepSource || (mergedSleepOrigin === 'manual' ? (prev.language === 'en' ? 'Manual' : 'กรอกเอง') : hcSourceLabel),
+                  ...(mergedSleepOrigin ? { sleepDataSource: mergedSleepOrigin } : {}),
                 }
               : {}),
             ...(mergedRec.workoutMinutes !== undefined
               ? {
                   workoutMinutes: mergedRec.workoutMinutes,
-                  workoutSessions: mergedRec.workoutSessions || 1,
+                  workoutSessions: mergedRec.workoutSessions || dayLog.workoutSessions || 1,
                   workoutTypes: mergedRec.workoutTypes,
+                  ...(mergedWorkoutOrigin ? { workoutDataSource: mergedWorkoutOrigin } : {}),
                 }
               : {}),
             ...(mergedRec.calories !== undefined ? { googleFitCalories: mergedRec.calories } : {}),
@@ -5841,7 +6275,8 @@ export function useJournalStore() {
               ? { googleFitHeartRateBpm: mergedRec.heartRateBpm }
               : {}),
             ...(mergedRec.bloodPressure ? { googleFitBloodPressure: mergedRec.bloodPressure } : {}),
-            healthConnectSource: mergedRec.source,
+            healthDataSource: hasManualMetric && !hasHcMetric ? 'manual' : hasManualMetric ? dayLog.healthDataSource || 'manual' : 'health_connect',
+            healthConnectSource: hcSourceLabel,
             healthConnectUpdatedAt: nowIso,
           };
         });
@@ -5909,7 +6344,16 @@ export function useJournalStore() {
           foodEarned,
           xpEarned,
           latestRecord: latestRec,
+          conflicts,
+          skippedManualCount,
         };
+
+        if (conflicts.length > 0 && meta.onConflicts) {
+          const captured = conflicts;
+          queueMicrotask(() => {
+            meta.onConflicts?.(captured);
+          });
+        }
 
         return workingState;
       });
@@ -6025,14 +6469,14 @@ export function useJournalStore() {
       };
 
       setState((prev) => {
-        const rec = prev.healthData?.recordsByDate?.[dateKey];
-        const dayLog = prev.dailyLogs[dateKey];
         const isEn = prev.language === 'en';
-        const steps = rec?.steps ?? dayLog?.googleFitSteps;
-        const sleepHours = rec?.sleepHours ?? dayLog?.sleepHours;
-        const workoutMinutes = rec?.workoutMinutes ?? dayLog?.workoutMinutes;
+        const effective = getEffectiveDailyHealthMetrics(dateKey, prev.dailyLogs, prev.healthData);
         const summaryText = formatHealthSummaryForDiary(
-          { steps, sleepHours, workoutMinutes },
+          {
+            steps: effective.steps ?? undefined,
+            sleepMinutes: effective.sleepMinutes ?? undefined,
+            workoutMinutes: effective.workoutMinutes ?? undefined,
+          },
           isEn
         );
         if (!summaryText) return prev;

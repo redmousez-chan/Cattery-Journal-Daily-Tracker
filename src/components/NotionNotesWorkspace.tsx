@@ -284,7 +284,7 @@ const DATABASE_TEMPLATES: DatabaseTemplatePreset[] = [
     titleTh: 'บันทึกทั่วไป',
     titleEn: 'General Notes',
     descTh: 'โน้ต ไอเดีย และความรู้ที่จัดหมวดด้วยแท็กและวันที่ ซิงก์กับสมุดไดอารี่',
-    descEn: 'Notes, ideas & knowledge with tags and dates synced with Diary',
+    descEn: 'Notes, ideas & knowledge with tags and dates synced with Journal',
     defaultFolderTh: 'คลังความรู้',
     defaultFolderEn: 'Knowledge Base',
     defaultViewMode: 'list',
@@ -1557,7 +1557,7 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
       const sourceLabel =
         folderName === 'หน้าหลัก'
           ? isEn
-            ? 'Diary'
+            ? 'Journal'
             : 'สมุดไดอารี่'
           : getFolderLabel(folderName, language);
       if (q && !`${title} ${sourceLabel} ${e.date}`.toLowerCase().includes(q)) continue;
@@ -2056,7 +2056,7 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
     setIsCompressingPhotos(true);
     try {
       // Auto-compress cover/collection photos to max 800px width/dimension at 0.75 JPEG quality
-      const compressed = await compressImageFiles(files, remaining, 800, 0.75);
+      const compressed = await compressImageFiles(files, remaining, 800, 0.75, language);
       if (compressed.length > 0) {
         setItemImages((prev) => [...prev, ...compressed].slice(0, 4));
       }

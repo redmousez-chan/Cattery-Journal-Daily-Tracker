@@ -1336,11 +1336,11 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
               <div className="rounded-3xl bg-gradient-to-br from-[#FFFBF3] to-[#F4FAF6] dark:from-[#211C13] dark:to-[#15221B] border-2 border-amber-400/40 p-6 text-center space-y-3">
                 <div className="text-3xl">🏡🐾</div>
                 <h2 className="text-base font-bold">
-                  {isEn ? 'Start Your Family Co-op Goals' : 'เริ่มสร้างเป้าหมายร่วมกับครอบครัว'}
+                  {isEn ? 'Start Your Shared Goals' : 'เริ่มสร้างเป้าหมายร่วมกับครอบครัว'}
                 </h2>
                 <p className="text-xs sm:text-sm text-[#5E6B63] dark:text-[#98A69D] max-w-md mx-auto leading-relaxed">
                   {isEn
-                    ? 'Create a family home for a 6-digit invite code or join an existing one to track shared goals and send warm cheers together.'
+                    ? 'Create a Family Space for a 6-digit invite code or join an existing one to track shared goals and send warm cheers together.'
                     : 'สร้างบ้านครอบครัวเพื่อรับรหัสเชิญ 6 หลัก หรือกรอกรหัสเข้าร่วมกับคนรักและครอบครัว เพื่อช่วยกันทำเป้าหมายและส่งกำลังใจให้กัน'}
                 </p>
                 <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
@@ -1350,7 +1350,7 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                       onClick={onOpenFamilyManage}
                       className="min-h-[42px] px-4 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs sm:text-sm font-semibold"
                     >
-                      ⚙️ {isEn ? 'Manage Family Home' : 'จัดการบ้านครอบครัว / รับรหัสเชิญ'}
+                      ⚙️ {isEn ? 'Manage Family Space' : 'จัดการบ้านครอบครัว / รับรหัสเชิญ'}
                     </button>
                   )}
                   {onCreateFamilyGoal && (
@@ -1359,7 +1359,7 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                       onClick={onCreateFamilyGoal}
                       className="min-h-[42px] px-4 rounded-xl border border-[#2F6B4F]/35 text-[#2F6B4F] dark:text-[#7AC49D] hover:bg-[#2F6B4F]/8 text-xs sm:text-sm font-semibold"
                     >
-                      + {isEn ? 'Create Co-op Goal' : 'สร้างเป้าหมายครอบครัวแรก'}
+                      + {isEn ? 'Create Shared Goal' : 'สร้างเป้าหมายครอบครัวแรก'}
                     </button>
                   )}
                 </div>
@@ -1392,7 +1392,7 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                       className="min-h-[36px] px-3 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap"
                     >
                       <Plus className="w-3.5 h-3.5" />
-                      <span>{isEn ? 'New Co-op Goal' : 'เพิ่มเป้าหมายครอบครัว'}</span>
+                      <span>{isEn ? 'New Shared Goal' : 'เพิ่มเป้าหมายครอบครัว'}</span>
                     </button>
                   )}
                   {onOpenFamilyManage && (
@@ -1401,7 +1401,7 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                       onClick={onOpenFamilyManage}
                       className="min-h-[36px] px-3 rounded-xl bg-white dark:bg-[#101714] border border-amber-400/40 hover:border-amber-500 text-xs font-semibold whitespace-nowrap"
                     >
-                      ⚙️ {isEn ? 'Manage Home' : 'จัดการบ้านครอบครัว'}
+                      ⚙️ {isEn ? 'Manage Space' : 'จัดการบ้านครอบครัว'}
                     </button>
                   )}
                 </div>
@@ -1420,7 +1420,7 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                         onClick={onCreateFamilyGoal}
                         className="min-h-[38px] px-4 rounded-xl bg-amber-600 text-white text-xs font-semibold"
                       >
-                        + {isEn ? 'Create First Co-op Goal' : 'สร้างเป้าหมายร่วมกับครอบครัว'}
+                        + {isEn ? 'Create First Shared Goal' : 'สร้างเป้าหมายร่วมกับครอบครัว'}
                       </button>
                     )}
                   </div>
@@ -1949,7 +1949,7 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
           <div
             role="dialog"
             aria-modal="true"
-            aria-label={isPending ? (isEn ? 'Family Goal Cat' : 'น้องแมวครอบครัว') : catDisplayName}
+            aria-label={isPending ? (isEn ? 'Shared Goal Cat' : 'น้องแมวครอบครัว') : catDisplayName}
             className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-4"
             onClick={() => setGoalCatModal(null)}
           >
@@ -1988,7 +1988,7 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                   <div className="inline-flex items-center gap-1 text-[11px] font-medium text-amber-800 dark:text-amber-300 pt-0.5">
                     <span>🏠</span>
                     <span>
-                      {isEn ? 'Family Co-op Goal' : 'เป้าหมายร่วมครอบครัว'} ·{' '}
+                      {isEn ? 'Shared Goal' : 'เป้าหมายร่วมครอบครัว'} ·{' '}
                       {isEn ? `By ${fg.createdByName}` : `สร้างโดย ${fg.createdByName}`}
                     </span>
                   </div>

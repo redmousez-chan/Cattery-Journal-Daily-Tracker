@@ -17,6 +17,7 @@ import {
 import { formatLocalDateKey } from '../data/dimensions';
 import { getLogicalTodayKey } from '../utils/logicalDate';
 import type {
+  AppLanguage,
   CalendarEventItem,
   ConnectedEmailAccount,
   EmailAccountRole,
@@ -201,7 +202,8 @@ function clearCachedCalendarToken(): void {
   }
 }
 
-function loadGoogleIdentityServicesScript(): Promise<void> {
+function loadGoogleIdentityServicesScript(language: AppLanguage = 'th'): Promise<void> {
+  const isEn = language === 'en';
   if (typeof window === 'undefined') {
     return Promise.reject(new Error('Google sign-in requires a browser environment.'));
   }
@@ -223,7 +225,13 @@ function loadGoogleIdentityServicesScript(): Promise<void> {
       } else {
         console.error('[CatteryWorkspace] GIS script loaded without initTokenClient');
         gisScriptLoadPromise = null;
-        reject(new Error('ไม่สามารถโหลดระบบเชื่อมต่อ Google ได้ในขณะนี้ กรุณาลองใหม่อีกครั้ง'));
+        reject(
+          new Error(
+            isEn
+              ? 'Unable to load Google sign-in right now. Please try again.'
+              : 'ไม่สามารถโหลดระบบเชื่อมต่อ Google ได้ในขณะนี้ กรุณาลองใหม่อีกครั้ง'
+          )
+        );
       }
     };
 
@@ -234,7 +242,13 @@ function loadGoogleIdentityServicesScript(): Promise<void> {
         () => {
           console.error('[CatteryWorkspace] Existing GIS script failed to load');
           gisScriptLoadPromise = null;
-          reject(new Error('ไม่สามารถเชื่อมต่อระบบยืนยันตัวตนของ Google ได้ กรุณาตรวจสอบอินเทอร์เน็ตแล้วลองใหม่'));
+          reject(
+            new Error(
+              isEn
+                ? 'Could not connect to Google authentication. Please check your internet connection and try again.'
+                : 'ไม่สามารถเชื่อมต่อระบบยืนยันตัวตนของ Google ได้ กรุณาตรวจสอบอินเทอร์เน็ตแล้วลองใหม่'
+            )
+          );
         },
         { once: true }
       );
@@ -250,7 +264,13 @@ function loadGoogleIdentityServicesScript(): Promise<void> {
     script.onerror = () => {
       console.error('[CatteryWorkspace] Failed to load accounts.google.com/gsi/client');
       gisScriptLoadPromise = null;
-      reject(new Error('ไม่สามารถโหลดระบบเชื่อมต่อบัญชี Google ได้ กรุณาตรวจสอบอินเทอร์เน็ตแล้วลองใหม่'));
+      reject(
+        new Error(
+          isEn
+            ? 'Unable to load Google account connection. Please check your internet connection and try again.'
+            : 'ไม่สามารถโหลดระบบเชื่อมต่อบัญชี Google ได้ กรุณาตรวจสอบอินเทอร์เน็ตแล้วลองใหม่'
+        )
+      );
     };
     document.head.appendChild(script);
   });
@@ -264,11 +284,13 @@ function loadGoogleIdentityServicesScript(): Promise<void> {
  */
 async function requestNativeGoogleAccessToken(options: {
   scopes: string[];
+  language?: AppLanguage;
 }): Promise<{
   accessToken: string;
   email: string;
   displayName: string;
 }> {
+  const isEn = options.language === 'en';
   try {
     const cleanScopes = options.scopes.filter((s) => s.startsWith('https://'));
     const result = await FirebaseAuthentication.signInWithGoogle(
@@ -290,7 +312,11 @@ async function requestNativeGoogleAccessToken(options: {
       });
       throw new Error(
         import.meta.env.DEV
-          ? `ไม่ได้รับสิทธิ์การเข้าถึงจาก Google — กรุณากดอนุญาตสิทธิ์เข้าถึงปฏิทิน/อีเมลแล้วลองใหม่อีกครั้ง [webClientId: ${GOOGLE_WEB_CLIENT_ID}]`
+          ? isEn
+            ? `No access token received from Google — please allow Calendar/Gmail permissions and try again. [webClientId: ${GOOGLE_WEB_CLIENT_ID}]`
+            : `ไม่ได้รับสิทธิ์การเข้าถึงจาก Google — กรุณากดอนุญาตสิทธิ์เข้าถึงปฏิทิน/อีเมลแล้วลองใหม่อีกครั้ง [webClientId: ${GOOGLE_WEB_CLIENT_ID}]`
+          : isEn
+          ? 'Google Calendar permission was not granted. Please allow access and try again.'
           : 'ไม่ได้รับสิทธิ์การเข้าถึงปฏิทินจาก Google กรุณากดอนุญาตสิทธิ์แล้วลองใหม่อีกครั้ง'
       );
     }
@@ -343,7 +369,11 @@ async function requestNativeGoogleAccessToken(options: {
       rawCode === 'auth/popup-closed-by-user' ||
       /user_cancelled|sign_in_cancelled|cancelled by user|canceled by user|12501/i.test(rawMsg)
     ) {
-      throw new Error('ยกเลิกการขอสิทธิ์ Google Calendar / Gmail');
+      throw new Error(
+        isEn
+          ? 'Google Calendar / Gmail permission request was cancelled.'
+          : 'ยกเลิกการขอสิทธิ์ Google Calendar / Gmail'
+      );
     }
 
     const diagSuffix =
@@ -352,7 +382,11 @@ async function requestNativeGoogleAccessToken(options: {
         : '';
     throw new Error(
       import.meta.env.DEV
-        ? `${rawMsg || 'ไม่สามารถเชื่อมต่อบัญชี Google ได้'}${diagSuffix}`
+        ? `${
+            rawMsg || (isEn ? 'Unable to connect Google account' : 'ไม่สามารถเชื่อมต่อบัญชี Google ได้')
+          }${diagSuffix}`
+        : isEn
+        ? 'Unable to connect your Google account right now. Please check your internet connection and try again.'
         : 'ไม่สามารถเชื่อมต่อบัญชี Google ได้ในขณะนี้ กรุณาตรวจสอบการเชื่อมต่ออินเทอร์เน็ตแล้วลองใหม่อีกครั้ง'
     );
   }
@@ -367,8 +401,11 @@ async function requestNativeGoogleAccessToken(options: {
 export async function requestGoogleCalendarTokenGIS(options?: {
   forcePrompt?: boolean;
   writeAccess?: boolean;
+  language?: AppLanguage;
 }): Promise<string> {
   const needsWrite = Boolean(options?.writeAccess);
+  const language: AppLanguage = options?.language || 'th';
+  const isEn = language === 'en';
 
   if (!activeCalendarGisToken) {
     const restored = readCachedCalendarToken();
@@ -395,6 +432,7 @@ export async function requestGoogleCalendarTokenGIS(options?: {
     }
     const { accessToken, email } = await requestNativeGoogleAccessToken({
       scopes: GOOGLE_CALENDAR_NATIVE_SCOPES,
+      language,
     });
 
     saveCachedCalendarToken(accessToken, Date.now() + 50 * 60 * 1000, true);
@@ -407,16 +445,24 @@ export async function requestGoogleCalendarTokenGIS(options?: {
   const clientId = getGoogleOAuthClientId();
   if (!clientId) {
     console.error('[CatteryWorkspace] Missing VITE_GOOGLE_CLIENT_ID configuration');
-    throw new Error('ยังไม่ได้ตั้งค่าระบบเชื่อมต่อ Google สำหรับปฏิทิน');
+    throw new Error(
+      isEn
+        ? 'Google Calendar integration is not configured yet.'
+        : 'ยังไม่ได้ตั้งค่าระบบเชื่อมต่อ Google สำหรับปฏิทิน'
+    );
   }
 
-  await loadGoogleIdentityServicesScript();
+  await loadGoogleIdentityServicesScript(language);
 
   const win = window as unknown as { google?: GoogleIdentityGlobal };
   const oauth2 = win.google?.accounts?.oauth2;
   if (!oauth2?.initTokenClient) {
     console.error('[CatteryWorkspace] Google Identity Services unavailable');
-    throw new Error('ระบบเชื่อมต่อบัญชี Google ยังไม่พร้อมใช้งานในเบราว์เซอร์นี้ กรุณาลองใหม่อีกครั้ง');
+    throw new Error(
+      isEn
+        ? 'Google sign-in is not ready in this browser yet. Please try again.'
+        : 'ระบบเชื่อมต่อบัญชี Google ยังไม่พร้อมใช้งานในเบราว์เซอร์นี้ กรุณาลองใหม่อีกครั้ง'
+    );
   }
 
   const targetScope = needsWrite
@@ -435,7 +481,9 @@ export async function requestGoogleCalendarTokenGIS(options?: {
           const detail = response.error_description || response.error || 'access_denied';
           reject(
             new Error(
-              `ไม่สามารถขอสิทธิ์ Google Calendar ได้ (${detail})`
+              isEn
+                ? `Could not obtain Google Calendar permission (${detail})`
+                : `ไม่สามารถขอสิทธิ์ Google Calendar ได้ (${detail})`
             )
           );
           return;
@@ -454,13 +502,21 @@ export async function requestGoogleCalendarTokenGIS(options?: {
         if (settled) return;
         settled = true;
         if (err?.type === 'popup_closed') {
-          reject(new Error('ยกเลิกหน้าต่างขอสิทธิ์ Google Calendar'));
+          reject(
+            new Error(
+              isEn
+                ? 'Google Calendar permission window was closed.'
+                : 'ยกเลิกหน้าต่างขอสิทธิ์ Google Calendar'
+            )
+          );
           return;
         }
         if (err?.type === 'popup_failed_to_open') {
           reject(
             new Error(
-              'เบราว์เซอร์บล็อกหน้าต่างขอสิทธิ์ Google Calendar กรุณาอนุญาตป๊อปอัปแล้วลองใหม่'
+              isEn
+                ? 'Your browser blocked the Google Calendar permission popup. Please allow popups and try again.'
+                : 'เบราว์เซอร์บล็อกหน้าต่างขอสิทธิ์ Google Calendar กรุณาอนุญาตป๊อปอัปแล้วลองใหม่'
             )
           );
           return;
@@ -470,6 +526,8 @@ export async function requestGoogleCalendarTokenGIS(options?: {
           new Error(
             import.meta.env.DEV && err?.message
               ? err.message
+              : isEn
+              ? 'Unable to connect your Google account right now. Please try again.'
               : 'ไม่สามารถเชื่อมต่อบัญชี Google ได้ในขณะนี้ กรุณาลองใหม่อีกครั้ง'
           )
         );
@@ -570,7 +628,7 @@ export function isDriveAuthError(err: unknown): boolean {
   const code = 'code' in err ? String((err as { code?: unknown }).code || '') : '';
   if (code === 'DRIVE_AUTH_REQUIRED') return true;
   const msg = err instanceof Error ? err.message : String(err || '');
-  return /401|403|insufficient|สิทธิ์ Google Drive|OAuth/i.test(msg);
+  return /401|403|insufficient|สิทธิ์ Google Drive|Google Drive permission|drive\.file|OAuth/i.test(msg);
 }
 
 export function getCurrentGoogleUserEmail(): string | null {
@@ -599,13 +657,15 @@ export async function signOutWorkspace() {
 
 export async function connectGoogleWorkspaceAccount(
   role: EmailAccountRole,
-  nativeCustomScopes?: string[]
+  nativeCustomScopes?: string[],
+  language: AppLanguage = 'th'
 ): Promise<{
   email: string;
   displayName: string;
   accessToken: string;
   role: EmailAccountRole;
 }> {
+  const isEn = language === 'en';
   // 1. Native Android / iOS (Capacitor): request OAuth scopes via @capacitor-firebase/authentication
   // Never call Google Identity Services (initTokenClient) or signInWithPopup on native mobile
   if (isCapacitorNativePlatform()) {
@@ -618,6 +678,7 @@ export async function connectGoogleWorkspaceAccount(
     try {
       const { accessToken, email, displayName } = await requestNativeGoogleAccessToken({
         scopes: nativeScopes,
+        language,
       });
 
       const isCalendarScopes =
@@ -654,7 +715,11 @@ export async function connectGoogleWorkspaceAccount(
   // 2. Web browsers: request ONLY the requested customScopes when provided (e.g. drive.file alone)
   // so Google's granular consent screen grants drive.file cleanly without bundling unrelated scopes.
   if (!auth) {
-    throw new Error('ระบบเชื่อมต่อบัญชี Google ยังไม่ได้ตั้งค่าในสภาพแวดล้อมนี้');
+    throw new Error(
+      isEn
+        ? 'Google account connection is not configured in this environment.'
+        : 'ระบบเชื่อมต่อบัญชี Google ยังไม่ได้ตั้งค่าในสภาพแวดล้อมนี้'
+    );
   }
   const targetScopes =
     nativeCustomScopes && nativeCustomScopes.length > 0 ? nativeCustomScopes : WORKSPACE_SCOPES;
@@ -672,7 +737,11 @@ export async function connectGoogleWorkspaceAccount(
     const result = await signInWithPopup(auth, provider);
     const credential = GoogleAuthProvider.credentialFromResult(result);
     if (!credential?.accessToken) {
-      throw new Error('ไม่ได้รับสิทธิ์การเข้าถึง (Access Token) จาก Google');
+      throw new Error(
+        isEn
+          ? 'No access token was granted by Google.'
+          : 'ไม่ได้รับสิทธิ์การเข้าถึง (Access Token) จาก Google'
+      );
     }
     const email = result.user.email || 'unknown@gmail.com';
     const displayName = result.user.displayName || email.split('@')[0];
@@ -700,13 +769,19 @@ export async function fetchGoogleCalendarEvents(
   accessToken: string,
   accountLabel: EmailAccountRole,
   timeMinIso: string,
-  timeMaxIso: string
+  timeMaxIso: string,
+  language: AppLanguage = 'th'
 ): Promise<CalendarEventItem[]> {
+  const isEn = language === 'en';
   const effectiveToken =
     accessToken?.trim() || readCachedCalendarToken()?.accessToken || '';
   if (!effectiveToken) {
     console.error('[CatteryWorkspace] Missing cached Google Calendar access token');
-    throw new Error('สิทธิ์การเข้าถึงปฏิทิน Google หมดอายุ กรุณาเชื่อมต่อบัญชีใหม่อีกครั้ง');
+    throw new Error(
+      isEn
+        ? 'Google Calendar access expired. Please reconnect your account.'
+        : 'สิทธิ์การเข้าถึงปฏิทิน Google หมดอายุ กรุณาเชื่อมต่อบัญชีใหม่อีกครั้ง'
+    );
   }
 
   // 1) Discover all selected calendars (primary + work/family/holiday calendars)
@@ -781,15 +856,17 @@ export async function fetchGoogleCalendarEvents(
       const datePart = isAllDay ? startRaw.slice(0, 10) : formatLocalDateKey(new Date(startRaw));
 
       const startTime = isAllDay
-        ? 'ทั้งวัน'
-        : new Date(startRaw).toLocaleTimeString('th-TH', {
+        ? isEn
+          ? 'All day'
+          : 'ทั้งวัน'
+        : new Date(startRaw).toLocaleTimeString(isEn ? 'en-US' : 'th-TH', {
             hour: '2-digit',
             minute: '2-digit',
             hour12: false,
           });
       const endTime =
         !isAllDay && endRaw
-          ? new Date(endRaw).toLocaleTimeString('th-TH', {
+          ? new Date(endRaw).toLocaleTimeString(isEn ? 'en-US' : 'th-TH', {
               hour: '2-digit',
               minute: '2-digit',
               hour12: false,
@@ -802,7 +879,7 @@ export async function fetchGoogleCalendarEvents(
 
       collected.push({
         id: eventId,
-        title: ev.summary || '(ไม่มีชื่อกิจกรรม)',
+        title: ev.summary || (isEn ? '(Untitled event)' : '(ไม่มีชื่อกิจกรรม)'),
         date: datePart,
         startTime,
         endTime,
@@ -836,8 +913,10 @@ export async function createGoogleCalendarEvent(
     startTime: string; // HH:mm
     durationMinutes?: number;
     description?: string;
-  }
+  },
+  language: AppLanguage = 'th'
 ): Promise<CalendarEventItem> {
+  const isEn = language === 'en';
   const [hh, mm] = payload.startTime.split(':').map(Number);
   const startDate = new Date(`${payload.date}T${String(hh || 9).padStart(2, '0')}:${String(mm || 0).padStart(2, '0')}:00`);
   const endDate = new Date(startDate.getTime() + (payload.durationMinutes || 60) * 60 * 1000);
@@ -850,14 +929,22 @@ export async function createGoogleCalendarEvent(
     },
     body: JSON.stringify({
       summary: payload.title,
-      description: payload.description || 'สร้างจากสมุดบันทึก Cattery Journal - Daily Trackers',
+      description:
+        payload.description ||
+        (isEn
+          ? 'Created from Cattery Journal - Daily Trackers'
+          : 'สร้างจากสมุดบันทึก Cattery Journal - Daily Trackers'),
       start: { dateTime: startDate.toISOString() },
       end: { dateTime: endDate.toISOString() },
     }),
   });
 
   if (!res.ok) {
-    throw new Error('ไม่สามารถเพิ่มกิจกรรมลง Google Calendar ได้');
+    throw new Error(
+      isEn
+        ? 'Could not add event to Google Calendar.'
+        : 'ไม่สามารถเพิ่มกิจกรรมลง Google Calendar ได้'
+    );
   }
   const ev = await res.json();
   return {
@@ -865,7 +952,11 @@ export async function createGoogleCalendarEvent(
     title: ev.summary || payload.title,
     date: payload.date,
     startTime: payload.startTime,
-    endTime: endDate.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', hour12: false }),
+    endTime: endDate.toLocaleTimeString(isEn ? 'en-US' : 'th-TH', {
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    }),
     source: 'google',
     description: payload.description,
     googleEventId: String(ev.id || ''),
@@ -879,8 +970,10 @@ export async function createGoogleCalendarEvent(
  */
 export async function ensureGoogleCalendarWriteToken(options?: {
   forceUpgrade?: boolean;
+  language?: AppLanguage;
 }): Promise<string> {
   const forceUpgrade = Boolean(options?.forceUpgrade);
+  const language: AppLanguage = options?.language || 'th';
 
   if (!forceUpgrade) {
     if (
@@ -900,10 +993,11 @@ export async function ensureGoogleCalendarWriteToken(options?: {
     return await requestGoogleCalendarTokenGIS({
       writeAccess: true,
       forcePrompt: true,
+      language,
     });
   }
 
-  const connected = await connectGoogleWorkspaceAccount('personal');
+  const connected = await connectGoogleWorkspaceAccount('personal', undefined, language);
   return connected.accessToken;
 }
 
@@ -927,8 +1021,10 @@ export async function updateGoogleCalendarEvent(
     endTime?: string; // HH:mm
     description?: string;
     location?: string;
-  }
+  },
+  language: AppLanguage = 'th'
 ): Promise<CalendarEventItem> {
+  const isEn = language === 'en';
   const calendarId = event.googleCalendarId || 'primary';
   let rawEventId = event.googleEventId?.trim() || '';
   if (!rawEventId) {
@@ -939,13 +1035,17 @@ export async function updateGoogleCalendarEvent(
     }
   }
   if (!rawEventId) {
-    throw new Error('ไม่พบรหัสกิจกรรมต้นทางของ Google Calendar กรุณารีเฟรชปฏิทินแล้วลองใหม่');
+    throw new Error(
+      isEn
+        ? 'Original Google Calendar event ID not found. Please refresh your calendar and try again.'
+        : 'ไม่พบรหัสกิจกรรมต้นทางของ Google Calendar กรุณารีเฟรชปฏิทินแล้วลองใหม่'
+    );
   }
 
   const isAllDay = Boolean(updates.isAllDay);
   let startObj: { date?: string; dateTime?: string };
   let endObj: { date?: string; dateTime?: string };
-  let formattedStartTime = 'ทั้งวัน';
+  let formattedStartTime = isEn ? 'All day' : 'ทั้งวัน';
   let formattedEndTime: string | undefined = undefined;
 
   if (isAllDay) {
@@ -976,7 +1076,7 @@ export async function updateGoogleCalendarEvent(
     startObj = { dateTime: startDate.toISOString() };
     endObj = { dateTime: endDate.toISOString() };
     formattedStartTime = startStr;
-    formattedEndTime = endDate.toLocaleTimeString('th-TH', {
+    formattedEndTime = endDate.toLocaleTimeString(isEn ? 'en-US' : 'th-TH', {
       hour: '2-digit',
       minute: '2-digit',
       hour12: false,
@@ -1015,9 +1115,9 @@ export async function updateGoogleCalendarEvent(
   if (!res.ok) {
     const errText = await res.text().catch(() => '');
     throw new Error(
-      `ไม่สามารถอัปเดตกิจกรรมบน Google Calendar ได้ (HTTP ${res.status})${
-        errText ? '' : ''
-      }`
+      isEn
+        ? `Could not update event on Google Calendar (HTTP ${res.status})${errText ? '' : ''}`
+        : `ไม่สามารถอัปเดตกิจกรรมบน Google Calendar ได้ (HTTP ${res.status})${errText ? '' : ''}`
     );
   }
 
@@ -1040,8 +1140,10 @@ export async function updateGoogleCalendarEvent(
  */
 export async function deleteGoogleCalendarEvent(
   accessToken: string,
-  event: CalendarEventItem
+  event: CalendarEventItem,
+  language: AppLanguage = 'th'
 ): Promise<void> {
+  const isEn = language === 'en';
   const calendarId = event.googleCalendarId || 'primary';
   let rawEventId = event.googleEventId?.trim() || '';
   if (!rawEventId) {
@@ -1052,7 +1154,11 @@ export async function deleteGoogleCalendarEvent(
     }
   }
   if (!rawEventId) {
-    throw new Error('ไม่พบรหัสกิจกรรมต้นทางของ Google Calendar กรุณารีเฟรชปฏิทินแล้วลองใหม่');
+    throw new Error(
+      isEn
+        ? 'Original Google Calendar event ID not found. Please refresh your calendar and try again.'
+        : 'ไม่พบรหัสกิจกรรมต้นทางของ Google Calendar กรุณารีเฟรชปฏิทินแล้วลองใหม่'
+    );
   }
 
   const endpoint = `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(
@@ -1075,7 +1181,9 @@ export async function deleteGoogleCalendarEvent(
   // Google Calendar returns 204 No Content on success; 410 Gone means already deleted
   if (!res.ok && res.status !== 410) {
     throw new Error(
-      `ไม่สามารถลบนัดหมายบน Google Calendar ได้ (HTTP ${res.status})`
+      isEn
+        ? `Could not delete event on Google Calendar (HTTP ${res.status})`
+        : `ไม่สามารถลบนัดหมายบน Google Calendar ได้ (HTTP ${res.status})`
     );
   }
 }
@@ -1084,8 +1192,10 @@ export async function fetchGmailSummary(
   accessToken: string,
   email: string,
   displayName: string,
-  role: EmailAccountRole
+  role: EmailAccountRole,
+  language: AppLanguage = 'th'
 ): Promise<ConnectedEmailAccount> {
+  const isEn = language === 'en';
   const listRes = await fetch(
     'https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=6&q=in:inbox',
     {
@@ -1093,7 +1203,11 @@ export async function fetchGmailSummary(
     }
   );
   if (!listRes.ok) {
-    throw new Error('ไม่สามารถอ่านกล่องจดหมาย Gmail ได้ กรุณาเชื่อมต่อบัญชีใหม่อีกครั้ง');
+    throw new Error(
+      isEn
+        ? 'Could not read your Gmail inbox. Please reconnect your account and try again.'
+        : 'ไม่สามารถอ่านกล่องจดหมาย Gmail ได้ กรุณาเชื่อมต่อบัญชีใหม่อีกครั้ง'
+    );
   }
   const listData = await listRes.json();
   const messageRefs: { id: string }[] = Array.isArray(listData.messages)
@@ -1117,11 +1231,13 @@ export async function fetchGmailSummary(
       const unread = Array.isArray(msg.labelIds) && msg.labelIds.includes('UNREAD');
       return {
         id: msg.id,
-        subject: getHeader('Subject') || '(ไม่มีหัวข้อ)',
-        from: getHeader('From').replace(/<.*?>/g, '').trim() || 'ไม่ระบุผู้ส่ง',
+        subject: getHeader('Subject') || (isEn ? '(No subject)' : '(ไม่มีหัวข้อ)'),
+        from:
+          getHeader('From').replace(/<.*?>/g, '').trim() ||
+          (isEn ? 'Unknown sender' : 'ไม่ระบุผู้ส่ง'),
         snippet: msg.snippet || '',
         date: getHeader('Date')
-          ? new Date(getHeader('Date')).toLocaleDateString('th-TH', {
+          ? new Date(getHeader('Date')).toLocaleDateString(isEn ? 'en-US' : 'th-TH', {
               day: 'numeric',
               month: 'short',
             })
@@ -1139,9 +1255,10 @@ export async function fetchGmailSummary(
     email,
     displayName,
     role,
-    lastSyncedAt: new Date().toLocaleTimeString('th-TH', {
+    lastSyncedAt: new Date().toLocaleTimeString(isEn ? 'en-US' : 'th-TH', {
       hour: '2-digit',
       minute: '2-digit',
+      hour12: false,
     }),
     unreadCount,
     messages: validMessages,
@@ -1192,8 +1309,10 @@ function parseGoogleDriveErrorBody(rawDetail: string): {
 
 export async function findDriveBackupFile(
   accessToken: string,
-  preferredFileId?: string
+  preferredFileId?: string,
+  language: AppLanguage = 'th'
 ): Promise<DriveBackupFileMeta | null> {
+  const isEn = language === 'en';
   if (preferredFileId) {
     try {
       const checkRes = await fetch(
@@ -1216,13 +1335,17 @@ export async function findDriveBackupFile(
         console.warn('[CatteryDrive] preferredFileId check auth error:', checkRes.status, parsed);
         if (parsed.isApiDisabled) {
           throw new Error(
-            `Google Drive API ยังไม่ได้เปิดใช้งานใน Google Cloud Console [${parsed.reason || 'accessNotConfigured'}]: ${parsed.message}`
+            isEn
+              ? `Google Drive API is not enabled in Google Cloud Console [${parsed.reason || 'accessNotConfigured'}]: ${parsed.message}`
+              : `Google Drive API ยังไม่ได้เปิดใช้งานใน Google Cloud Console [${parsed.reason || 'accessNotConfigured'}]: ${parsed.message}`
           );
         }
         clearActiveDriveToken();
         const reasonTag = parsed.reason || parsed.message ? ` (${parsed.reason || parsed.message})` : '';
         throw createDriveAuthError(
-          `ยังไม่ได้รับสิทธิ์ Google Drive (drive.file) หรือสิทธิ์หมดอายุ${reasonTag} — กรุณาเชื่อมต่อ Google Drive และกดติ๊กอนุญาตสิทธิ์เข้าถึงไฟล์ของแอปใหม่อีกครั้งค่ะ`
+          isEn
+            ? `Google Drive permission (drive.file) is missing or expired${reasonTag} — please reconnect Google Drive and allow app file access.`
+            : `ยังไม่ได้รับสิทธิ์ Google Drive (drive.file) หรือสิทธิ์หมดอายุ${reasonTag} — กรุณาเชื่อมต่อ Google Drive และกดติ๊กอนุญาตสิทธิ์เข้าถึงไฟล์ของแอปใหม่อีกครั้งค่ะ`
         );
       }
     } catch (err) {
@@ -1245,17 +1368,23 @@ export async function findDriveBackupFile(
       if (res.status === 401 || res.status === 403) {
         if (parsed.isApiDisabled) {
           throw new Error(
-            `Google Drive API ยังไม่ได้เปิดใช้งานใน Google Cloud Console [${parsed.reason || 'accessNotConfigured'}]: ${parsed.message}`
+            isEn
+              ? `Google Drive API is not enabled in Google Cloud Console [${parsed.reason || 'accessNotConfigured'}]: ${parsed.message}`
+              : `Google Drive API ยังไม่ได้เปิดใช้งานใน Google Cloud Console [${parsed.reason || 'accessNotConfigured'}]: ${parsed.message}`
           );
         }
         clearActiveDriveToken();
         const reasonTag = parsed.reason || parsed.message ? ` (${parsed.reason || parsed.message})` : '';
         throw createDriveAuthError(
-          `ยังไม่ได้รับสิทธิ์ Google Drive (drive.file)${reasonTag} — กรุณากดลงชื่อเข้าใช้ Google ใหม่และติ๊กอนุญาตสิทธิ์เข้าถึงไฟล์ Google Drive ของแอปค่ะ`
+          isEn
+            ? `Google Drive permission (drive.file) not granted${reasonTag} — please sign in with Google again and allow Google Drive file access.`
+            : `ยังไม่ได้รับสิทธิ์ Google Drive (drive.file)${reasonTag} — กรุณากดลงชื่อเข้าใช้ Google ใหม่และติ๊กอนุญาตสิทธิ์เข้าถึงไฟล์ Google Drive ของแอปค่ะ`
         );
       }
       throw new Error(
-        `ไม่สามารถตรวจสอบไฟล์สำรองบน Google Drive ได้ (HTTP ${res.status}${parsed.message ? `: ${parsed.message}` : ''})`
+        isEn
+          ? `Could not check backup file on Google Drive (HTTP ${res.status}${parsed.message ? `: ${parsed.message}` : ''})`
+          : `ไม่สามารถตรวจสอบไฟล์สำรองบน Google Drive ได้ (HTTP ${res.status}${parsed.message ? `: ${parsed.message}` : ''})`
       );
     }
     const data = await res.json();
@@ -1279,8 +1408,10 @@ export async function findDriveBackupFile(
 export async function uploadBackupToGoogleDrive(
   accessToken: string,
   jsonContent: string,
-  existingFileId?: string
+  existingFileId?: string,
+  language: AppLanguage = 'th'
 ): Promise<DriveBackupFileMeta> {
+  const isEn = language === 'en';
   const boundary = `cattery_backup_${Date.now()}`;
   const metadata = existingFileId
     ? { name: DRIVE_BACKUP_FILENAME, mimeType: 'application/json' }
@@ -1324,17 +1455,23 @@ export async function uploadBackupToGoogleDrive(
     if (res.status === 401 || res.status === 403) {
       if (parsed.isApiDisabled) {
         throw new Error(
-          `Google Drive API ยังไม่ได้เปิดใช้งานใน Google Cloud Console [${parsed.reason || 'accessNotConfigured'}]: ${parsed.message}`
+          isEn
+            ? `Google Drive API is not enabled in Google Cloud Console [${parsed.reason || 'accessNotConfigured'}]: ${parsed.message}`
+            : `Google Drive API ยังไม่ได้เปิดใช้งานใน Google Cloud Console [${parsed.reason || 'accessNotConfigured'}]: ${parsed.message}`
         );
       }
       clearActiveDriveToken();
       const reasonTag = parsed.reason || parsed.message ? ` (${parsed.reason || parsed.message})` : '';
       throw createDriveAuthError(
-        `สิทธิ์ Google Drive (drive.file) หมดอายุหรือยังไม่ได้รับอนุญาต${reasonTag} — กรุณากดลงชื่อเข้าใช้ Google ใหม่อีกครั้งและติ๊กอนุญาต Google Drive ค่ะ`
+        isEn
+          ? `Google Drive permission (drive.file) expired or not granted${reasonTag} — please sign in with Google again and allow Google Drive access.`
+          : `สิทธิ์ Google Drive (drive.file) หมดอายุหรือยังไม่ได้รับอนุญาต${reasonTag} — กรุณากดลงชื่อเข้าใช้ Google ใหม่อีกครั้งและติ๊กอนุญาต Google Drive ค่ะ`
       );
     }
     throw new Error(
-      `อัปโหลดไฟล์สำรองไปยัง Google Drive ไม่สำเร็จ (HTTP ${res.status}${parsed.message ? `: ${parsed.message}` : ''})`
+      isEn
+        ? `Failed to upload backup to Google Drive (HTTP ${res.status}${parsed.message ? `: ${parsed.message}` : ''})`
+        : `อัปโหลดไฟล์สำรองไปยัง Google Drive ไม่สำเร็จ (HTTP ${res.status}${parsed.message ? `: ${parsed.message}` : ''})`
     );
   }
 
@@ -1349,8 +1486,10 @@ export async function uploadBackupToGoogleDrive(
 
 export async function downloadBackupFromGoogleDrive(
   accessToken: string,
-  fileId: string
+  fileId: string,
+  language: AppLanguage = 'th'
 ): Promise<string> {
+  const isEn = language === 'en';
   const res = await fetch(
     `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?alt=media`,
     { headers: { Authorization: `Bearer ${accessToken}` } }
@@ -1362,17 +1501,23 @@ export async function downloadBackupFromGoogleDrive(
     if (res.status === 401 || res.status === 403) {
       if (parsed.isApiDisabled) {
         throw new Error(
-          `Google Drive API ยังไม่ได้เปิดใช้งานใน Google Cloud Console [${parsed.reason || 'accessNotConfigured'}]: ${parsed.message}`
+          isEn
+            ? `Google Drive API is not enabled in Google Cloud Console [${parsed.reason || 'accessNotConfigured'}]: ${parsed.message}`
+            : `Google Drive API ยังไม่ได้เปิดใช้งานใน Google Cloud Console [${parsed.reason || 'accessNotConfigured'}]: ${parsed.message}`
         );
       }
       clearActiveDriveToken();
       const reasonTag = parsed.reason || parsed.message ? ` (${parsed.reason || parsed.message})` : '';
       throw createDriveAuthError(
-        `สิทธิ์ Google Drive หมดอายุหรือยังไม่ได้รับอนุญาต${reasonTag} — กรุณากดลงชื่อเข้าใช้ Google ใหม่ก่อนกู้คืนข้อมูลค่ะ`
+        isEn
+          ? `Google Drive permission expired or not granted${reasonTag} — please sign in with Google again before restoring data.`
+          : `สิทธิ์ Google Drive หมดอายุหรือยังไม่ได้รับอนุญาต${reasonTag} — กรุณากดลงชื่อเข้าใช้ Google ใหม่ก่อนกู้คืนข้อมูลค่ะ`
       );
     }
     throw new Error(
-      `ไม่สามารถดาวน์โหลดไฟล์สำรองจาก Google Drive ได้ (HTTP ${res.status}${parsed.message ? `: ${parsed.message}` : ''})`
+      isEn
+        ? `Could not download backup file from Google Drive (HTTP ${res.status}${parsed.message ? `: ${parsed.message}` : ''})`
+        : `ไม่สามารถดาวน์โหลดไฟล์สำรองจาก Google Drive ได้ (HTTP ${res.status}${parsed.message ? `: ${parsed.message}` : ''})`
     );
   }
   return await res.text();
@@ -1388,7 +1533,7 @@ export function exportEventsToIcs(events: CalendarEventItem[]): string {
   for (const ev of events) {
     const cleanDate = ev.date.replace(/-/g, '');
     const startPart =
-      ev.startTime === 'ทั้งวัน'
+      ev.startTime === 'ทั้งวัน' || ev.startTime === 'All day'
         ? `DTSTART;VALUE=DATE:${cleanDate}`
         : `DTSTART:${cleanDate}T${ev.startTime.replace(':', '')}00`;
     lines.push('BEGIN:VEVENT');
@@ -1404,7 +1549,11 @@ export function exportEventsToIcs(events: CalendarEventItem[]): string {
   return lines.join('\r\n');
 }
 
-export function parseIcsEvents(icsText: string): CalendarEventItem[] {
+export function parseIcsEvents(
+  icsText: string,
+  language: AppLanguage = 'th'
+): CalendarEventItem[] {
+  const isEn = language === 'en';
   const blocks = icsText.split('BEGIN:VEVENT').slice(1);
   const parsed: CalendarEventItem[] = [];
   blocks.forEach((block, idx) => {
@@ -1416,7 +1565,7 @@ export function parseIcsEvents(icsText: string): CalendarEventItem[] {
         id: `ics-${Date.now()}-${idx}`,
         title: summaryMatch[1].trim(),
         date: `${y}-${m}-${d}`,
-        startTime: hh && mm ? `${hh}:${mm}` : 'ทั้งวัน',
+        startTime: hh && mm ? `${hh}:${mm}` : isEn ? 'All day' : 'ทั้งวัน',
         source: 'ics',
       });
     }
@@ -1428,6 +1577,7 @@ export interface GoogleFitDailySummary {
   dateKey: string;
   steps?: number;
   calories?: number;
+  sleepMinutes?: number;
   sleepHours?: number;
   sleepQuality?: 'ดีมาก' | 'ดี' | 'ปานกลาง' | 'พักผ่อนน้อย';
   heartRateBpm?: number;
@@ -1439,17 +1589,23 @@ export interface GoogleFitDailySummary {
  * Connect / re-authenticate Google account with Google Fit + Workspace scopes
  * via client-side Firebase Auth popup (access token stored in memory only).
  */
-export async function connectGoogleFitAccount(): Promise<{
+export async function connectGoogleFitAccount(
+  language: AppLanguage = 'th'
+): Promise<{
   email: string;
   displayName: string;
   accessToken: string;
 }> {
-  const connected = await connectGoogleWorkspaceAccount('personal', [
-    'https://www.googleapis.com/auth/fitness.activity.read',
-    'https://www.googleapis.com/auth/fitness.sleep.read',
-    'https://www.googleapis.com/auth/fitness.heart_rate.read',
-    'https://www.googleapis.com/auth/fitness.blood_pressure.read',
-  ]);
+  const connected = await connectGoogleWorkspaceAccount(
+    'personal',
+    [
+      'https://www.googleapis.com/auth/fitness.activity.read',
+      'https://www.googleapis.com/auth/fitness.sleep.read',
+      'https://www.googleapis.com/auth/fitness.heart_rate.read',
+      'https://www.googleapis.com/auth/fitness.blood_pressure.read',
+    ],
+    language
+  );
   return {
     email: connected.email,
     displayName: connected.displayName,
@@ -1480,6 +1636,7 @@ export async function fetchGoogleFitDailySummary(
   let calories: number | undefined;
   let heartRateBpm: number | undefined;
   let bloodPressure: string | undefined;
+  let sleepMinutes: number | undefined;
   let sleepHours: number | undefined;
 
   // 1) Aggregate steps & calories (core metrics)
@@ -1604,7 +1761,8 @@ export async function fetchGoogleFitDailySummary(
         }
       }
       if (totalSleepMs > 15 * 60000) {
-        sleepHours = Math.min(24, Math.round((totalSleepMs / 3600000) * 10) / 10);
+        sleepMinutes = Math.min(1440, Math.round(totalSleepMs / 60000));
+        sleepHours = sleepMinutes / 60;
       }
     }
   } catch {
@@ -1626,6 +1784,7 @@ export async function fetchGoogleFitDailySummary(
     dateKey,
     steps,
     calories,
+    sleepMinutes,
     sleepHours,
     sleepQuality,
     heartRateBpm,

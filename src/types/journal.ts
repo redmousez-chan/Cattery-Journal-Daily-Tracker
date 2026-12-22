@@ -231,6 +231,20 @@ export interface TarotDraw {
   date: string; // YYYY-MM-DD
 }
 
+export type HealthDataOrigin = 'manual' | 'health_connect';
+
+export interface HealthSyncConflictMetric {
+  metric: 'sleep' | 'steps' | 'workout';
+  manualValue: number;
+  healthConnectValue: number;
+}
+
+export interface HealthSyncConflict {
+  date: string; // YYYY-MM-DD
+  metrics: HealthSyncConflictMetric[];
+  incomingRecord: HealthDailyRecord;
+}
+
 export interface DailyTrackerLog {
   date: string; // YYYY-MM-DD
   goalProgress: Record<string, number>; // goalId -> daily logged value
@@ -243,9 +257,14 @@ export interface DailyTrackerLog {
   moodReason?: string;
   bedtimeStory?: string;
   focusDimensions: LifeDimension[];
+  sleepMinutes?: number; // Exact integer sleep duration in minutes (e.g. 471 = 7h 51m)
   sleepHours?: number;
   sleepQuality?: 'ดีมาก' | 'ดี' | 'ปานกลาง' | 'พักผ่อนน้อย';
   sleepSource?: string; // e.g. 'Apple Health', 'Google Fit', 'บันทึกเอง'
+  healthDataSource?: HealthDataOrigin; // Overall source origin ('manual' | 'health_connect')
+  sleepDataSource?: HealthDataOrigin; // Per-metric origin for sleep
+  stepsDataSource?: HealthDataOrigin; // Per-metric origin for steps
+  workoutDataSource?: HealthDataOrigin; // Per-metric origin for workout
   wakeFeeling?: 'refreshed' | 'neutral' | 'groggy';
   dreamTags?: string[];
   waterGlasses?: number;
@@ -267,6 +286,7 @@ export interface DailyTrackerLog {
   healthConnectSource?: string; // e.g. 'Health Connect', 'Samsung Health', 'Apple Health', 'Huawei Health'
   healthConnectUpdatedAt?: string; // ISO timestamp of latest Health Connect sync for this day
   healthConnectSyncedSteps?: number; // Steps already credited to Health Connect auto-sync goals
+  healthConnectSyncedSleepMinutes?: number; // Exact sleep minutes already credited to Health Connect auto-sync goals
   healthConnectSyncedSleepHours?: number; // Sleep hours already credited to Health Connect auto-sync goals
   healthConnectSyncedWorkoutMinutes?: number; // Workout minutes already credited to Health Connect auto-sync goals
 }
@@ -274,6 +294,7 @@ export interface DailyTrackerLog {
 export interface HealthDailyRecord {
   date: string; // YYYY-MM-DD
   steps?: number;
+  sleepMinutes?: number; // Exact integer sleep duration in minutes (e.g. 471 = 7h 51m)
   sleepHours?: number;
   sleepQuality?: 'ดีมาก' | 'ดี' | 'ปานกลาง' | 'พักผ่อนน้อย';
   workoutMinutes?: number;
@@ -283,6 +304,10 @@ export interface HealthDailyRecord {
   heartRateBpm?: number;
   bloodPressure?: string;
   source: string;
+  sourceOrigin?: HealthDataOrigin;
+  sleepSourceOrigin?: HealthDataOrigin;
+  stepsSourceOrigin?: HealthDataOrigin;
+  workoutSourceOrigin?: HealthDataOrigin;
   updatedAt: string; // ISO timestamp
 }
 

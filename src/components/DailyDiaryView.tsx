@@ -46,10 +46,11 @@ import { SATURDAY_SISTER_CARDS } from '../data/tarotDeckData';
 import {
   HEALTH_DIARY_NOTE_TAG,
   fetchLiveWeather,
-  formatSleepHoursReadable,
+  formatSleepDuration,
   formatWeatherConditionDisplay,
   formatWeatherLocationDisplay,
   isWeatherSnapshotFresh,
+  resolveSleepMinutes,
 } from '../services/weatherAndHealth';
 import type { ProPaywallReason } from '../services/proEntitlement';
 import {
@@ -664,9 +665,10 @@ function detectMoodScrapbookTheme(dayLog: DailyTrackerLog): MoodScrapbookThemeId
   if (dayLog.moodScore === 1) return 'mood_rainy_hug';
   if (dayLog.moodScore === 2) return 'mood_night_rest';
   if (dayLog.moodScore === 4 || dayLog.moodScore === 5) return 'mood_sunny';
+  const resolvedDaySleepMins = resolveSleepMinutes(dayLog);
   if (dayLog.moodScore === 3) {
     if (
-      (typeof dayLog.sleepHours === 'number' && dayLog.sleepHours > 0 && dayLog.sleepHours < 6) ||
+      (resolvedDaySleepMins !== null && resolvedDaySleepMins < 360) ||
       dayLog.wakeFeeling === 'groggy'
     ) {
       return 'mood_night_rest';
@@ -677,7 +679,7 @@ function detectMoodScrapbookTheme(dayLog: DailyTrackerLog): MoodScrapbookThemeId
   // 4. Fallback signals when no moodScore is recorded yet
   if (hasSunnyTag) return 'mood_sunny';
   if (
-    (typeof dayLog.sleepHours === 'number' && dayLog.sleepHours > 0 && dayLog.sleepHours < 6) ||
+    (resolvedDaySleepMins !== null && resolvedDaySleepMins < 360) ||
     dayLog.wakeFeeling === 'groggy'
   ) {
     return 'mood_night_rest';
@@ -1416,7 +1418,7 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
     if (!isTodayDate) return;
     setWeatherRefreshing(true);
     try {
-      const snap = await fetchLiveWeather({ force, requestPermission: true });
+      const snap = await fetchLiveWeather({ force, requestPermission: true, language });
       setWeather(snap);
       onSaveWeatherSnapshot?.(selectedDate, snap);
     } catch {
@@ -1433,13 +1435,16 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
       return;
     }
     // Today's diary page: use saved snapshot only while fresh (< 15 min), otherwise refresh live
-    if (isWeatherSnapshotFresh(dayLog.weatherSnapshot)) {
+    const cachedHasThaiLoc =
+      !dayLog.weatherSnapshot?.isFallbackLocation &&
+      /[ก-๙]/.test(dayLog.weatherSnapshot?.locationLabel || '');
+    if (isWeatherSnapshotFresh(dayLog.weatherSnapshot) && !(isEn && cachedHasThaiLoc)) {
       setWeather(dayLog.weatherSnapshot || null);
       return;
     }
     let active = true;
     setWeatherRefreshing(true);
-    fetchLiveWeather({ force: false, requestPermission: true })
+    fetchLiveWeather({ force: false, requestPermission: true, language })
       .then((snap) => {
         if (!active) return;
         setWeather(snap);
@@ -1501,7 +1506,8 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
   );
 
   const hasSleepOrDreamData = Boolean(
-    dayLog.sleepHours != null ||
+    resolveSleepMinutes(healthRecord) !== null ||
+      resolveSleepMinutes(dayLog) !== null ||
       dayLog.sleepQuality ||
       dayLog.wakeFeeling ||
       (typeof dayLog.googleFitSteps === 'number' && dayLog.googleFitSteps > 0) ||
@@ -1709,7 +1715,7 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
     const targetDreamEntries = targetSortedEntriesByTime.filter((e) => isDreamEntry(e));
 
     const targetHasSleepOrDreamData = Boolean(
-      targetDayLog.sleepHours != null ||
+      resolveSleepMinutes(targetDayLog) !== null ||
         targetDayLog.sleepQuality ||
         targetDayLog.wakeFeeling ||
         (typeof targetDayLog.googleFitSteps === 'number' && targetDayLog.googleFitSteps > 0) ||
@@ -1950,7 +1956,7 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
       }
       if (key === 'sleep') {
         let h = 92;
-        if (targetDayLog.sleepHours != null || targetDayLog.sleepQuality) h += 30;
+        if (resolveSleepMinutes(targetDayLog) !== null || targetDayLog.sleepQuality) h += 30;
         const dreamSummary = targetDreamEntries.map((d) => d.content).join(' · ');
         if (dreamSummary) {
           mCtx.font = '400 19px "IBM Plex Sans Thai", sans-serif';
@@ -2612,16 +2618,17 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
         ctx.font = '700 20px "IBM Plex Sans Thai", sans-serif';
         ctx.fillText(isEn ? '🌙 Sleep & Dream' : '🌙 การนอนหลับ & ความฝัน', innerX, topY + 42);
         let sy = topY + 74;
+        const targetSleepMins = resolveSleepMinutes(targetDayLog);
         if (
-          targetDayLog.sleepHours != null ||
+          targetSleepMins !== null ||
           targetDayLog.sleepQuality ||
           (typeof targetDayLog.googleFitSteps === 'number' && targetDayLog.googleFitSteps > 0)
         ) {
           ctx.fillStyle = '#252142';
           ctx.font = '600 20px "IBM Plex Sans Thai", sans-serif';
           const bits: string[] = [];
-          if (targetDayLog.sleepHours != null) {
-            bits.push(isEn ? `${targetDayLog.sleepHours} hrs` : `${targetDayLog.sleepHours} ชม.`);
+          if (targetSleepMins !== null) {
+            bits.push(formatSleepDuration(targetSleepMins, isEn));
           }
           if (typeof targetDayLog.googleFitSteps === 'number' && targetDayLog.googleFitSteps > 0) {
             bits.push(
@@ -2988,7 +2995,7 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
       ctx.font = '600 24px "IBM Plex Sans Thai", sans-serif';
       ctx.textAlign = 'center';
       ctx.fillText(
-        isEn ? 'A quiet day with no diary entries recorded' : 'วันสบายๆ ที่ยังไม่มีบันทึกประจำวัน',
+        isEn ? 'A quiet day with no journal entries recorded' : 'วันสบายๆ ที่ยังไม่มีบันทึกประจำวัน',
         width / 2,
         y + 105
       );
@@ -3252,7 +3259,7 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
       const blob = await renderDiaryPngBlob();
       if (!blob) {
         onActionToast?.(
-          isEn ? 'Could not generate diary image' : 'ไม่สามารถสร้างภาพไดอารี่ได้ในขณะนี้'
+          isEn ? 'Could not generate journal image' : 'ไม่สามารถสร้างภาพไดอารี่ได้ในขณะนี้'
         );
         return false;
       }
@@ -3287,7 +3294,7 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
         }
 
         onActionToast?.(
-          isEn ? 'Diary image saved!' : 'บันทึกรูปภาพไดอารี่เรียบร้อยแล้ว!',
+          isEn ? 'Journal image saved!' : 'บันทึกรูปภาพไดอารี่เรียบร้อยแล้ว!',
           isEn
             ? `Saved to Pictures / Downloads (${savedPath})`
             : 'บันทึกรูปภาพไว้ที่โฟลเดอร์ Pictures / Downloads ของเครื่องแล้ว'
@@ -3302,7 +3309,7 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
       a.click();
       URL.revokeObjectURL(url);
       onActionToast?.(
-        isEn ? 'Diary image saved!' : 'บันทึกรูปภาพไดอารี่เรียบร้อยแล้ว!',
+        isEn ? 'Journal image saved!' : 'บันทึกรูปภาพไดอารี่เรียบร้อยแล้ว!',
         isEn
           ? 'Saved to your device Pictures / Downloads folder'
           : 'บันทึกรูปภาพไว้ที่โฟลเดอร์ Pictures / Downloads ของเครื่องแล้ว'
@@ -3325,7 +3332,7 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
     const datesToExport = activePdfTargetDates;
     if (datesToExport.length === 0) {
       onActionToast?.(
-        isEn ? 'No diary pages to export' : 'ไม่มีหน้าไดอารี่สำหรับส่งออก',
+        isEn ? 'No journal pages to export' : 'ไม่มีหน้าไดอารี่สำหรับส่งออก',
         isEn
           ? 'Turn off "Skip days without entries" to include blank days.'
           : 'ลองปิดสวิตช์ "ข้ามวันที่ไม่มีบันทึก" หากต้องการรวมวันที่ไม่มีบันทึกด้วย'
@@ -3506,16 +3513,16 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
             title:
               exportMode === 'weekly_pdf'
                 ? isEn
-                  ? `Weekly Diary PDF (${weeklyRangeLabel})`
+                  ? `Weekly Journal PDF (${weeklyRangeLabel})`
                   : `สมุดไดอารี่รายสัปดาห์ (${weeklyRangeLabel})`
                 : isEn
-                ? `Monthly Diary PDF (${monthlyRangeLabel})`
+                ? `Monthly Journal PDF (${monthlyRangeLabel})`
                 : `สมุดไดอารี่รายเดือน (${monthlyRangeLabel})`,
             text: isEn
               ? `Cattery Journal PDF · ${renderedCount} pages${lockedSuffixEn}`
               : `สมุดไดอารี่ Cattery Journal · ${renderedCount} หน้า${lockedSuffixTh}`,
             files: [fileUri],
-            dialogTitle: isEn ? 'Save or Share Diary PDF' : 'บันทึกหรือแชร์ไฟล์ PDF ไดอารี่',
+            dialogTitle: isEn ? 'Save or Share Journal PDF' : 'บันทึกหรือแชร์ไฟล์ PDF ไดอารี่',
           });
           sharedViaSheet = true;
         } catch (shareErr) {
@@ -3606,14 +3613,14 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
       const blob = await renderDiaryPngBlob();
       if (!blob) {
         onActionToast?.(
-          isEn ? 'Could not generate diary image' : 'ไม่สามารถสร้างภาพไดอารี่ได้ในขณะนี้'
+          isEn ? 'Could not generate journal image' : 'ไม่สามารถสร้างภาพไดอารี่ได้ในขณะนี้'
         );
         return;
       }
 
       const fileName = `cattery-scrapbook-${selectedDate}.png`;
       const shareTitle = isEn
-        ? `Scrapbook Diary · ${selectedDate}`
+        ? `Scrapbook Journal · ${selectedDate}`
         : `ไดอารี่ประจำวัน · ${selectedDate}`;
       const shareText = isEn
         ? `My daily scrapbook from Cattery Journal (${selectedDate})`
@@ -3643,7 +3650,7 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
           title: shareTitle,
           text: shareText,
           files: [fileUri],
-          dialogTitle: isEn ? 'Share Diary Image' : 'แชร์ภาพไดอารี่',
+          dialogTitle: isEn ? 'Share Journal Image' : 'แชร์ภาพไดอารี่',
         });
         onActionToast?.(isEn ? 'Scrapbook shared!' : 'แชร์ภาพไดอารี่เรียบร้อยแล้ว');
         return;
@@ -4138,11 +4145,13 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
               </span>
             </div>
             <div className="flex items-center gap-2 text-xs font-bold font-mono-num text-[#483D8B] dark:text-[#D9D3FF]">
-              {dayLog.sleepHours != null && (
-                <span>
-                  {dayLog.sleepHours} {isEn ? 'hrs' : 'ชม.'}
-                </span>
-              )}
+              {(() => {
+                const cardSleepMins =
+                  resolveSleepMinutes(healthRecord) ?? resolveSleepMinutes(dayLog);
+                return cardSleepMins !== null ? (
+                  <span>{formatSleepDuration(cardSleepMins, isEn)}</span>
+                ) : null;
+              })()}
               {dayLog.googleFitSteps != null && dayLog.googleFitSteps > 0 && (
                 <span>
                   👣 {dayLog.googleFitSteps.toLocaleString(numLocale)} {isEn ? 'steps' : 'ก้าว'}
@@ -4509,7 +4518,7 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
                       >
                         <img
                           src={src}
-                          alt={entry.content || 'Diary photo'}
+                          alt={entry.content || 'Journal photo'}
                           onClick={() => onPreviewImage?.(src)}
                           className="w-auto max-w-full h-auto max-h-[420px] mx-auto object-contain cursor-pointer"
                         />
@@ -4821,7 +4830,7 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
                   <div className="relative overflow-hidden rounded-lg bg-[#FAF8F4] dark:bg-[#111915]">
                     <img
                       src={photo.src}
-                      alt={photo.caption || 'Diary photo'}
+                      alt={photo.caption || 'Journal photo'}
                       onClick={() => onPreviewImage?.(photo.src)}
                       className="w-auto max-w-full h-auto max-h-[420px] mx-auto object-contain rounded-lg cursor-pointer"
                     />
@@ -5130,7 +5139,7 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
           <div className="space-y-2">
             <div className="text-xs font-semibold text-[#5E6B63] dark:text-[#98A69D]">
               {isEn
-                ? 'Select which daily details to include in your diary & exported image:'
+                ? 'Select which daily details to include in your journal & exported image:'
                 : 'ติ๊กเลือกข้อมูลที่อยากให้แสดงในหน้าไดอารี่และตอนบันทึกรูปภาพ:'}
             </div>
             <div className="flex flex-wrap gap-2">
@@ -5158,7 +5167,7 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
           <div className="pt-2.5 border-t border-black/6 dark:border-white/8 space-y-1.5">
             <div className="text-xs font-semibold text-[#5E6B63] dark:text-[#98A69D]">
               {isEn
-                ? 'Content Layout & Sorting (applies to Diary & PNG export):'
+                ? 'Content Layout & Sorting (applies to Journal & PNG export):'
                 : 'รูปแบบการจัดเรียงเนื้อหาในไดอารี่ (มีผลทั้งหน้าไดอารี่และรูปที่บันทึก):'}
             </div>
             <div className="grid grid-cols-2 gap-2">
@@ -5194,9 +5203,10 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
       {/* On-Device Health Connect Quick-Save Card (UI only, not part of exported scrapbook PNG) */}
       {(() => {
         const hcSteps = healthRecord?.steps ?? dayLog.googleFitSteps ?? 0;
-        const hcSleep = healthRecord?.sleepHours ?? dayLog.sleepHours ?? 0;
+        const hcSleepMins =
+          resolveSleepMinutes(healthRecord) ?? resolveSleepMinutes(dayLog) ?? 0;
         const hcWorkout = healthRecord?.workoutMinutes ?? dayLog.workoutMinutes ?? 0;
-        if ((hcSteps <= 0 && hcSleep <= 0 && hcWorkout <= 0) || !onSaveHealthToDiary) {
+        if ((hcSteps <= 0 && hcSleepMins <= 0 && hcWorkout <= 0) || !onSaveHealthToDiary) {
           return null;
         }
         const alreadySaved = entries.some(
@@ -5222,9 +5232,9 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
                       👟 <strong>{hcSteps.toLocaleString(numLocale)}</strong> {isEn ? 'steps' : 'ก้าว'}
                     </span>
                   )}
-                  {hcSleep > 0 && (
+                  {hcSleepMins > 0 && (
                     <span className="whitespace-nowrap">
-                      😴 <strong>{formatSleepHoursReadable(hcSleep, isEn)}</strong>
+                      😴 <strong>{formatSleepDuration(hcSleepMins, isEn)}</strong>
                     </span>
                   )}
                   {hcWorkout > 0 && (
@@ -5247,12 +5257,12 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
               {alreadySaved ? (
                 <>
                   <Check className="w-3.5 h-3.5 shrink-0" />
-                  <span>{isEn ? 'Saved · Update Diary' : 'บันทึกแล้ว · อัปเดตไดอารี่'}</span>
+                  <span>{isEn ? 'Saved · Update Journal' : 'บันทึกแล้ว · อัปเดตไดอารี่'}</span>
                 </>
               ) : (
                 <>
                   <BookHeart className="w-3.5 h-3.5 shrink-0" />
-                  <span>{isEn ? 'Save to Diary' : 'บันทึกลงไดอารี่'}</span>
+                  <span>{isEn ? 'Save to Journal' : 'บันทึกลงไดอารี่'}</span>
                 </>
               )}
             </button>

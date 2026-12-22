@@ -41,7 +41,9 @@ async function startServer(): Promise<void> {
   // Restrict /api/* CORS strictly to allowlisted origins (no wildcard)
   app.use('/api', (req, res, next) => {
     const origin = typeof req.headers.origin === 'string' ? req.headers.origin : '';
-    const allowed = isAllowedApiOrigin(origin);
+    const rawHost = req.headers['x-forwarded-host'] ?? req.headers.host;
+    const requestHost = Array.isArray(rawHost) ? rawHost[0] : rawHost;
+    const allowed = isAllowedApiOrigin(origin, requestHost);
     if (allowed) {
       res.setHeader('Access-Control-Allow-Origin', origin);
       res.setHeader('Vary', 'Origin');

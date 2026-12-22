@@ -165,7 +165,7 @@ export const WIDGET_LABELS: Record<DashboardWidgetId, { th: string; en: string; 
     th: 'สมุดไดอารี่วันนี้',
     en: "Today's Journal",
     descTh: 'แสดงรายการบันทึก มื้ออาหาร ความฝัน และโน้ตล่าสุดของวันนี้ พร้อมปุ่มจดบันทึกและลิงก์ไปสมุดไดอารี่',
-    descEn: "Shows today's latest diary notes, meals, dreams, and quick entry button",
+    descEn: "Shows today's latest journal notes, meals, dreams, and quick entry button",
   },
   todayFocus: {
     th: 'To-Do & นัดหมายวันนี้',

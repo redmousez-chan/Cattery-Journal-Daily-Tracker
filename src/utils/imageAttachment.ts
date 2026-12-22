@@ -1,11 +1,23 @@
-export async function compressImageFile(file: File, maxDim = 960, quality = 0.72): Promise<string> {
+import type { AppLanguage } from '../types/journal';
+
+export async function compressImageFile(
+  file: File,
+  maxDim = 960,
+  quality = 0.72,
+  language: AppLanguage = 'th'
+): Promise<string> {
+  const isEn = language === 'en';
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
-    reader.onerror = () => reject(new Error('ไม่สามารถอ่านไฟล์รูปภาพได้'));
+    reader.onerror = () =>
+      reject(new Error(isEn ? 'Could not read image file' : 'ไม่สามารถอ่านไฟล์รูปภาพได้'));
     reader.onload = () => {
       const dataUrl = reader.result as string;
       const img = new Image();
-      img.onerror = () => reject(new Error('ไฟล์ไม่ใช่รูปภาพที่รองรับ'));
+      img.onerror = () =>
+        reject(
+          new Error(isEn ? 'Unsupported image file format' : 'ไฟล์ไม่ใช่รูปภาพที่รองรับ')
+        );
       img.onload = () => {
         let { width, height } = img;
         if (width > maxDim || height > maxDim) {
@@ -42,14 +54,15 @@ export async function compressImageFiles(
   files: FileList | File[],
   maxCount = 4,
   maxDim = 960,
-  quality = 0.72
+  quality = 0.72,
+  language: AppLanguage = 'th'
 ): Promise<string[]> {
   const arr = Array.from(files).slice(0, maxCount);
   const results: string[] = [];
   for (const file of arr) {
     if (!file.type.startsWith('image/')) continue;
     try {
-      const compressed = await compressImageFile(file, maxDim, quality);
+      const compressed = await compressImageFile(file, maxDim, quality, language);
       results.push(compressed);
     } catch {
       // skip invalid file

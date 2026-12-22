@@ -674,10 +674,10 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
               <span className="text-[14px] font-bold text-[#1A1A1A] dark:text-[#EDF2EE]">
                 {searchQuery.trim()
                   ? isEn
-                    ? `Matching Diary & Notes (${searchResults.matchedNotes.length})`
+                    ? `Matching Journal & Notes (${searchResults.matchedNotes.length})`
                     : `ไดอารี่และบันทึกที่ตรงกัน (${searchResults.matchedNotes.length})`
                   : isEn
-                  ? 'Recent Notes & Diary'
+                  ? 'Recent Notes & Journal'
                   : 'บันทึกล่าสุด'}
               </span>
               <button

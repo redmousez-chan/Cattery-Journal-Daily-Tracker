@@ -2,6 +2,7 @@ import { Capacitor } from '@capacitor/core';
 import { Geolocation } from '@capacitor/geolocation';
 import { unzipSync, strFromU8 } from 'fflate';
 import type {
+  AppLanguage,
   DailyTrackerLog,
   Goal,
   HealthConnectData,
@@ -64,15 +65,23 @@ interface ReverseGeocodeResult {
   provinceName: string;
 }
 
-async function reverseGeocodeThaiArea(lat: number, lon: number): Promise<ReverseGeocodeResult> {
+async function reverseGeocodeThaiArea(
+  lat: number,
+  lon: number,
+  language: AppLanguage = 'th'
+): Promise<ReverseGeocodeResult> {
+  const isEn = language === 'en';
+  const fallbackLabel = isEn ? 'Current location' : 'ตำแหน่งปัจจุบัน';
   try {
     const controller = new AbortController();
     const timer = window.setTimeout(() => controller.abort(), 6000);
-    const url = `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lon}&localityLanguage=th`;
+    const url = `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lon}&localityLanguage=${
+      isEn ? 'en' : 'th'
+    }`;
     const res = await fetch(url, { signal: controller.signal, cache: 'no-store' });
     window.clearTimeout(timer);
     if (!res.ok) {
-      return { locationLabel: 'ตำแหน่งปัจจุบัน', localityName: '', provinceName: '' };
+      return { locationLabel: fallbackLabel, localityName: '', provinceName: '' };
     }
     const data = (await res.json()) as {
       locality?: string;
@@ -84,14 +93,16 @@ async function reverseGeocodeThaiArea(lat: number, lon: number): Promise<Reverse
     const rawLocality = (data.locality || data.city || '').trim();
     const rawProvince = (data.principalSubdivision || '').trim();
 
-    const localityName = cleanThaiLocality(rawLocality);
-    const provinceName = cleanThaiProvince(rawProvince, Boolean(localityName));
+    const localityName = isEn ? rawLocality : cleanThaiLocality(rawLocality);
+    const provinceName = isEn
+      ? rawProvince
+      : cleanThaiProvince(rawProvince, Boolean(localityName));
 
     let locationLabel = '';
     if (localityName && provinceName) {
       const sameArea =
-        localityName === provinceName ||
-        (localityName === 'กรุงเทพมหานคร' && provinceName === 'กรุงเทพฯ');
+        localityName.toLowerCase() === provinceName.toLowerCase() ||
+        (!isEn && localityName === 'กรุงเทพมหานคร' && provinceName === 'กรุงเทพฯ');
       locationLabel = sameArea ? provinceName : `${localityName}, ${provinceName}`;
     } else if (localityName) {
       locationLabel = localityName;
@@ -100,7 +111,7 @@ async function reverseGeocodeThaiArea(lat: number, lon: number): Promise<Reverse
     } else if (data.countryName?.trim()) {
       locationLabel = data.countryName.trim();
     } else {
-      locationLabel = 'ตำแหน่งปัจจุบัน';
+      locationLabel = fallbackLabel;
     }
 
     return {
@@ -109,7 +120,7 @@ async function reverseGeocodeThaiArea(lat: number, lon: number): Promise<Reverse
       provinceName,
     };
   } catch {
-    return { locationLabel: 'ตำแหน่งปัจจุบัน', localityName: '', provinceName: '' };
+    return { locationLabel: fallbackLabel, localityName: '', provinceName: '' };
   }
 }
 
@@ -244,13 +255,22 @@ let inFlightWeatherPromise: Promise<WeatherSnapshot> | null = null;
 export async function fetchLiveWeather(options?: {
   force?: boolean;
   requestPermission?: boolean;
+  language?: AppLanguage;
 }): Promise<WeatherSnapshot> {
   const force = Boolean(options?.force);
   const requestPermission = options?.requestPermission ?? true;
+  const language: AppLanguage = options?.language || 'th';
+  const isEn = language === 'en';
 
   if (!force) {
     const cached = getCachedLiveWeather();
-    if (cached) return cached;
+    if (cached) {
+      const cachedHasThaiLocation =
+        !cached.isFallbackLocation && /[ก-๙]/.test(cached.locationLabel || '');
+      if (!(isEn && cachedHasThaiLocation)) {
+        return cached;
+      }
+    }
   }
 
   if (inFlightWeatherPromise) {
@@ -268,15 +288,19 @@ export async function fetchLiveWeather(options?: {
       fetch(weatherUrl, { cache: 'no-store' }),
       coords.isFallback
         ? Promise.resolve<ReverseGeocodeResult>({
-            locationLabel: FALLBACK_WEATHER_LOCATION_TH,
+            locationLabel: isEn ? FALLBACK_WEATHER_LOCATION_EN : FALLBACK_WEATHER_LOCATION_TH,
             localityName: '',
-            provinceName: 'กรุงเทพมหานคร',
+            provinceName: isEn ? 'Bangkok' : 'กรุงเทพมหานคร',
           })
-        : reverseGeocodeThaiArea(lat, lon),
+        : reverseGeocodeThaiArea(lat, lon, language),
     ]);
 
     if (!weatherRes.ok) {
-      throw new Error('ไม่สามารถดึงข้อมูลอากาศได้ในขณะนี้');
+      throw new Error(
+        isEn
+          ? 'Unable to fetch weather data right now.'
+          : 'ไม่สามารถดึงข้อมูลอากาศได้ในขณะนี้'
+      );
     }
 
     const data = (await weatherRes.json()) as {
@@ -297,7 +321,11 @@ export async function fetchLiveWeather(options?: {
       typeof rawCode !== 'number' ||
       !Number.isFinite(rawCode)
     ) {
-      throw new Error('ข้อมูลสภาพอากาศจากเซิร์ฟเวอร์ไม่สมบูรณ์');
+      throw new Error(
+        isEn
+          ? 'Weather data returned from the server is incomplete.'
+          : 'ข้อมูลสภาพอากาศจากเซิร์ฟเวอร์ไม่สมบูรณ์'
+      );
     }
 
     const humidityVal =
@@ -317,13 +345,25 @@ export async function fetchLiveWeather(options?: {
       conditionEn: mapWmoCodeToEn(rawCode),
       humidityPercent: humidityVal,
       windKmh: windVal,
-      locationLabel: coords.isFallback ? FALLBACK_WEATHER_LOCATION_TH : geoInfo.locationLabel,
+      locationLabel: coords.isFallback
+        ? isEn
+          ? FALLBACK_WEATHER_LOCATION_EN
+          : FALLBACK_WEATHER_LOCATION_TH
+        : geoInfo.locationLabel,
       localityName: coords.isFallback ? '' : geoInfo.localityName,
-      provinceName: coords.isFallback ? 'กรุงเทพมหานคร' : geoInfo.provinceName,
+      provinceName: coords.isFallback
+        ? isEn
+          ? 'Bangkok'
+          : 'กรุงเทพมหานคร'
+        : geoInfo.provinceName,
       isFallbackLocation: coords.isFallback,
       lat,
       lon,
-      fetchedAt: now.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }),
+      fetchedAt: now.toLocaleTimeString(isEn ? 'en-US' : 'th-TH', {
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
+      }),
       fetchedAtMs: now.getTime(),
     };
 
@@ -385,6 +425,7 @@ export function playGentleAlertChime(): void {
 export type HealthGoalMetric = 'steps' | 'sleep' | 'workout';
 
 export interface ParsedHealthSync {
+  sleepMinutes?: number;
   sleepHours?: number;
   sleepQuality?: 'ดีมาก' | 'ดี' | 'ปานกลาง' | 'พักผ่อนน้อย';
   steps?: number;
@@ -552,9 +593,32 @@ export function getLatestHealthRecordForDate(
 
 export const HEALTH_DIARY_NOTE_TAG = 'health-diary-summary';
 
-export function formatSleepHoursReadable(hours: number, isEn = false): string {
-  if (!Number.isFinite(hours) || hours <= 0) return '';
-  const totalMins = Math.round(hours * 60);
+export function resolveSleepMinutes(
+  source?: { sleepMinutes?: number; sleepHours?: number } | null
+): number | null {
+  if (!source) return null;
+  if (
+    typeof source.sleepMinutes === 'number' &&
+    Number.isFinite(source.sleepMinutes) &&
+    source.sleepMinutes > 0 &&
+    source.sleepMinutes <= 1440
+  ) {
+    return Math.round(source.sleepMinutes);
+  }
+  if (
+    typeof source.sleepHours === 'number' &&
+    Number.isFinite(source.sleepHours) &&
+    source.sleepHours > 0 &&
+    source.sleepHours <= 24
+  ) {
+    return Math.round(source.sleepHours * 60);
+  }
+  return null;
+}
+
+export function formatSleepDuration(minutes: number, isEn = false): string {
+  if (!Number.isFinite(minutes) || minutes <= 0) return '';
+  const totalMins = Math.round(minutes);
   const wholeHrs = Math.floor(totalMins / 60);
   const remMins = totalMins % 60;
   if (isEn) {
@@ -562,14 +626,20 @@ export function formatSleepHoursReadable(hours: number, isEn = false): string {
     if (wholeHrs > 0) return `${wholeHrs}h`;
     return `${remMins}m`;
   }
-  if (wholeHrs > 0 && remMins > 0) return `${wholeHrs} ชม. ${remMins} นาที`;
+  if (wholeHrs > 0 && remMins > 0) return `${wholeHrs} ชม. ${remMins} น.`;
   if (wholeHrs > 0) return `${wholeHrs} ชม.`;
-  return `${remMins} นาที`;
+  return `${remMins} น.`;
+}
+
+export function formatSleepHoursReadable(hours: number, isEn = false): string {
+  if (!Number.isFinite(hours) || hours <= 0) return '';
+  return formatSleepDuration(Math.round(hours * 60), isEn);
 }
 
 export function formatHealthSummaryForDiary(
   metrics: {
     steps?: number;
+    sleepMinutes?: number;
     sleepHours?: number;
     workoutMinutes?: number;
   },
@@ -584,12 +654,9 @@ export function formatHealthSummaryForDiary(
         : `เดิน ${roundedSteps.toLocaleString('th-TH')} ก้าว`
     );
   }
-  if (
-    typeof metrics.sleepHours === 'number' &&
-    Number.isFinite(metrics.sleepHours) &&
-    metrics.sleepHours > 0
-  ) {
-    const sleepText = formatSleepHoursReadable(metrics.sleepHours, isEn);
+  const resolvedSleepMins = resolveSleepMinutes(metrics);
+  if (resolvedSleepMins !== null && resolvedSleepMins > 0) {
+    const sleepText = formatSleepDuration(resolvedSleepMins, isEn);
     if (sleepText) {
       parts.push(isEn ? `Sleep ${sleepText}` : `นอนหลับ ${sleepText}`);
     }
@@ -629,7 +696,7 @@ export function stripRawHealthFieldsFromDailyLogs(
   for (const [dateKey, log] of Object.entries(dailyLogs)) {
     if (!log || typeof log !== 'object') continue;
     const {
-      googleFitSteps: _gSteps,
+      googleFitSteps,
       googleFitCalories: _gCal,
       googleFitHeartRateBpm: _gHr,
       googleFitBloodPressure: _gBp,
@@ -638,8 +705,14 @@ export function stripRawHealthFieldsFromDailyLogs(
       healthConnectSource,
       healthConnectUpdatedAt: _hcUpd,
       healthConnectSyncedSteps: _hcSteps,
+      healthConnectSyncedSleepMinutes,
       healthConnectSyncedSleepHours,
       healthConnectSyncedWorkoutMinutes,
+      healthDataSource,
+      sleepDataSource,
+      stepsDataSource,
+      workoutDataSource,
+      sleepMinutes,
       sleepHours,
       sleepQuality,
       sleepSource,
@@ -648,7 +721,6 @@ export function stripRawHealthFieldsFromDailyLogs(
       workoutTypes,
       ...restLog
     } = log;
-    void _gSteps;
     void _gCal;
     void _gHr;
     void _gBp;
@@ -657,24 +729,44 @@ export function stripRawHealthFieldsFromDailyLogs(
     void _hcUpd;
     void _hcSteps;
 
+    const sleepIsManual = sleepDataSource === 'manual';
+    const stepsIsManual = stepsDataSource === 'manual';
+    const workoutIsManual = workoutDataSource === 'manual';
+
     const sleepCameFromHealthConnect =
-      healthConnectSyncedSleepHours !== undefined ||
-      isHealthConnectSourceLabel(sleepSource) ||
-      (!sleepSource && Boolean(healthConnectSource));
+      !sleepIsManual &&
+      (sleepDataSource === 'health_connect' ||
+        healthConnectSyncedSleepMinutes !== undefined ||
+        healthConnectSyncedSleepHours !== undefined ||
+        isHealthConnectSourceLabel(sleepSource) ||
+        (!sleepSource && Boolean(healthConnectSource)));
 
     const workoutCameFromHealthConnect =
-      healthConnectSyncedWorkoutMinutes !== undefined || Boolean(healthConnectSource);
+      !workoutIsManual &&
+      (workoutDataSource === 'health_connect' ||
+        healthConnectSyncedWorkoutMinutes !== undefined ||
+        Boolean(healthConnectSource));
 
     const sanitizedLog: DailyTrackerLog = { ...restLog };
+    if (stepsIsManual && googleFitSteps !== undefined) {
+      sanitizedLog.googleFitSteps = googleFitSteps;
+      sanitizedLog.stepsDataSource = 'manual';
+    }
     if (!sleepCameFromHealthConnect) {
+      if (sleepMinutes !== undefined) sanitizedLog.sleepMinutes = sleepMinutes;
       if (sleepHours !== undefined) sanitizedLog.sleepHours = sleepHours;
       if (sleepQuality !== undefined) sanitizedLog.sleepQuality = sleepQuality;
       if (sleepSource !== undefined) sanitizedLog.sleepSource = sleepSource;
+      if (sleepDataSource === 'manual') sanitizedLog.sleepDataSource = 'manual';
     }
     if (!workoutCameFromHealthConnect) {
       if (workoutMinutes !== undefined) sanitizedLog.workoutMinutes = workoutMinutes;
       if (workoutSessions !== undefined) sanitizedLog.workoutSessions = workoutSessions;
       if (workoutTypes !== undefined) sanitizedLog.workoutTypes = workoutTypes;
+      if (workoutDataSource === 'manual') sanitizedLog.workoutDataSource = 'manual';
+    }
+    if (healthDataSource === 'manual' || sleepIsManual || stepsIsManual || workoutIsManual) {
+      sanitizedLog.healthDataSource = 'manual';
     }
 
     cleaned[dateKey] = sanitizedLog;
@@ -685,7 +777,7 @@ export function stripRawHealthFieldsFromDailyLogs(
 /**
  * Restores device-local raw Health Connect fields from `localPrev` into `incoming`
  * dailyLogs after pulling a sanitized Cloud Firestore snapshot, so cloud sync
- * never erases on-device Health Connect history.
+ * never erases on-device Health Connect history or overwrites manual entries.
  */
 export function mergeLocalHealthFieldsIntoDailyLogs(
   incoming: Record<string, DailyTrackerLog> | undefined,
@@ -701,8 +793,12 @@ export function mergeLocalHealthFieldsIntoDailyLogs(
       localLog.healthConnectUpdatedAt !== undefined ||
       localLog.googleFitSteps !== undefined ||
       localLog.healthConnectSyncedSteps !== undefined ||
+      localLog.healthConnectSyncedSleepMinutes !== undefined ||
       localLog.healthConnectSyncedSleepHours !== undefined ||
       localLog.healthConnectSyncedWorkoutMinutes !== undefined ||
+      localLog.sleepDataSource !== undefined ||
+      localLog.stepsDataSource !== undefined ||
+      localLog.workoutDataSource !== undefined ||
       isHealthConnectSourceLabel(localLog.sleepSource);
     if (!hasLocalHealth) continue;
 
@@ -713,9 +809,17 @@ export function mergeLocalHealthFieldsIntoDailyLogs(
       moodTags: [],
       focusDimensions: [],
     };
+    const baseHasManualSteps = base.stepsDataSource === 'manual' && base.googleFitSteps !== undefined;
+    const baseHasSleep = base.sleepMinutes !== undefined || base.sleepHours !== undefined;
+    const localHasSleep = localLog.sleepMinutes !== undefined || localLog.sleepHours !== undefined;
     merged[dateKey] = {
       ...base,
-      ...(localLog.googleFitSteps !== undefined ? { googleFitSteps: localLog.googleFitSteps } : {}),
+      ...(!baseHasManualSteps && localLog.googleFitSteps !== undefined
+        ? {
+            googleFitSteps: localLog.googleFitSteps,
+            ...(localLog.stepsDataSource ? { stepsDataSource: localLog.stepsDataSource } : {}),
+          }
+        : {}),
       ...(localLog.googleFitCalories !== undefined ? { googleFitCalories: localLog.googleFitCalories } : {}),
       ...(localLog.googleFitHeartRateBpm !== undefined ? { googleFitHeartRateBpm: localLog.googleFitHeartRateBpm } : {}),
       ...(localLog.googleFitBloodPressure !== undefined ? { googleFitBloodPressure: localLog.googleFitBloodPressure } : {}),
@@ -724,13 +828,16 @@ export function mergeLocalHealthFieldsIntoDailyLogs(
       ...(localLog.healthConnectSource !== undefined ? { healthConnectSource: localLog.healthConnectSource } : {}),
       ...(localLog.healthConnectUpdatedAt !== undefined ? { healthConnectUpdatedAt: localLog.healthConnectUpdatedAt } : {}),
       ...(localLog.healthConnectSyncedSteps !== undefined ? { healthConnectSyncedSteps: localLog.healthConnectSyncedSteps } : {}),
+      ...(localLog.healthConnectSyncedSleepMinutes !== undefined ? { healthConnectSyncedSleepMinutes: localLog.healthConnectSyncedSleepMinutes } : {}),
       ...(localLog.healthConnectSyncedSleepHours !== undefined ? { healthConnectSyncedSleepHours: localLog.healthConnectSyncedSleepHours } : {}),
       ...(localLog.healthConnectSyncedWorkoutMinutes !== undefined ? { healthConnectSyncedWorkoutMinutes: localLog.healthConnectSyncedWorkoutMinutes } : {}),
-      ...(base.sleepHours === undefined && localLog.sleepHours !== undefined
+      ...(!baseHasSleep && localHasSleep
         ? {
-            sleepHours: localLog.sleepHours,
+            ...(localLog.sleepMinutes !== undefined ? { sleepMinutes: localLog.sleepMinutes } : {}),
+            ...(localLog.sleepHours !== undefined ? { sleepHours: localLog.sleepHours } : {}),
             sleepQuality: localLog.sleepQuality,
             sleepSource: localLog.sleepSource,
+            ...(localLog.sleepDataSource ? { sleepDataSource: localLog.sleepDataSource } : {}),
           }
         : {}),
       ...(base.workoutMinutes === undefined && localLog.workoutMinutes !== undefined
@@ -738,6 +845,7 @@ export function mergeLocalHealthFieldsIntoDailyLogs(
             workoutMinutes: localLog.workoutMinutes,
             workoutSessions: localLog.workoutSessions,
             workoutTypes: localLog.workoutTypes,
+            ...(localLog.workoutDataSource ? { workoutDataSource: localLog.workoutDataSource } : {}),
           }
         : {}),
     };
@@ -753,7 +861,7 @@ interface MutableDailyBucket {
   stepsSum: number;
   stepsCount: number;
   sleepMinutesSum: number;
-  sleepHoursDirect?: number;
+  sleepMinutesDirect?: number;
   workoutMinutesSum: number;
   workoutSessions: number;
   workoutTypes: Set<string>;
@@ -857,21 +965,26 @@ function ensureBucket(map: Map<string, MutableDailyBucket>, date: string): Mutab
   return b;
 }
 
-function cleanWorkoutTypeName(raw: unknown): string {
-  if (typeof raw !== 'string' || !raw.trim()) return 'ออกกำลังกาย';
+function cleanWorkoutTypeName(raw: unknown, language: AppLanguage = 'th'): string {
+  const isEn = language === 'en';
+  if (typeof raw !== 'string' || !raw.trim()) return isEn ? 'Workout' : 'ออกกำลังกาย';
   const cleaned = raw
     .replace(/^HKWorkoutActivityType/i, '')
     .replace(/^EXERCISE_TYPE_/i, '')
     .replace(/[_-]+/g, ' ')
     .trim();
   const lower = cleaned.toLowerCase();
-  if (/running|run|jog/i.test(lower)) return 'วิ่ง';
-  if (/walking|walk|hiking|hike/i.test(lower)) return 'เดินออกกำลังกาย';
-  if (/cycling|bike|biking/i.test(lower)) return 'ปั่นจักรยาน';
-  if (/swimming|swim/i.test(lower)) return 'ว่ายน้ำ';
-  if (/yoga|pilates|stretch/i.test(lower)) return 'โยคะ / ยืดเหยียด';
-  if (/strength|weight|training|hiit|crossfit|gym/i.test(lower)) return 'เวทเทรนนิ่ง';
-  if (/badminton|tennis|basketball|football|soccer|sport/i.test(lower)) return 'กีฬา';
+  if (/running|run|jog/i.test(lower)) return isEn ? 'Running' : 'วิ่ง';
+  if (/walking|walk|hiking|hike/i.test(lower)) return isEn ? 'Walking' : 'เดินออกกำลังกาย';
+  if (/cycling|bike|biking/i.test(lower)) return isEn ? 'Cycling' : 'ปั่นจักรยาน';
+  if (/swimming|swim/i.test(lower)) return isEn ? 'Swimming' : 'ว่ายน้ำ';
+  if (/yoga|pilates|stretch/i.test(lower)) return isEn ? 'Yoga / Stretching' : 'โยคะ / ยืดเหยียด';
+  if (/strength|weight|training|hiit|crossfit|gym/i.test(lower)) {
+    return isEn ? 'Strength Training' : 'เวทเทรนนิ่ง';
+  }
+  if (/badminton|tennis|basketball|football|soccer|sport/i.test(lower)) {
+    return isEn ? 'Sports' : 'กีฬา';
+  }
   return cleaned.slice(0, 28);
 }
 
@@ -920,7 +1033,7 @@ function addSleepMinutes(
   if (!Number.isFinite(minutes) || minutes <= 0 || minutes > 1440) return;
   const b = ensureBucket(buckets, date);
   if (isDailySummary) {
-    b.sleepHoursDirect = Math.max(b.sleepHoursDirect || 0, Number((minutes / 60).toFixed(1)));
+    b.sleepMinutesDirect = Math.max(b.sleepMinutesDirect || 0, Math.round(minutes));
   } else {
     b.sleepMinutesSum += minutes;
   }
@@ -931,14 +1044,15 @@ function addWorkoutRecord(
   date: string,
   minutes: number,
   workoutType?: unknown,
-  calories?: number
+  calories?: number,
+  language: AppLanguage = 'th'
 ) {
   if (!Number.isFinite(minutes) || minutes <= 0 || minutes > 1440) return;
   const b = ensureBucket(buckets, date);
   b.workoutMinutesSum += Math.round(minutes);
   b.workoutSessions += 1;
   if (workoutType) {
-    b.workoutTypes.add(cleanWorkoutTypeName(workoutType));
+    b.workoutTypes.add(cleanWorkoutTypeName(workoutType, language));
   }
   if (typeof calories === 'number' && Number.isFinite(calories) && calories > 0 && calories < 15000) {
     b.caloriesSum += Math.round(calories);
@@ -950,13 +1064,14 @@ function parseJsonObjectNode(
   buckets: Map<string, MutableDailyBucket>,
   fallbackDate: string,
   hintCategory?: 'steps' | 'sleep' | 'workout',
-  depth = 0
+  depth = 0,
+  language: AppLanguage = 'th'
 ): void {
   if (depth > 8 || node == null) return;
 
   if (Array.isArray(node)) {
     for (let i = 0; i < node.length; i++) {
-      parseJsonObjectNode(node[i], buckets, fallbackDate, hintCategory, depth + 1);
+      parseJsonObjectNode(node[i], buckets, fallbackDate, hintCategory, depth + 1, language);
     }
     return;
   }
@@ -997,7 +1112,7 @@ function parseJsonObjectNode(
   let traversedContainer = false;
   for (const { key, hint } of arrayKeys) {
     if (Array.isArray(obj[key])) {
-      parseJsonObjectNode(obj[key], buckets, fallbackDate, hint || hintCategory, depth + 1);
+      parseJsonObjectNode(obj[key], buckets, fallbackDate, hint || hintCategory, depth + 1, language);
       traversedContainer = true;
     }
   }
@@ -1006,7 +1121,7 @@ function parseJsonObjectNode(
   const keys = Object.keys(obj);
   if (!traversedContainer && keys.length > 0 && keys.every((k) => /^\d{4}-\d{2}-\d{2}$/.test(k))) {
     for (const dateKey of keys) {
-      parseJsonObjectNode(obj[dateKey], buckets, dateKey, hintCategory, depth + 1);
+      parseJsonObjectNode(obj[dateKey], buckets, dateKey, hintCategory, depth + 1, language);
     }
     return;
   }
@@ -1087,10 +1202,10 @@ function parseJsonObjectNode(
         : obj.sleepDuration * 60
       : undefined;
 
-  if (directSleepHours !== undefined && directSleepHours > 0) {
-    addSleepMinutes(buckets, dateKey, directSleepHours * 60, true);
-  } else if (directSleepMinutes !== undefined && directSleepMinutes > 0) {
+  if (directSleepMinutes !== undefined && directSleepMinutes > 0) {
     addSleepMinutes(buckets, dateKey, directSleepMinutes, true);
+  } else if (directSleepHours !== undefined && directSleepHours > 0) {
+    addSleepMinutes(buckets, dateKey, directSleepHours * 60, true);
   } else if (isSleepRecord && spanMinutes !== null && spanMinutes >= 10 && spanMinutes <= 1200) {
     addSleepMinutes(buckets, dateKey, spanMinutes, false);
   }
@@ -1139,10 +1254,10 @@ function parseJsonObjectNode(
     const b = ensureBucket(buckets, dateKey);
     b.workoutMinutesSum += Math.round(directWorkoutMin);
     b.workoutSessions += sessions;
-    if (workoutTypeLabel) b.workoutTypes.add(cleanWorkoutTypeName(workoutTypeLabel));
+    if (workoutTypeLabel) b.workoutTypes.add(cleanWorkoutTypeName(workoutTypeLabel, language));
     if (workoutCal && workoutCal > 0) b.caloriesSum += Math.round(workoutCal);
   } else if (isWorkoutRecord && spanMinutes !== null && spanMinutes >= 3 && spanMinutes <= 720) {
-    addWorkoutRecord(buckets, dateKey, spanMinutes, workoutTypeLabel, workoutCal);
+    addWorkoutRecord(buckets, dateKey, spanMinutes, workoutTypeLabel, workoutCal, language);
   } else if (workoutCal && workoutCal > 0 && !isWorkoutRecord) {
     const b = ensureBucket(buckets, dateKey);
     b.caloriesSum += Math.round(workoutCal);
@@ -1200,7 +1315,8 @@ function parseCsvText(
   text: string,
   fileName: string,
   buckets: Map<string, MutableDailyBucket>,
-  fallbackDate: string
+  fallbackDate: string,
+  language: AppLanguage = 'th'
 ): void {
   const rawLines = text
     .split(/\r?\n/)
@@ -1256,16 +1372,16 @@ function parseCsvText(
       }
     }
 
-    if (sleepHrCol >= 0 && cols[sleepHrCol]) {
-      const val = Number(cols[sleepHrCol]);
-      if (Number.isFinite(val) && val > 0) {
-        addSleepMinutes(buckets, dateKey, val > 24 ? val : val * 60, true);
-      }
-    } else if (sleepMinCol >= 0 && cols[sleepMinCol]) {
+    if (sleepMinCol >= 0 && cols[sleepMinCol]) {
       const val = Number(cols[sleepMinCol]);
       if (Number.isFinite(val) && val > 0) {
         const mins = val > 86400 ? val / 60000 : val <= 24 ? val * 60 : val;
         addSleepMinutes(buckets, dateKey, mins, true);
+      }
+    } else if (sleepHrCol >= 0 && cols[sleepHrCol]) {
+      const val = Number(cols[sleepHrCol]);
+      if (Number.isFinite(val) && val > 0) {
+        addSleepMinutes(buckets, dateKey, val > 24 ? val : val * 60, true);
       }
     } else if (isSleepFile && dateCol >= 0 && endDateCol >= 0) {
       const sMs = parseTimestampMs(cols[dateCol]);
@@ -1281,19 +1397,19 @@ function parseCsvText(
     if (workoutMinCol >= 0 && cols[workoutMinCol]) {
       const val = Number(cols[workoutMinCol]);
       if (Number.isFinite(val) && val > 0) {
-        addWorkoutRecord(buckets, dateKey, val, typeVal, calVal);
+        addWorkoutRecord(buckets, dateKey, val, typeVal, calVal, language);
       }
     } else if (isExerciseFile && genericDurationCol >= 0 && cols[genericDurationCol]) {
       const val = Number(cols[genericDurationCol]);
       if (Number.isFinite(val) && val > 0) {
         const mins = val > 3600 ? val / 60000 : val > 300 ? val / 60 : val;
-        addWorkoutRecord(buckets, dateKey, mins, typeVal, calVal);
+        addWorkoutRecord(buckets, dateKey, mins, typeVal, calVal, language);
       }
     } else if (isExerciseFile && dateCol >= 0 && endDateCol >= 0) {
       const sMs = parseTimestampMs(cols[dateCol]);
       const eMs = parseTimestampMs(cols[endDateCol]);
       if (sMs !== null && eMs !== null && eMs > sMs) {
-        addWorkoutRecord(buckets, dateKey, (eMs - sMs) / 60000, typeVal, calVal);
+        addWorkoutRecord(buckets, dateKey, (eMs - sMs) / 60000, typeVal, calVal, language);
       }
     }
 
@@ -1309,7 +1425,8 @@ function parseCsvText(
 function parseAppleHealthXml(
   text: string,
   buckets: Map<string, MutableDailyBucket>,
-  fallbackDate: string
+  fallbackDate: string,
+  language: AppLanguage = 'th'
 ): void {
   // 1) StepCount records
   const stepRegex =
@@ -1366,7 +1483,8 @@ function parseAppleHealthXml(
         dateKey,
         mins,
         typeMatch?.[1],
-        calMatch ? Number(calMatch[1]) : undefined
+        calMatch ? Number(calMatch[1]) : undefined,
+        language
       );
     }
   }
@@ -1386,7 +1504,8 @@ function parseAppleHealthXml(
 function parseGenericFallbackText(
   text: string,
   buckets: Map<string, MutableDailyBucket>,
-  fallbackDate: string
+  fallbackDate: string,
+  language: AppLanguage = 'th'
 ): void {
   const stepMatch =
     text.match(/StepCount[^>]*value="(\d+(?:\.\d+)?)"/i) ||
@@ -1406,14 +1525,21 @@ function parseGenericFallbackText(
   const bpMatch = text.match(/(\d{2,3})\s*\/\s*(\d{2,3})\s*(?:mmhg)?/i);
 
   if (stepMatch) addStepsRecord(buckets, fallbackDate, Number(stepMatch[1]), true);
-  if (sleepHourMatch) {
+  if (sleepMinMatch) {
+    addSleepMinutes(buckets, fallbackDate, Number(sleepMinMatch[1]), true);
+  } else if (sleepHourMatch) {
     const raw = Number(sleepHourMatch[1]);
     addSleepMinutes(buckets, fallbackDate, raw > 24 ? raw : raw * 60, true);
-  } else if (sleepMinMatch) {
-    addSleepMinutes(buckets, fallbackDate, Number(sleepMinMatch[1]), true);
   }
   if (workoutMatch) {
-    addWorkoutRecord(buckets, fallbackDate, Number(workoutMatch[1]), 'ออกกำลังกาย');
+    addWorkoutRecord(
+      buckets,
+      fallbackDate,
+      Number(workoutMatch[1]),
+      language === 'en' ? 'Workout' : 'ออกกำลังกาย',
+      undefined,
+      language
+    );
   }
   if (hrMatch) {
     const hr = Math.round(Number(hrMatch[1]));
@@ -1428,7 +1554,8 @@ function parseSingleTextPayload(
   text: string,
   fileName: string,
   buckets: Map<string, MutableDailyBucket>,
-  fallbackDate: string
+  fallbackDate: string,
+  language: AppLanguage = 'th'
 ): void {
   const lowerName = fileName.toLowerCase();
   const trimmed = text.trim();
@@ -1437,7 +1564,7 @@ function parseSingleTextPayload(
   if (lowerName.endsWith('.json') || trimmed.startsWith('{') || trimmed.startsWith('[')) {
     try {
       const json = JSON.parse(trimmed);
-      parseJsonObjectNode(json, buckets, fallbackDate);
+      parseJsonObjectNode(json, buckets, fallbackDate, undefined, 0, language);
       return;
     } catch {
       // fall through to text/csv parsers
@@ -1445,22 +1572,23 @@ function parseSingleTextPayload(
   }
 
   if (lowerName.endsWith('.xml') || trimmed.includes('<HealthData') || trimmed.includes('HKQuantityTypeIdentifier')) {
-    parseAppleHealthXml(trimmed, buckets, fallbackDate);
+    parseAppleHealthXml(trimmed, buckets, fallbackDate, language);
     return;
   }
 
   if (lowerName.endsWith('.csv') || (trimmed.includes(',') && trimmed.includes('\n'))) {
-    parseCsvText(trimmed, fileName, buckets, fallbackDate);
+    parseCsvText(trimmed, fileName, buckets, fallbackDate, language);
   }
 
   if (buckets.size === 0) {
-    parseGenericFallbackText(trimmed, buckets, fallbackDate);
+    parseGenericFallbackText(trimmed, buckets, fallbackDate, language);
   }
 }
 
 export async function parseHealthExportFile(
   file: File,
-  preferredTodayKey?: string
+  preferredTodayKey?: string,
+  language: AppLanguage = 'th'
 ): Promise<ParsedHealthSync> {
   const fallbackDate = preferredTodayKey || getLocalTodayIso();
   const lowerName = file.name.toLowerCase();
@@ -1488,7 +1616,7 @@ export async function parseHealthExportFile(
       try {
         const decoded = strFromU8(bytes);
         if (!sampleForPlatform) sampleForPlatform = `${entryName} ${decoded.slice(0, 600)}`;
-        parseSingleTextPayload(decoded, entryName, buckets, fallbackDate);
+        parseSingleTextPayload(decoded, entryName, buckets, fallbackDate, language);
       } catch {
         // skip corrupted or binary inner entries
       }
@@ -1496,7 +1624,7 @@ export async function parseHealthExportFile(
   } else {
     const text = await file.text();
     sampleForPlatform = text.slice(0, 1200);
-    parseSingleTextPayload(text, file.name, buckets, fallbackDate);
+    parseSingleTextPayload(text, file.name, buckets, fallbackDate, language);
   }
 
   const detectedPlatform = detectPlatformFromNameAndText(file.name, sampleForPlatform);
@@ -1511,16 +1639,17 @@ export async function parseHealthExportFile(
           : b.stepsSum > 0
           ? Math.min(250000, b.stepsSum)
           : undefined;
-      const sleepHoursRaw =
-        b.sleepHoursDirect !== undefined
-          ? b.sleepHoursDirect
+      const sleepMinutesRaw =
+        b.sleepMinutesDirect !== undefined
+          ? Math.round(b.sleepMinutesDirect)
           : b.sleepMinutesSum > 0
-          ? Number((b.sleepMinutesSum / 60).toFixed(1))
+          ? Math.round(b.sleepMinutesSum)
           : undefined;
-      const sleepHours =
-        sleepHoursRaw !== undefined && sleepHoursRaw > 0 && sleepHoursRaw <= 24
-          ? sleepHoursRaw
+      const sleepMinutes =
+        sleepMinutesRaw !== undefined && sleepMinutesRaw > 0 && sleepMinutesRaw <= 1440
+          ? sleepMinutesRaw
           : undefined;
+      const sleepHours = sleepMinutes !== undefined ? sleepMinutes / 60 : undefined;
       const workoutMinutes =
         b.workoutMinutesSum > 0 ? Math.min(1440, Math.round(b.workoutMinutesSum)) : undefined;
       const workoutSessions = b.workoutSessions > 0 ? b.workoutSessions : undefined;
@@ -1536,7 +1665,7 @@ export async function parseHealthExportFile(
 
       if (
         steps === undefined &&
-        sleepHours === undefined &&
+        sleepMinutes === undefined &&
         workoutMinutes === undefined &&
         calories === undefined &&
         heartRateBpm === undefined &&
@@ -1548,8 +1677,12 @@ export async function parseHealthExportFile(
       return {
         date: b.date,
         ...(steps !== undefined ? { steps } : {}),
-        ...(sleepHours !== undefined
-          ? { sleepHours, sleepQuality: deriveSleepQuality(sleepHours) }
+        ...(sleepMinutes !== undefined
+          ? {
+              sleepMinutes,
+              sleepHours,
+              sleepQuality: deriveSleepQuality(sleepHours),
+            }
           : {}),
         ...(workoutMinutes !== undefined ? { workoutMinutes } : {}),
         ...(workoutSessions !== undefined ? { workoutSessions } : {}),
@@ -1569,6 +1702,7 @@ export async function parseHealthExportFile(
     records.find((r) => r.date === fallbackDate) || records[0] || null;
 
   return {
+    sleepMinutes: primaryRecord?.sleepMinutes,
     sleepHours: primaryRecord?.sleepHours,
     sleepQuality: primaryRecord?.sleepQuality,
     steps: primaryRecord?.steps,
@@ -1593,10 +1727,13 @@ export function isWebBluetoothSupported(): boolean {
   return typeof navigator !== 'undefined' && 'bluetooth' in navigator;
 }
 
-export async function connectBluetoothHeartRate(): Promise<{
+export async function connectBluetoothHeartRate(
+  language: AppLanguage = 'th'
+): Promise<{
   deviceName: string;
   heartRateBpm: number;
 }> {
+  const isEn = language === 'en';
   const nav = navigator as Navigator & {
     bluetooth?: {
       requestDevice: (options: { filters: { services: (string | number)[] }[] }) => Promise<any>;
@@ -1604,7 +1741,9 @@ export async function connectBluetoothHeartRate(): Promise<{
   };
   if (!nav.bluetooth) {
     throw new Error(
-      'หน้าจอในแอปหรือเบราว์เซอร์นี้ไม่รองรับการเชื่อมต่อ Bluetooth โดยตรง — แนะนำนำเข้าไฟล์จาก Health Connect / Samsung Health / Huawei Health / Apple Health แทนค่ะ'
+      isEn
+        ? 'Direct Bluetooth connection is not supported in this browser or app view. Please import an export file from Health Connect, Samsung Health, Huawei Health, or Apple Health instead.'
+        : 'หน้าจอในแอปหรือเบราว์เซอร์นี้ไม่รองรับการเชื่อมต่อ Bluetooth โดยตรง — แนะนำนำเข้าไฟล์จาก Health Connect / Samsung Health / Huawei Health / Apple Health แทนค่ะ'
     );
   }
 
@@ -1622,7 +1761,13 @@ export async function connectBluetoothHeartRate(): Promise<{
       } catch {
         // ignore
       }
-      reject(new Error('เชื่อมต่ออุปกรณ์ได้แล้ว แต่ไม่ได้รับสัญญาณชีพจรภายใน 12 วินาที'));
+      reject(
+        new Error(
+          isEn
+            ? 'Connected to device, but no heart rate signal was received within 12 seconds.'
+            : 'เชื่อมต่ออุปกรณ์ได้แล้ว แต่ไม่ได้รับสัญญาณชีพจรภายใน 12 วินาที'
+        )
+      );
     }, 12000);
 
     const onValue = (event: any) => {

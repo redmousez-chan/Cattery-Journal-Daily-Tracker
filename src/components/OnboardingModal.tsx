@@ -1047,17 +1047,17 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                   <span>🏠</span>
                   <span>
                     {isEn
-                      ? 'Creating a Family Co-op Goal'
+                      ? 'Creating a Shared Goal'
                       : 'กำลังสร้าง "เป้าหมายร่วมกับครอบครัว"'}
                   </span>
                 </div>
                 <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] mt-0.5 leading-snug">
                   {hasFamilyRoom
                     ? isEn
-                      ? 'Synced directly to your Family Goals & Cat Park — not duplicated as a personal goal.'
+                      ? 'Synced directly to your Shared Goals & Cat Park — not duplicated as a personal goal.'
                       : 'จะบันทึกเข้าแท็บ "เป้าหมายร่วมครอบครัว" และเชื่อมกับสวนแมวส่วนกลางทันที'
                     : isEn
-                    ? 'A Family Home will be created automatically so everyone can track & cheer together.'
+                    ? 'A Family Space will be created automatically so everyone can track & cheer together.'
                     : 'ระบบจะเปิดบ้านครอบครัวให้อัตโนมัติเพื่อให้ช่วยกันอัปเดตและส่งกำลังใจได้ทันที'}
                 </p>
               </div>
@@ -1106,7 +1106,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                     >
                       <span aria-hidden="true" className="shrink-0">🏠</span>
                       <span>
-                        {isEn ? 'Family Home' : 'ส่วนรวม (บ้าน)'}
+                        {isEn ? 'Family Space' : 'ส่วนรวม (บ้าน)'}
                       </span>
                     </button>
                   </div>
@@ -1386,7 +1386,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                     <span>
                       {isFamilyShared
                         ? isEn
-                          ? 'Recommended Family Co-op Goals'
+                          ? 'Recommended Shared Goals'
                           : 'ตัวอย่างเป้าหมายร่วมกันของครอบครัว'
                         : isEn
                         ? `Sample Goals · ${DIMENSION_MAP[dimension].labelEn}`
@@ -2093,7 +2093,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                       </div>
                       <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] mt-0.5 leading-relaxed">
                         {isEn
-                          ? 'Optional: track your spending limits live inside the Finance Ledger.'
+                          ? 'Optional: track your spending limits live inside Finance.'
                           : 'ไม่บังคับ — ช่วยติดตามยอดรายจ่ายเทียบกับงบที่ตั้งไว้ในหน้าบัญชีรับ-จ่ายอัตโนมัติ'}
                       </p>
                     </div>
@@ -2397,7 +2397,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                     <div className="flex flex-wrap items-center gap-1.5">
                       {isFamilyShared && !isEditing && (
                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-800 dark:text-amber-300 text-[10px] font-bold">
-                          🏠 {isEn ? 'Family Co-op Goal' : 'เป้าหมายร่วมครอบครัว'}
+                          🏠 {isEn ? 'Shared Goal' : 'เป้าหมายร่วมครอบครัว'}
                         </span>
                       )}
                       <div className="font-semibold leading-snug whitespace-normal break-words">
@@ -2478,7 +2478,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                       : 'บันทึกการแก้ไข'
                     : isFamilyShared
                     ? isEn
-                      ? '🏠 Save Family Goal'
+                      ? '🏠 Save Shared Goal'
                       : '🏠 สร้างเป้าหมายร่วมครอบครัว'
                     : isEn
                     ? 'Start First Step'

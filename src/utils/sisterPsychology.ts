@@ -1,4 +1,5 @@
 import type { AppLanguage, DailyTrackerLog } from '../types/journal';
+import { resolveSleepMinutes } from '../services/weatherAndHealth';
 import {
   buildDynamicSisterMessage,
   type SisterUserContext,
@@ -94,7 +95,7 @@ export function detectAdaptiveEmotionalTone(params: {
 
   const isRestDay = Boolean(todayLog?.restDay);
   const moodScore = todayLog?.moodScore;
-  const sleepHours = todayLog?.sleepHours;
+  const sleepMinutes = resolveSleepMinutes(todayLog);
   const moodTags = [
     ...(todayLog?.moodTags || []),
     ...(todayLog?.subEmotions || []),
@@ -111,7 +112,7 @@ export function detectAdaptiveEmotionalTone(params: {
       tag
     ) || HIGH_ENERGY_TAG_PATTERN.test(tag)
   );
-  const isLowSleep = typeof sleepHours === 'number' && sleepHours > 0 && sleepHours < 6;
+  const isLowSleep = sleepMinutes !== null && sleepMinutes > 0 && sleepMinutes < 360;
   const isGroggyWake = wakeFeeling === 'groggy';
 
   // Priority 1: Rest Day -> Self-Compassion & Zero Pressure
@@ -1437,6 +1438,7 @@ export function getAdaptiveSisterGreeting(params: {
   period: SisterPeriod;
   tone: EmotionalTone;
   isLateNight?: boolean;
+  sleepMinutes?: number;
   sleepHours?: number;
   subEmotions?: string[];
   dateKey: string;
@@ -1447,6 +1449,7 @@ export function getAdaptiveSisterGreeting(params: {
     period,
     tone,
     isLateNight,
+    sleepMinutes,
     sleepHours,
     dateKey,
     language,
@@ -1472,12 +1475,13 @@ export function getAdaptiveSisterGreeting(params: {
   }
 
   // Morning with explicitly logged short sleep (< 6h) on the first message gets warm sleep-specific compassion
+  const resolvedSleepMins = resolveSleepMinutes({ sleepMinutes, sleepHours });
   if (
     variantOffset === 0 &&
     period === 'morning' &&
-    typeof sleepHours === 'number' &&
-    sleepHours > 0 &&
-    sleepHours < 6
+    resolvedSleepMins !== null &&
+    resolvedSleepMins > 0 &&
+    resolvedSleepMins < 360
   ) {
     return isEn
       ? {
@@ -1749,6 +1753,7 @@ export function getSisterConversation(params: {
   period: SisterPeriod;
   tone: EmotionalTone;
   isLateNight?: boolean;
+  sleepMinutes?: number;
   sleepHours?: number;
   subEmotions?: string[];
   isRestDay?: boolean;
@@ -1761,6 +1766,7 @@ export function getSisterConversation(params: {
     period,
     tone,
     isLateNight,
+    sleepMinutes,
     sleepHours,
     subEmotions,
     isRestDay,
@@ -1793,6 +1799,7 @@ export function getSisterConversation(params: {
         period,
         tone,
         isLateNight,
+        sleepMinutes,
         sleepHours,
         subEmotions,
         dateKey,

@@ -496,14 +496,14 @@ export const FamilySpaceView: React.FC<FamilySpaceViewProps> = ({
             <div className="space-y-1.5 min-w-0 flex-1">
               <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#2F6B4F] dark:text-[#7AC49D]">
                 <Home className="w-3.5 h-3.5" />
-                <span>{isEn ? 'Family & Couple Co-op Space' : 'พื้นที่ครอบครัวและเป้าหมายร่วมกัน'}</span>
+                <span>{isEn ? 'Family Space' : 'พื้นที่ครอบครัวและเป้าหมายร่วมกัน'}</span>
               </div>
               <h1 className="text-xl sm:text-2xl font-bold tracking-tight">
                 {isEn ? 'Grow goals & unlock family cats together' : 'สร้างบ้านอุ่นๆ ทำเป้าหมายร่วมกัน และเลี้ยงแมวครอบครัว'}
               </h1>
               <p className="text-xs sm:text-sm text-[#5E6B63] dark:text-[#98A69D] leading-relaxed">
                 {isEn
-                  ? 'Invite your partner or family with a simple room code to track shared goals, send daily hugs, and unlock 3 special Family Secret Cats—while your private diary & personal finances remain 100% hidden.'
+                  ? 'Invite your partner or family with a simple room code to track shared goals, send daily hugs, and unlock 3 special Family Secret Cats—while your private journal & personal finances remain 100% hidden.'
                   : 'ชวนคนรักหรือคนในครอบครัวเข้าบ้านด้วยรหัส 6 หลัก เพื่อช่วยกันขยับเป้าหมายร่วมกัน ส่งกอดให้กำลังใจในวันที่เหนื่อย และปลดล็อกน้องแมวซีเคร็ตสายพันธุ์ครอบครัว โดยไดอารี่และรายรับรายจ่ายส่วนตัวของคุณยังคงเป็นความลับ 100%'}
               </p>
             </div>
@@ -590,18 +590,18 @@ export const FamilySpaceView: React.FC<FamilySpaceViewProps> = ({
                 <span className="w-8 h-8 rounded-xl bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D] flex items-center justify-center">
                   <Plus className="w-4 h-4" />
                 </span>
-                <span>{isEn ? 'Create a Family Home' : 'สร้างบ้านครอบครัวใหม่'}</span>
+                <span>{isEn ? 'Create a Family Space' : 'สร้างบ้านครอบครัวใหม่'}</span>
               </div>
               <div className="space-y-1.5">
                 <label className="text-xs text-[#5E6B63] dark:text-[#98A69D] block">
-                  {isEn ? 'Home Name' : 'ชื่อบ้านของเรา'}
+                  {isEn ? 'Space Name' : 'ชื่อบ้านของเรา'}
                 </label>
                 <input
                   type="text"
                   maxLength={80}
                   value={newRoomName}
                   onChange={(e) => setNewRoomName(e.target.value)}
-                  placeholder={isEn ? 'e.g. Our Cozy Cat Home' : 'เช่น บ้านแมวแสนอบอุ่นของเรา'}
+                  placeholder={isEn ? 'e.g. Our Cozy Cat House' : 'เช่น บ้านแมวแสนอบอุ่นของเรา'}
                   className="w-full min-h-[42px] px-3.5 rounded-xl bg-[#FAF8F4] dark:bg-white/5 border border-black/10 dark:border-white/15 text-sm outline-none focus:border-[#2F6B4F]"
                 />
               </div>
@@ -617,10 +617,10 @@ export const FamilySpaceView: React.FC<FamilySpaceViewProps> = ({
                   <span>
                     {busyAction
                       ? isEn
-                        ? 'Creating home...'
+                        ? 'Creating space...'
                         : 'กำลังสร้างบ้าน...'
                       : isEn
-                      ? 'Create Cloud Family Home'
+                      ? 'Create Cloud Family Space'
                       : 'สร้างบ้านครอบครัว & รับรหัสเชิญ'}
                   </span>
                 </button>
@@ -703,10 +703,10 @@ export const FamilySpaceView: React.FC<FamilySpaceViewProps> = ({
                 <span>
                   {isCloudSignedIn
                     ? isEn
-                      ? 'Join Family Home'
+                      ? 'Join Family Space'
                       : 'เข้าร่วมบ้านครอบครัว'
                     : isEn
-                    ? 'Sign in & Join Home'
+                    ? 'Sign in & Join Space'
                     : 'เข้าสู่ระบบ Google เพื่อเข้าร่วม'}
                 </span>
               </button>
@@ -1019,7 +1019,7 @@ export const FamilySpaceView: React.FC<FamilySpaceViewProps> = ({
             <div className="flex flex-wrap items-center justify-between gap-2 pt-2 text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
               <span>
                 {isEn
-                  ? '🔒 Diary entries, Scrapbook pages, and personal finances are never shared.'
+                  ? '🔒 Journal entries, Scrapbook pages, and personal finances are never shared.'
                   : '🔒 ไดอารี่ บันทึกรายวัน และรายรับ-รายจ่ายส่วนตัวจะไม่ถูกแชร์ออกไปเสมอ'}
               </span>
               {!confirmLeave ? (
@@ -1237,7 +1237,7 @@ export const FamilySpaceView: React.FC<FamilySpaceViewProps> = ({
           <div className="flex items-center gap-2">
             <Target className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D]" />
             <h2 className="text-sm sm:text-base font-semibold">
-              {isEn ? 'Shared Family Goals' : 'เป้าหมายร่วมกันของบ้าน'}
+              {isEn ? 'Shared Goals' : 'เป้าหมายร่วมกันของบ้าน'}
             </h2>
             <span className="text-xs font-mono-num text-[#5E6B63] dark:text-[#98A69D]">
               ({room.sharedGoals.length})
@@ -1284,7 +1284,7 @@ export const FamilySpaceView: React.FC<FamilySpaceViewProps> = ({
           >
             <div className="flex items-center justify-between gap-2">
               <div className="text-xs font-semibold text-[#2F6B4F] dark:text-[#7AC49D] min-w-0 flex-1 break-words">
-                {isEn ? 'Create a Co-op Goal Together' : 'ตั้งเป้าหมายใหม่ที่ทำร่วมกันทั้งบ้าน'}
+                {isEn ? 'Create a Shared Goal Together' : 'ตั้งเป้าหมายใหม่ที่ทำร่วมกันทั้งบ้าน'}
               </div>
               <button
                 type="button"

@@ -1826,7 +1826,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                 </h2>
                 <p className="text-xs sm:text-sm text-[#5E6B63] dark:text-[#98A69D] max-w-md mx-auto leading-relaxed">
                   {isEn
-                    ? 'Create or join a Family Home to welcome your first shared cats into the park and unlock 3 Family Secret Cats together.'
+                    ? 'Create or join a Family Space to welcome your first shared cats into the park and unlock 3 Family Secret Cats together.'
                     : 'สร้างหรือเข้าร่วมบ้านครอบครัวเพื่อพาน้องแมวของทุกคนมาเดินเล่นในสวนส่วนกลางด้วยกัน พร้อมปลดล็อกแมวซีเคร็ตสายพันธุ์ครอบครัว 3 ตัว'}
                 </p>
                 {onOpenFamilyManage && (
@@ -1836,7 +1836,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                     className="min-h-[42px] px-4 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5"
                   >
                     <Settings className="w-4 h-4" />
-                    <span>{isEn ? 'Set Up Family Home' : 'จัดการบ้านครอบครัว'}</span>
+                    <span>{isEn ? 'Set Up Family Space' : 'จัดการบ้านครอบครัว'}</span>
                   </button>
                 )}
               </div>
@@ -1955,8 +1955,8 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                     <button
                       type="button"
                       onClick={onOpenFamilyManage}
-                      title={isEn ? 'Manage Family Home' : 'จัดการบ้านครอบครัว'}
-                      aria-label={isEn ? 'Manage Family Home' : 'จัดการบ้านครอบครัว'}
+                      title={isEn ? 'Manage Family Space' : 'จัดการบ้านครอบครัว'}
+                      aria-label={isEn ? 'Manage Family Space' : 'จัดการบ้านครอบครัว'}
                       className="relative z-20 min-w-[44px] min-h-[44px] px-3 rounded-2xl bg-white/95 dark:bg-[#17211C]/95 hover:bg-white dark:hover:bg-[#1E2B24] border border-black/10 dark:border-white/15 hover:border-[#2F6B4F] text-xs font-semibold text-[#1A2620] dark:text-white inline-flex items-center justify-center gap-1.5 shadow-2xs whitespace-nowrap shrink-0 active:scale-95 transition-all cursor-pointer"
                     >
                       <Settings className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
@@ -2051,7 +2051,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                         >
                           <span>🏠</span>
                           <span>
-                            {isEn ? '+ Create Family Goal' : '+ สร้างเป้าหมายร่วมครอบครัว'}
+                            {isEn ? '+ Create Shared Goal' : '+ สร้างเป้าหมายร่วมครอบครัว'}
                           </span>
                         </button>
                       </div>
@@ -3202,7 +3202,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
         <>
           {/* Clean 4-Button Sub-Menu Bar: Large Icons + Concise 1-2 Word Labels (40+ Friendly) */}
           <nav
-            aria-label={isEn ? 'Cat Sanctuary Views' : 'เมนูหน้าบ้านแมว'}
+            aria-label={isEn ? 'Cat House Views' : 'เมนูหน้าบ้านแมว'}
             data-senior-tab-grid="2"
             className="grid grid-cols-2 sm:grid-cols-4 gap-2"
           >
@@ -4695,7 +4695,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                   >
                     <HelpCircle className="w-3.5 h-3.5 shrink-0" />
                     <span>
-                      {isEn ? 'How Fish & Cat Care Work' : 'กติกาบ้านแมว & รางวัลปลา 🐟'}
+                      {isEn ? 'How Cat Food & Care Work' : 'กติกาบ้านแมว & รางวัลปลา 🐟'}
                     </span>
                   </button>
                 </div>
@@ -6574,7 +6574,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
           }}
           role="dialog"
           aria-modal="true"
-          aria-label={isEn ? 'Cat Room Toy & Decor Shop' : 'ร้านค้า & แต่งห้องแมว'}
+          aria-label={isEn ? 'Cat House Toy & Decor Shop' : 'ร้านค้า & แต่งห้องแมว'}
         >
           <div
             className="w-full sm:max-w-xl max-h-[88vh] overflow-y-auto bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/12 rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 shadow-2xl space-y-4"

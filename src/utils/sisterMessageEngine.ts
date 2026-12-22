@@ -1,4 +1,5 @@
 import { isDemoModeStored } from '../data/demoSeedData';
+import { formatSleepDuration, resolveSleepMinutes } from '../services/weatherAndHealth';
 import type {
   AppLanguage,
   CompanionCat,
@@ -85,6 +86,7 @@ interface ResolvedContext {
   completedGoalsToday: number;
   totalActiveGoals: number;
   yesterdayGoalsCount: number;
+  sleepMinutes: number | null;
   sleepHours: number | null;
   totalActiveDays: number;
   consecutiveDays: number;
@@ -470,13 +472,10 @@ function resolveUserContext(params: {
       ? `${weatherTempC}|${weatherConditionTh}|${weatherSnap?.locationLabel || ''}`
       : 'none';
 
-  const sleepHours =
-    typeof todayLog?.sleepHours === 'number' && todayLog.sleepHours > 0
-      ? todayLog.sleepHours
-      : typeof userContext?.healthData?.recordsByDate?.[dateKey]?.sleepHours === 'number' &&
-        (userContext.healthData.recordsByDate[dateKey].sleepHours || 0) > 0
-      ? userContext.healthData.recordsByDate[dateKey].sleepHours || null
-      : null;
+  const sleepMinutes =
+    resolveSleepMinutes(userContext?.healthData?.recordsByDate?.[dateKey]) ??
+    resolveSleepMinutes(todayLog);
+  const sleepHours = sleepMinutes !== null ? sleepMinutes / 60 : null;
 
   const isDemoMode = Boolean(userContext?.isDemoMode ?? isDemoModeStored());
   const realStartTimeMs = resolveRealStartTimeMs(userContext?.firstActiveDate, isDemoMode);
@@ -520,6 +519,7 @@ function resolveUserContext(params: {
     completedGoalsToday: Math.max(0, userContext?.completedGoalsToday || 0),
     totalActiveGoals: Math.max(0, userContext?.totalActiveGoals || 0),
     yesterdayGoalsCount,
+    sleepMinutes,
     sleepHours,
     totalActiveDays,
     consecutiveDays,
@@ -999,22 +999,26 @@ const PART2_CONTEXT_BRIDGES: PartTemplate<string>[] = [
     id: 'p2-sleep-good',
     toneFit: 'any',
     priority: 2,
-    isEligible: (c) => c.sleepHours !== null && c.sleepHours >= 7,
-    render: (c) =>
-      c.isEn
-        ? `Getting ${c.sleepHours}h of sleep gave you such a kind foundation today.`
-        : `ได้นอนพักถึง ${c.sleepHours} ชม. แบบนี้ ร่างกายน่าจะสดชื่นขึ้นเยอะเลยนะ`,
+    isEligible: (c) => c.sleepMinutes !== null && c.sleepMinutes >= 420,
+    render: (c) => {
+      const dur = formatSleepDuration(c.sleepMinutes || 0, c.isEn);
+      return c.isEn
+        ? `Getting ${dur} of sleep gave you such a kind foundation today.`
+        : `ได้นอนพักถึง ${dur} แบบนี้ ร่างกายน่าจะสดชื่นขึ้นเยอะเลยนะ`;
+    },
   },
   // Real data: Short sleep care
   {
     id: 'p2-sleep-short',
     toneFit: 'compassion',
     priority: 3,
-    isEligible: (c) => c.sleepHours !== null && c.sleepHours > 0 && c.sleepHours < 6,
-    render: (c) =>
-      c.isEn
-        ? `Since you only got ${c.sleepHours}h of sleep, let us keep everything extra gentle today.`
-        : `พักผ่อนไปแค่ ${c.sleepHours} ชม. เอง วันนี้ค่อยๆ ขยับแบบถนอมแรงไว้หน่อยนะ`,
+    isEligible: (c) => c.sleepMinutes !== null && c.sleepMinutes > 0 && c.sleepMinutes < 360,
+    render: (c) => {
+      const dur = formatSleepDuration(c.sleepMinutes || 0, c.isEn);
+      return c.isEn
+        ? `Since you only got ${dur} of sleep, let us keep everything extra gentle today.`
+        : `พักผ่อนไปแค่ ${dur} เอง วันนี้ค่อยๆ ขยับแบบถนอมแรงไว้หน่อยนะ`;
+    },
   },
   // Universal compassion reflections (always eligible for compassion)
   {

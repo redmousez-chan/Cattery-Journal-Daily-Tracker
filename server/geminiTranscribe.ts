@@ -1,4 +1,6 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
 import { GoogleGenAI } from '@google/genai';
 
 const ALLOWED_AUDIO_MIME_TYPES = new Set([
@@ -47,12 +49,27 @@ const ALLOWED_CORS_ORIGINS = new Set([
   'https://cattery-journal-daily-tracker.vercel.app',
   'https://localhost',
   'http://localhost',
+  'http://localhost:3000',
+  'http://127.0.0.1:3000',
   'capacitor://localhost',
 ]);
 
-export function isAllowedApiOrigin(origin: string | undefined): boolean {
+export function isAllowedApiOrigin(
+  origin: string | undefined,
+  requestHost?: string | undefined
+): boolean {
   if (!origin) return false;
   if (ALLOWED_CORS_ORIGINS.has(origin)) return true;
+  if (requestHost) {
+    try {
+      const normalizedHost = requestHost.split(',')[0].trim().toLowerCase();
+      if (normalizedHost && new URL(origin).host.toLowerCase() === normalizedHost) {
+        return true;
+      }
+    } catch {
+      // ignore invalid origin URL
+    }
+  }
   const appUrl = (process.env.APP_URL || '').trim();
   if (appUrl && !/^MY_[A-Z0-9_]+$/i.test(appUrl)) {
     try {
@@ -113,6 +130,8 @@ export function verifyAppSecretHeader(
   return timingSafeEqual(expectedDigest, providedDigest);
 }
 
+let cachedAppletFirebaseApiKey: string | null = null;
+
 function resolveFirebaseWebApiKey(): string {
   const candidates = [
     process.env.FIREBASE_API_KEY,
@@ -125,6 +144,21 @@ function resolveFirebaseWebApiKey(): string {
       return trimmed;
     }
   }
+  if (cachedAppletFirebaseApiKey !== null) {
+    return cachedAppletFirebaseApiKey;
+  }
+  try {
+    const cfgPath = path.resolve(process.cwd(), 'firebase-applet-config.json');
+    if (fs.existsSync(cfgPath)) {
+      const parsed = JSON.parse(fs.readFileSync(cfgPath, 'utf8')) as { apiKey?: unknown };
+      const key = typeof parsed?.apiKey === 'string' ? parsed.apiKey.trim() : '';
+      cachedAppletFirebaseApiKey = key;
+      return key;
+    }
+  } catch {
+    // ignore config read failure
+  }
+  cachedAppletFirebaseApiKey = '';
   return '';
 }
 

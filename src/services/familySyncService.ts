@@ -43,6 +43,7 @@ import {
   getLogicalTodayKey,
 } from '../utils/logicalDate';
 import type {
+  AppLanguage,
   CatCoat,
   FamilyCalendarItem,
   FamilyCatCareState,
@@ -342,23 +343,27 @@ export function createLocalFallbackRoom(
   };
 }
 
-export function buildSharedCoopGoal(input: {
-  title: string;
-  description?: string;
-  dimension: LifeDimension;
-  category?: FamilyCoopGoalCategory;
-  unit: string;
-  targetTotal: number;
-  trackingMode?: GoalTrackingMode;
-  frequency?: FamilyGoalFrequency;
-  periodTarget?: number;
-  dailyStepHint?: number;
-  targetDate: string;
-  catCoat: CatCoat;
-  catName?: string;
-  createdByUid: string;
-  createdByName: string;
-}): FamilySharedGoal {
+export function buildSharedCoopGoal(
+  input: {
+    title: string;
+    description?: string;
+    dimension: LifeDimension;
+    category?: FamilyCoopGoalCategory;
+    unit: string;
+    targetTotal: number;
+    trackingMode?: GoalTrackingMode;
+    frequency?: FamilyGoalFrequency;
+    periodTarget?: number;
+    dailyStepHint?: number;
+    targetDate: string;
+    catCoat: CatCoat;
+    catName?: string;
+    createdByUid: string;
+    createdByName: string;
+  },
+  language: AppLanguage = 'th'
+): FamilySharedGoal {
+  const isEn = language === 'en';
   const nowIso = new Date().toISOString();
   const category = inferCoopGoalCategory(input.title, input.dimension, input.category);
   const cleanCatName = input.catName?.trim().slice(0, 40) || undefined;
@@ -375,7 +380,7 @@ export function buildSharedCoopGoal(input: {
     description: input.description?.trim().slice(0, 200) || undefined,
     dimension: input.dimension,
     category,
-    unit: input.unit.trim().slice(0, 24) || 'ครั้ง',
+    unit: input.unit.trim().slice(0, 24) || (isEn ? 'times' : 'ครั้ง'),
     targetTotal: Math.max(1, Math.round(input.targetTotal)),
     currentTotal: 0,
     trackingMode,
@@ -387,7 +392,7 @@ export function buildSharedCoopGoal(input: {
     catCoat: input.catCoat,
     ...(cleanCatName ? { catName: cleanCatName } : {}),
     createdByUid: input.createdByUid,
-    createdByName: input.createdByName.trim().slice(0, 60) || 'สมาชิกบ้าน',
+    createdByName: input.createdByName.trim().slice(0, 60) || (isEn ? 'Member' : 'สมาชิกบ้าน'),
     contributions: {},
     completed: false,
     createdAt: nowIso,
@@ -401,7 +406,8 @@ export function applyCoopGoalCheckIn(
   contributorName: string,
   delta: number,
   existingUnlockedCoats: CatCoat[] = [],
-  referenceDateKey?: string
+  referenceDateKey?: string,
+  language: AppLanguage = 'th'
 ): {
   nextRoom: FamilyRoom;
   justCompletedGoal?: FamilySharedGoal;
@@ -409,6 +415,7 @@ export function applyCoopGoalCheckIn(
   justRevealedGoal?: FamilySharedGoal;
   newlyUnlockedCats: SecretCatId[];
 } {
+  const isEn = language === 'en';
   const safeDelta = Number.isFinite(Number(delta)) ? Number(delta) : 0;
   if (safeDelta === 0) {
     return { nextRoom: room, newlyUnlockedCats: [] };
@@ -442,7 +449,7 @@ export function applyCoopGoalCheckIn(
     const nextContributions = {
       ...(goal.contributions || {}),
       [contributorUid]: {
-        displayName: contributorName.trim().slice(0, 60) || 'สมาชิกบ้าน',
+        displayName: contributorName.trim().slice(0, 60) || (isEn ? 'Member' : 'สมาชิกบ้าน'),
         amount: nextAmount,
         lastUpdatedAt: nowIso,
       },
@@ -583,7 +590,8 @@ export function applyCoopGoalCheckIn(
 
 export function applyFamilyCheer(
   room: FamilyRoom,
-  cheerInput: Omit<FamilyCheerMessage, 'id' | 'createdAt'>
+  cheerInput: Omit<FamilyCheerMessage, 'id' | 'createdAt'>,
+  language: AppLanguage = 'th'
 ): { nextRoom: FamilyRoom; cheer: FamilyCheerMessage } {
   const nowIso = new Date().toISOString();
   const inferredType: 'hug' | 'cheer' =
@@ -592,7 +600,8 @@ export function applyFamilyCheer(
   const cheer: FamilyCheerMessage = {
     id: `cheer_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
     fromUid: cheerInput.fromUid,
-    fromName: cheerInput.fromName.trim().slice(0, 60) || 'สมาชิกบ้าน',
+    fromName:
+      cheerInput.fromName.trim().slice(0, 60) || (language === 'en' ? 'Member' : 'สมาชิกบ้าน'),
     toUid: cheerInput.toUid,
     toName: cheerInput.toName?.trim().slice(0, 60),
     goalTitle: cheerInput.goalTitle?.trim().slice(0, 100),
@@ -617,7 +626,8 @@ export function applySharedFamilyCatCare(
   room: FamilyRoom,
   secretId: SecretCatId,
   action: 'pet' | 'treat',
-  memberName: string
+  memberName: string,
+  language: AppLanguage = 'th'
 ): FamilyRoom {
   const nowIso = new Date().toISOString();
   const prevStats = getRoomCoopStats(room);
@@ -630,7 +640,7 @@ export function applySharedFamilyCatCare(
     bondingXp: existingCare.bondingXp + (action === 'treat' ? 18 : 6),
     petCount: existingCare.petCount + (action === 'pet' ? 1 : 0),
     treatCount: existingCare.treatCount + (action === 'treat' ? 1 : 0),
-    lastCaredByName: memberName.trim().slice(0, 60) || 'สมาชิกบ้าน',
+    lastCaredByName: memberName.trim().slice(0, 60) || (language === 'en' ? 'Member' : 'สมาชิกบ้าน'),
     lastCaredAt: nowIso,
   };
   return {
@@ -765,7 +775,8 @@ export function applySharedFamilyGoalCatCare(
   room: FamilyRoom,
   goalId: string,
   action: 'pet' | 'treat',
-  memberName: string
+  memberName: string,
+  language: AppLanguage = 'th'
 ): {
   nextRoom: FamilyRoom;
   xpGain: number;
@@ -792,7 +803,7 @@ export function applySharedFamilyGoalCatCare(
     happiness: nextHappiness,
     petCount: (existingCare?.petCount || 0) + (action === 'pet' ? 1 : 0),
     treatCount: (existingCare?.treatCount || 0) + (action === 'treat' ? 1 : 0),
-    lastCaredByName: memberName.trim().slice(0, 60) || 'สมาชิกบ้าน',
+    lastCaredByName: memberName.trim().slice(0, 60) || (language === 'en' ? 'Member' : 'สมาชิกบ้าน'),
     lastCaredAt: nowIso,
   };
 
@@ -852,13 +863,16 @@ function cleanFirestoreValue(v: unknown): unknown {
 
 function buildSanitizedRoomExtrasPayload(
   patch: CloudRoomExtrasPatch,
-  timestampValue: unknown
+  timestampValue: unknown,
+  language: AppLanguage = 'th'
 ): Record<string, unknown> {
   const payload: Record<string, unknown> = {
     updatedAt: timestampValue,
   };
   if (patch.roomName !== undefined) {
-    payload.roomName = patch.roomName.trim().slice(0, 80) || 'บ้านแมวของเรา';
+    payload.roomName =
+      patch.roomName.trim().slice(0, 80) ||
+      (language === 'en' ? 'Our Family Space' : 'บ้านแมวของเรา');
   }
   if (patch.sharedGoals !== undefined) {
     payload.sharedGoals = cleanFirestoreValue(patch.sharedGoals.slice(0, 100));
@@ -892,13 +906,14 @@ function buildSanitizedRoomExtrasPayload(
 
 export async function persistCloudRoomExtras(
   roomId: string,
-  patch: CloudRoomExtrasPatch
+  patch: CloudRoomExtrasPatch,
+  language: AppLanguage = 'th'
 ): Promise<void> {
   if (!db || !roomId) return;
   const { doc, serverTimestamp, updateDoc } = await import('firebase/firestore');
   const { handleFirestoreError, OperationType } = await import('./firebaseCloudSync');
   const path = `${FAMILY_ROOMS_COLLECTION}/${roomId}`;
-  const payload = buildSanitizedRoomExtrasPayload(patch, serverTimestamp());
+  const payload = buildSanitizedRoomExtrasPayload(patch, serverTimestamp(), language);
 
   try {
     await updateDoc(doc(db, FAMILY_ROOMS_COLLECTION, roomId), payload);
@@ -915,7 +930,8 @@ export async function persistCloudRoomExtras(
  */
 export async function transactCloudRoomExtras(
   roomId: string,
-  updater: (currentRoom: FamilyRoom) => CloudRoomExtrasPatch | null
+  updater: (currentRoom: FamilyRoom) => CloudRoomExtrasPatch | null,
+  language: AppLanguage = 'th'
 ): Promise<FamilyRoom | null> {
   if (!db || !roomId) return null;
   const { doc, runTransaction, serverTimestamp } = await import('firebase/firestore');
@@ -927,10 +943,10 @@ export async function transactCloudRoomExtras(
     return await runTransaction(db, async (tx) => {
       const snap = await tx.get(roomRef);
       if (!snap.exists()) return null;
-      const currentRoom = hydrateRoomDoc(snap.data() as Record<string, unknown>);
+      const currentRoom = hydrateRoomDoc(snap.data() as Record<string, unknown>, language);
       const patch = updater(currentRoom);
       if (!patch) return currentRoom;
-      const payload = buildSanitizedRoomExtrasPayload(patch, serverTimestamp());
+      const payload = buildSanitizedRoomExtrasPayload(patch, serverTimestamp(), language);
       tx.update(roomRef, payload);
       return {
         ...currentRoom,

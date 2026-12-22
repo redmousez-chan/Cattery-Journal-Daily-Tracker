@@ -5,6 +5,7 @@ import {
   formatLocalDateKey,
 } from './dimensions';
 import { getLogicalTodayDate } from '../utils/logicalDate';
+import { formatSleepDuration } from '../services/weatherAndHealth';
 import type {
   AppLanguage,
   AppState,
@@ -1030,7 +1031,8 @@ export function buildDemoAppState(baseState: AppState, language: AppLanguage): A
       moodScore: DEMO_MOOD_SCORES[daysAgo % DEMO_MOOD_SCORES.length],
       moodTags: [],
       focusDimensions: ['physical'],
-      sleepHours: 7.4,
+      sleepMinutes: 444,
+      sleepHours: 444 / 60,
       waterGlasses: 8,
     };
   }
@@ -1041,7 +1043,8 @@ export function buildDemoAppState(baseState: AppState, language: AppLanguage): A
     const bp = BP_READINGS[daysAgo % BP_READINGS.length];
     const bpText = `${bp.sys}/${bp.dia}`;
     const steps = daysAgo === 0 ? 8650 : 6900 + ((daysAgo * 430) % 4500);
-    const sleepHours = Number((6.6 + ((daysAgo * 3) % 17) * 0.1).toFixed(1));
+    const sleepMinutes = daysAgo === 0 ? 471 : 396 + ((daysAgo * 19) % 102);
+    const sleepHours = sleepMinutes / 60;
     const sleepQuality = sleepQualities[daysAgo % sleepQualities.length];
     const workoutMins = 20 + ((daysAgo * 7) % 30);
     const waterGlasses = daysAgo === 0 ? 6 : 6 + (daysAgo % 4); // today 6/8 so user can test +1 button!
@@ -1079,10 +1082,11 @@ export function buildDemoAppState(baseState: AppState, language: AppLanguage): A
         ? 'นอนเต็มอิ่ม ได้เดินออกกำลัง และรู้สึกภูมิใจกับตัวเองวันนี้'
         : 'วันสบายๆ จัดการงานได้ตามแผนและพักผ่อนกับน้องแมว',
       focusDimensions: ['physical', 'growth', 'finance'],
+      sleepMinutes,
       sleepHours,
       sleepQuality,
       sleepSource: 'Health Connect',
-      wakeFeeling: sleepHours >= 7.2 ? 'refreshed' : 'neutral',
+      wakeFeeling: sleepMinutes >= 432 ? 'refreshed' : 'neutral',
       waterGlasses,
       noSpendingDay: isNoSpend,
       googleFitSteps: steps,
@@ -1100,6 +1104,7 @@ export function buildDemoAppState(baseState: AppState, language: AppLanguage): A
     healthRecordsByDate[dk] = {
       date: dk,
       steps,
+      sleepMinutes,
       sleepHours,
       sleepQuality,
       workoutMinutes: workoutMins,
@@ -1113,14 +1118,15 @@ export function buildDemoAppState(baseState: AppState, language: AppLanguage): A
     };
 
     // Entry 1: Morning Blood Pressure & Health log (every day for crisp 30-day BP & Health charts!)
+    const sleepDurationText = formatSleepDuration(sleepMinutes, isEn);
     bujoEntries.push({
       id: `demo-note-bp-${dk}`,
       date: dk,
       type: 'note',
       status: 'done',
       content: isEn
-        ? `Blood pressure ${bpText} mmHg, pulse ${bp.pulse} bpm · Slept ${sleepHours}h and walked ${steps.toLocaleString('en-US')} steps`
-        : `วัดความดันโลหิตเช้านี้ ${bpText} mmHg ชีพจร ${bp.pulse} bpm · นอน ${sleepHours} ชม. เดินได้ ${steps.toLocaleString('th-TH')} ก้าว`,
+        ? `Blood pressure ${bpText} mmHg, pulse ${bp.pulse} bpm · Slept ${sleepDurationText} and walked ${steps.toLocaleString('en-US')} steps`
+        : `วัดความดันโลหิตเช้านี้ ${bpText} mmHg ชีพจร ${bp.pulse} bpm · นอน ${sleepDurationText} เดินได้ ${steps.toLocaleString('th-TH')} ก้าว`,
       topic: tagHealth,
       tags: [tagHealth],
       dimension: 'physical',

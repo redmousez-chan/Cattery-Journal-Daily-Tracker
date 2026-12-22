@@ -189,10 +189,10 @@ function createFirebaseClients(
     const targetDatabaseId =
       cleanedDbId && cleanedDbId !== '(default)' ? cleanedDbId : DEFAULT_FIRESTORE_DATABASE_ID;
     let dbClient: Firestore;
-    // Force Long Polling + in-memory cache to avoid WebChannel drops/stalls on mobile/web
-    // and avoid IndexedDB cache conflicts on custom database IDs.
+    // Use auto-detect long polling (native streaming with automatic proxy fallback)
+    // plus in-memory cache to avoid WebChannel stalls and IndexedDB conflicts on custom DB IDs.
     const firestoreSettings: FirestoreSettings = {
-      experimentalForceLongPolling: true,
+      experimentalAutoDetectLongPolling: true,
       localCache: memoryLocalCache(),
       ignoreUndefinedProperties: true,
     };
@@ -215,7 +215,7 @@ function createFirebaseClients(
         appId: config.appId || '(missing)',
         apiKeyPrefix: config.apiKey ? `${config.apiKey.slice(0, 8)}...` : '(missing)',
         databaseId: targetDatabaseId,
-        longPolling: 'forced',
+        longPolling: 'auto-detect',
         localCache: 'memory',
         missingFields,
       });
@@ -762,6 +762,15 @@ async function testConnection() {
   }
 }
 void testConnection();
+
+if (typeof window !== 'undefined' && db) {
+  window.addEventListener('online', () => {
+    if (!db) return;
+    void enableNetwork(db).catch(() => {
+      // Ignore network re-enable errors if connection is still stabilizing
+    });
+  });
+}
 
 export function getCurrentCloudUser(): CloudUserProfile | null {
   try {

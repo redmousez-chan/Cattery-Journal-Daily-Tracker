@@ -47,7 +47,7 @@ export const PAGE_TIPS_LIST: readonly PageTipDefinition[] = [
     bodyTh:
       'ศูนย์รวมชีวิตวันนี้ของคุณ แตะการ์ดพี่สาวเพื่อดูคำแนะนำประจำวัน หรือแตะน้องแมวเพื่อเข้าไปดูแลบ้านแมวและเป้าหมายได้เลย',
     bodyEn:
-      'Your daily hub. Tap Big Sister’s card for daily guidance, or tap your cats to visit the Cat House and check your goals.',
+      'Your daily hub. Tap Saturday Sister’s card for daily guidance, or tap your cats to visit the Cat House and check your goals.',
     pose: 'happy',
     tone: 'warm',
   },
@@ -63,7 +63,7 @@ export const PAGE_TIPS_LIST: readonly PageTipDefinition[] = [
     bodyTh:
       'ตั้งเป้าหมายเล็กๆ แบบไม่กดดัน แล้วจะมีน้องแมวเดินเข้ามาดูแลเป้าหมายนี้เป็นเพื่อน พอทำเสร็จรับปลาไปเลี้ยงน้องได้นะ',
     bodyEn:
-      'Set small, stress-free goals and a companion cat will walk alongside you. Complete progress to earn fish and feed your cats.',
+      'Set small, stress-free goals and a companion cat will walk alongside you. Complete progress to earn Cat Food and feed your cats.',
     pose: 'happy',
     tone: 'sage',
   },
@@ -73,13 +73,13 @@ export const PAGE_TIPS_LIST: readonly PageTipDefinition[] = [
     order: 3,
     emoji: '📓',
     pageNameTh: 'สมุดไดอารี่',
-    pageNameEn: 'Diary',
+    pageNameEn: 'Daily Journal',
     titleTh: 'พี่สาวแนะนำสมุดไดอารี่',
-    titleEn: 'Your Cozy Diary',
+    titleEn: 'Your Cozy Journal',
     bodyTh:
       'พื้นที่ปลอดภัยสำหรับจดเรื่องราว อัดเสียงให้ AI ช่วยแยกหมวด หรือแชร์สรุปไดอารี่เป็นภาพสวยๆ ลงโซเชียลได้',
     bodyEn:
-      'A safe space to jot down your story, record voice notes with smart AI sorting, or share pretty diary summary cards.',
+      'A safe space to jot down your story, record voice notes with smart AI sorting, or share pretty journal summary cards.',
     pose: 'idle',
     tone: 'warm',
   },
@@ -89,13 +89,13 @@ export const PAGE_TIPS_LIST: readonly PageTipDefinition[] = [
     order: 4,
     emoji: '🐱',
     pageNameTh: 'บ้านแมว',
-    pageNameEn: 'Cat Room',
+    pageNameEn: 'Cat House',
     titleTh: 'พี่สาวแนะนำบ้านแมว',
-    titleEn: 'Welcome to Cat Room',
+    titleEn: 'Welcome to Cat House',
     bodyTh:
       'ลูบหัวและป้อนขนมให้น้องแมวที่มาอยู่เป็นเพื่อนได้ทุกวัน พอทำเป้าหมายเสร็จก็จะได้รับปลาเพิ่มมาดูแลน้องและปลดล็อกห้องใหม่ ๆ ด้วยนะ',
     bodyEn:
-      'Pet and feed your companion cats every day. Completing goals earns extra fish to care for them and unlock cozy new rooms!',
+      'Pet and feed your companion cats every day. Completing goals earns extra Cat Food to care for them and unlock cozy new rooms!',
     pose: 'happy',
     tone: 'warm',
   },
@@ -127,7 +127,7 @@ export const PAGE_TIPS_LIST: readonly PageTipDefinition[] = [
     bodyTh:
       'จดของที่ต้องซื้อและมื้ออาหาร แยกได้ทั้งของส่วนตัวและของส่วนกลางสำหรับบ้านครอบครัว ไม่ต้องกลัวซื้อของซ้ำ',
     bodyEn:
-      'Track groceries and meals separately for yourself and your shared family home—no more buying duplicates.',
+      'Track groceries and meals separately for yourself and your Family Space—no more buying duplicates.',
     pose: 'happy',
     tone: 'amber',
   },
@@ -175,7 +175,7 @@ export const PAGE_TIPS_LIST: readonly PageTipDefinition[] = [
     bodyTh:
       'ลองกด "+ บันทึกรอบเดือน / อาการ" เพื่อบันทึกวันแรกของรอบเดือนล่าสุด พี่สาวจะช่วยคำนวณวันตกไข่และเตือนล่วงหน้าให้แบบพอดีๆ',
     bodyEn:
-      'Tap "+ Log Period / Symptoms" to record your latest cycle start date—Big Sister will estimate ovulation and send gentle reminders.',
+      'Tap "+ Log Period / Symptoms" to record your latest cycle start date—Saturday Sister will estimate ovulation and send gentle reminders.',
     pose: 'comfort',
     tone: 'rose',
   },

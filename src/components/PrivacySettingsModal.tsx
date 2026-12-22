@@ -99,6 +99,7 @@ import {
   SISTER_AVATAR_URL,
   formatLocalDateKey,
   formatPeriodRangeLabel,
+  getFinanceCategoryLabel,
   getFolderLabel,
   getGoalProgressPercent,
   normalizeDashboardWidgets,
@@ -147,10 +148,12 @@ import {
 import {
   connectBluetoothHeartRate,
   formatHealthSyncTimestamp,
+  formatSleepDuration,
   getLatestHealthRecordForDate,
   isWebBluetoothSupported,
   parseHealthExportFile,
   playGentleAlertChime,
+  resolveSleepMinutes,
   stripRawHealthFieldsFromDailyLogs,
 } from '../services/weatherAndHealth';
 import {
@@ -533,8 +536,8 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
   const [settingsFamilyName, setSettingsFamilyName] = useState(
     state.language === 'en'
       ? state.userName
-        ? `${state.userName}'s Cat Home`
-        : 'Our Cat Home'
+        ? `${state.userName}'s Cat House`
+        : 'Our Cat House'
       : state.userName
       ? `บ้านแมวของ${state.userName}`
       : 'บ้านแมวของเรา'
@@ -1017,7 +1020,9 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
         date: e.reminderDate || e.date,
         startTime: e.reminderTime || e.time || '09:00',
         source: 'local' as const,
-        description: `Cattery Journal Reminder (${e.folder || 'หน้าหลัก'})`,
+        description: isEn
+          ? `Cattery Journal Reminder (${getFolderLabel(e.folder || 'หน้าหลัก', state.language)})`
+          : `การแจ้งเตือน Cattery Journal (${getFolderLabel(e.folder || 'หน้าหลัก', state.language)})`,
       }));
     if (reminderEvents.length === 0) {
       notify(
@@ -1266,7 +1271,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
     }
     setSyncBusy(true);
     try {
-      let accessToken = await requestGoogleCalendarTokenGIS();
+      let accessToken = await requestGoogleCalendarTokenGIS({ language: state.language });
       const now = new Date();
       const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0);
       const timeMin = new Date(startOfToday.getTime() - 24 * 3600 * 1000).toISOString();
@@ -1274,11 +1279,11 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
 
       let gcalEvents;
       try {
-        gcalEvents = await fetchGoogleCalendarEvents(accessToken, 'personal', timeMin, timeMax);
+        gcalEvents = await fetchGoogleCalendarEvents(accessToken, 'personal', timeMin, timeMax, state.language);
       } catch (firstErr: any) {
         if (firstErr?.status === 401) {
-          accessToken = await requestGoogleCalendarTokenGIS({ forcePrompt: true });
-          gcalEvents = await fetchGoogleCalendarEvents(accessToken, 'personal', timeMin, timeMax);
+          accessToken = await requestGoogleCalendarTokenGIS({ forcePrompt: true, language: state.language });
+          gcalEvents = await fetchGoogleCalendarEvents(accessToken, 'personal', timeMin, timeMax, state.language);
         } else {
           throw firstErr;
         }
@@ -1380,14 +1385,14 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
 
     setSyncBusy(true);
     try {
-      const { email, displayName, accessToken } = await connectGoogleWorkspaceAccount(role);
+      const { email, displayName, accessToken } = await connectGoogleWorkspaceAccount(role, undefined, state.language);
       const roleLabel =
         role === 'work' ? (isEn ? 'Work' : 'งาน') : isEn ? 'Personal' : 'ส่วนตัว';
 
       let gmailOk = false;
       let gmailErr = '';
       try {
-        const accountSummary = await fetchGmailSummary(accessToken, email, displayName, role);
+        const accountSummary = await fetchGmailSummary(accessToken, email, displayName, role, state.language);
         onUpsertEmailAccount?.(accountSummary);
         gmailOk = true;
       } catch (e: any) {
@@ -1408,7 +1413,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
       let weekCount = 0;
       let calErr = '';
       try {
-        const gcalEvents = await fetchGoogleCalendarEvents(accessToken, role, timeMin, timeMax);
+        const gcalEvents = await fetchGoogleCalendarEvents(accessToken, role, timeMin, timeMax, state.language);
         onMergeCalendarEvents?.(gcalEvents, 'google');
         calCount = gcalEvents.length;
         const weekEndKey = formatLocalDateKey(
@@ -1494,7 +1499,8 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
             token,
             account.email,
             account.displayName,
-            account.role
+            account.role,
+            state.language
           );
           onUpsertEmailAccount?.(updated);
         } catch {
@@ -1504,7 +1510,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
       }
 
       try {
-        const gcalEvents = await fetchGoogleCalendarEvents(token, account.role, timeMin, timeMax);
+        const gcalEvents = await fetchGoogleCalendarEvents(token, account.role, timeMin, timeMax, state.language);
         onMergeCalendarEvents?.(gcalEvents, 'google');
         calCount = gcalEvents.length;
       } catch (e: any) {
@@ -1558,7 +1564,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
     if (!file) return;
     try {
       const text = await file.text();
-      const events = parseIcsEvents(text);
+      const events = parseIcsEvents(text, state.language);
       onMergeCalendarEvents?.(events, 'ics');
       notify(
         isEn
@@ -1581,7 +1587,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
     const file = e.target.files?.[0];
     if (!file) return;
     try {
-      const parsed = await parseHealthExportFile(file, todayKey);
+      const parsed = await parseHealthExportFile(file, todayKey, state.language);
       const summaryParts: string[] = [];
 
       if (parsed.records.length > 0 && onImportHealthConnect) {
@@ -1598,10 +1604,10 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
               : `${latest.steps.toLocaleString('th-TH')} ก้าว`
           );
         }
-        if (latest?.sleepHours) {
-          summaryParts.push(
-            isEn ? `Sleep ${latest.sleepHours}h` : `นอน ${latest.sleepHours} ชม.`
-          );
+        const latestSleepMins = resolveSleepMinutes(latest);
+        if (latestSleepMins !== null && latestSleepMins > 0) {
+          const sleepText = formatSleepDuration(latestSleepMins, isEn);
+          summaryParts.push(isEn ? `Sleep ${sleepText}` : `นอน ${sleepText}`);
         }
         if (latest?.workoutMinutes) {
           summaryParts.push(
@@ -1632,15 +1638,16 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
           }, 300);
         }
       } else {
-        if (parsed.sleepHours !== undefined) {
+        const parsedSleepMins = resolveSleepMinutes(parsed);
+        if (parsedSleepMins !== null && parsedSleepMins > 0) {
           onUpdateDailyLog?.(todayKey, {
-            sleepHours: parsed.sleepHours,
+            sleepMinutes: parsedSleepMins,
+            sleepHours: parsedSleepMins / 60,
             sleepQuality: parsed.sleepQuality,
             sleepSource: parsed.sourceLabel,
           });
-          summaryParts.push(
-            isEn ? `Sleep ${parsed.sleepHours}h` : `นอน ${parsed.sleepHours} ชม.`
-          );
+          const sleepText = formatSleepDuration(parsedSleepMins, isEn);
+          summaryParts.push(isEn ? `Sleep ${sleepText}` : `นอน ${sleepText}`);
         }
         if (parsed.steps && parsed.steps > 0) {
           const stepGoal = state.goals.find(
@@ -1730,14 +1737,14 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
     }
     setBleBusy(true);
     try {
-      const res = await connectBluetoothHeartRate();
+      const res = await connectBluetoothHeartRate(state.language);
       onAddBuJoEntry?.({
         date: todayKey,
         type: 'note',
         content: isEn
           ? `Heart rate from ${res.deviceName}: ${res.heartRateBpm} bpm`
           : `ชีพจรจาก ${res.deviceName}: ${res.heartRateBpm} bpm`,
-        topic: 'สุขภาพ',
+        topic: isEn ? 'Health' : 'สุขภาพ',
         folder: 'สุขภาพ',
         tags: ['สุขภาพ'],
         dimension: 'physical',
@@ -1785,7 +1792,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
         return;
       }
 
-      const credentialId = await registerDeviceBiometric(state?.userName || '');
+      const credentialId = await registerDeviceBiometric(state?.userName || '', state.language);
       onUpdatePrivacy({
         pinEnabled: true,
         pinHash: activePinHash,
@@ -1985,12 +1992,16 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
     state.bujoEntries.forEach((e) => {
       lines.push(
         [
-          'Note/BuJo',
+          'Note/Journal',
           e.date,
-          `${e.type} (${e.folder || 'หน้าหลัก'})`,
+          `${e.type} (${getFolderLabel(e.folder || 'หน้าหลัก', state.language)})`,
           e.topic,
           e.content,
-          `${e.status}${e.reminderEnabled ? ` · เตือน ${e.reminderDate || e.date} ${e.reminderTime || '09:00'}` : ''}`,
+          `${e.status}${
+            e.reminderEnabled
+              ? ` · ${isEn ? 'Reminder' : 'เตือน'} ${e.reminderDate || e.date} ${e.reminderTime || '09:00'}`
+              : ''
+          }`,
         ]
           .map(escapeCsvCell)
           .join(',')
@@ -2003,7 +2014,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
           'Finance',
           tx.date,
           tx.type,
-          tx.category,
+          getFinanceCategoryLabel(tx.category, state.language),
           tx.amount,
           tx.note,
         ]
@@ -2013,14 +2024,17 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
     });
 
     Object.values(state.dailyLogs).forEach((log) => {
-      if (log.moodScore || log.sleepHours) {
+      const logSleepMins = resolveSleepMinutes(log);
+      if (log.moodScore || logSleepMins !== null) {
         lines.push(
           [
             'Mood/Sleep',
             log.date,
             `Mood ${log.moodScore || '-'}/5`,
             log.moodTags.join(' / '),
-            `Sleep ${log.sleepHours || '-'}h`,
+            logSleepMins !== null
+              ? `${isEn ? 'Sleep' : 'นอน'} ${formatSleepDuration(logSleepMins, isEn)}`
+              : 'Sleep -',
             log.moodReason || log.bedtimeStory || '',
           ]
             .map(escapeCsvCell)
@@ -2087,7 +2101,8 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
     try {
       const encrypted = await encryptBackupPayload(
         JSON.stringify(buildSanitizedBackupPayload()),
-        cleanPass
+        cleanPass,
+        state.language
       );
       const blob = new Blob([encrypted], { type: 'application/json;charset=utf-8' });
       triggerDownload(
@@ -2151,7 +2166,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
         );
         return;
       }
-      const plain = await decryptBackupPayload(content, cleanPass);
+      const plain = await decryptBackupPayload(content, cleanPass, state.language);
       const parsed = JSON.parse(plain) as AppState;
       if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.goals)) {
         throw new Error('Invalid decrypted backup payload');
@@ -2180,9 +2195,11 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
     } else {
       clearActiveDriveToken();
     }
-    const connected = await connectGoogleWorkspaceAccount('personal', [
-      GOOGLE_DRIVE_FILE_SCOPE,
-    ]);
+    const connected = await connectGoogleWorkspaceAccount(
+      'personal',
+      [GOOGLE_DRIVE_FILE_SCOPE],
+      state.language
+    );
     setDriveConnectedEmail(connected.email);
     return connected.accessToken;
   };
@@ -2202,11 +2219,17 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
     }
     setDriveBusy(true);
     try {
-      const connected = await connectGoogleWorkspaceAccount('personal', [
-        GOOGLE_DRIVE_FILE_SCOPE,
-      ]);
+      const connected = await connectGoogleWorkspaceAccount(
+        'personal',
+        [GOOGLE_DRIVE_FILE_SCOPE],
+        state.language
+      );
       setDriveConnectedEmail(connected.email);
-      const existingFile = await findDriveBackupFile(connected.accessToken, state.driveBackupFileId);
+      const existingFile = await findDriveBackupFile(
+        connected.accessToken,
+        state.driveBackupFileId,
+        state.language
+      );
       setDriveRemoteInfo(existingFile);
       const okMsg = isEn
         ? `Signed in with Google (${connected.email}). Ready to sync with Google Drive.`
@@ -2253,11 +2276,11 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
       let token = await ensureDriveToken(false);
       let existingFile = null;
       try {
-        existingFile = await findDriveBackupFile(token, state.driveBackupFileId);
+        existingFile = await findDriveBackupFile(token, state.driveBackupFileId, state.language);
       } catch (lookupErr) {
         if (isDriveAuthError(lookupErr)) {
           token = await ensureDriveToken(true);
-          existingFile = await findDriveBackupFile(token, state.driveBackupFileId);
+          existingFile = await findDriveBackupFile(token, state.driveBackupFileId, state.language);
         } else {
           throw lookupErr;
         }
@@ -2291,11 +2314,11 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
       const bodyStr = JSON.stringify(buildSanitizedBackupPayload(), null, 2);
       let result;
       try {
-        result = await uploadBackupToGoogleDrive(token, bodyStr, existingFileId);
+        result = await uploadBackupToGoogleDrive(token, bodyStr, existingFileId, state.language);
       } catch (uploadErr) {
         if (isDriveAuthError(uploadErr)) {
           token = await ensureDriveToken(true);
-          result = await uploadBackupToGoogleDrive(token, bodyStr, existingFileId);
+          result = await uploadBackupToGoogleDrive(token, bodyStr, existingFileId, state.language);
         } else {
           throw uploadErr;
         }
@@ -2351,11 +2374,11 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
       let token = await ensureDriveToken(false);
       let file = null;
       try {
-        file = await findDriveBackupFile(token, state.driveBackupFileId);
+        file = await findDriveBackupFile(token, state.driveBackupFileId, state.language);
       } catch (lookupErr) {
         if (isDriveAuthError(lookupErr)) {
           token = await ensureDriveToken(true);
-          file = await findDriveBackupFile(token, state.driveBackupFileId);
+          file = await findDriveBackupFile(token, state.driveBackupFileId, state.language);
         } else {
           throw lookupErr;
         }
@@ -2369,11 +2392,11 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
       }
       let rawText: string;
       try {
-        rawText = await downloadBackupFromGoogleDrive(token, file.id);
+        rawText = await downloadBackupFromGoogleDrive(token, file.id, state.language);
       } catch (dlErr) {
         if (isDriveAuthError(dlErr)) {
           token = await ensureDriveToken(true);
-          rawText = await downloadBackupFromGoogleDrive(token, file.id);
+          rawText = await downloadBackupFromGoogleDrive(token, file.id, state.language);
         } else {
           throw dlErr;
         }
@@ -2388,7 +2411,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
               : 'ไฟล์สำรองบน Google Drive ถูกเข้ารหัสไว้ กรุณากรอกรหัสผ่านสำรองไฟล์ด้านล่างก่อนกดกู้คืน'
           );
         }
-        jsonText = await decryptBackupPayload(rawText, cleanPass);
+        jsonText = await decryptBackupPayload(rawText, cleanPass, state.language);
       }
       const payload = JSON.parse(jsonText) as AppState;
       if (!payload || typeof payload !== 'object' || !Array.isArray(payload.goals)) {
@@ -3140,7 +3163,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                           </div>
                           <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 leading-relaxed whitespace-normal break-words">
                             {isEn
-                              ? 'Review each page step-by-step with Big Sister or reset first-time tip banners anytime.'
+                              ? 'Review each page step-by-step with Saturday Sister or reset first-time tip banners anytime.'
                               : 'ทบทวนวิธีใช้งานทีละหน้าแบบกดถัดไป หรือรีเซ็ตให้การ์ดพี่สาวกลับมาแสดงครั้งแรกใหม่ได้ทุกเมื่อ'}
                           </div>
                         </div>
@@ -3173,7 +3196,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                                   ? 'All page tips reset'
                                   : 'รีเซ็ตคำแนะนำทั้งหมดแล้ว',
                                 isEn
-                                  ? 'First-time Big Sister tip cards will appear again when you visit each page.'
+                                  ? 'First-time Saturday Sister tip cards will appear again when you visit each page.'
                                   : 'การ์ดคำแนะนำของพี่สาวจะกลับมาแสดงอีกครั้งเมื่อเข้าแต่ละหน้า'
                               );
                             }}
@@ -4760,7 +4783,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                                 · {cloudUser.email}
                                 <span className="block text-[11px] text-[#2F6B4F] dark:text-[#7AC49D] mt-0.5">
                                   {isEn
-                                    ? 'Real-time Cloud Sync active across phone & tablet (all 24 cats, decor, goals, BuJo, tarot & coins).'
+                                    ? 'Real-time Cloud Sync active across phone & tablet (all 24 cats, decor, goals, journal, tarot & coins).'
                                     : 'ซิงก์ข้อมูลผ่านระบบคลาวด์แบบเรียลไทม์ข้ามมือถือและแท็บเล็ตแล้ว (น้องแมวทั้ง 24 ตัว ของแต่งห้อง เป้าหมาย โน้ต ไพ่ และเหรียญ)'}
                                 </span>
                               </>
@@ -5461,8 +5484,17 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                                           onAddBuJoEntry({
                                             date: todayKey,
                                             type: 'task',
-                                            content: `ตอบอีเมล: ${msg.subject}`,
-                                            topic: acc.role === 'work' ? 'งาน' : 'ส่วนตัว',
+                                            content: isEn
+                                              ? `Reply email: ${msg.subject}`
+                                              : `ตอบอีเมล: ${msg.subject}`,
+                                            topic:
+                                              acc.role === 'work'
+                                                ? isEn
+                                                  ? 'Work'
+                                                  : 'งาน'
+                                                : isEn
+                                                ? 'Personal'
+                                                : 'ส่วนตัว',
                                             folder: acc.role === 'work' ? 'งานและโปรเจกต์' : 'หน้าหลัก',
                                             dimension: acc.role === 'work' ? 'work' : 'relationships',
                                           });
@@ -5858,9 +5890,12 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                                     😴 {isEn ? 'Sleep' : 'การนอน'}
                                   </div>
                                   <div className="text-xs sm:text-sm font-bold font-mono-num text-[#1A2620] dark:text-white mt-0.5 whitespace-nowrap">
-                                    {latestHealthRec.sleepHours !== undefined
-                                      ? `${latestHealthRec.sleepHours} ${isEn ? 'h' : 'ชม.'}`
-                                      : '—'}
+                                    {(() => {
+                                      const latestSleepMins = resolveSleepMinutes(latestHealthRec);
+                                      return latestSleepMins !== null
+                                        ? formatSleepDuration(latestSleepMins, isEn)
+                                        : '—';
+                                    })()}
                                   </div>
                                 </div>
                                 <div className="rounded-xl bg-[#FAF8F4] dark:bg-white/5 border border-black/6 dark:border-white/8 p-2.5 text-center">
@@ -6683,7 +6718,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                           </div>
                           <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 leading-relaxed whitespace-normal break-words">
                             {isEn
-                              ? 'Walk through every screen step-by-step or reset first-time Big Sister tips without affecting your saved data.'
+                              ? 'Walk through every screen step-by-step or reset first-time Saturday Sister tips without affecting your saved data.'
                               : 'เปิดดูคำแนะนำการใช้งานทีละหน้า หรือรีเซ็ตการ์ดพี่สาวให้กลับมาแสดงใหม่ โดยไม่กระทบข้อมูลเดิมของคุณ'}
                           </div>
                         </div>
@@ -6715,7 +6750,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                                   ? 'All page tips reset'
                                   : 'รีเซ็ตคำแนะนำทั้งหมดแล้ว',
                                 isEn
-                                  ? 'First-time Big Sister tip cards will appear again when you visit each page.'
+                                  ? 'First-time Saturday Sister tip cards will appear again when you visit each page.'
                                   : 'การ์ดคำแนะนำของพี่สาวจะกลับมาแสดงอีกครั้งเมื่อเข้าแต่ละหน้า'
                               );
                             }}
@@ -7717,7 +7752,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                         <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/[0.04] border border-black/8 dark:border-white/10 p-4 space-y-2.5">
                           <div className="text-xs font-semibold flex items-center gap-1.5">
                             <Plus className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D]" />
-                            <span>{isEn ? 'Create Family Home' : 'สร้างบ้านครอบครัวใหม่'}</span>
+                            <span>{isEn ? 'Create Family Space' : 'สร้างบ้านครอบครัวใหม่'}</span>
                           </div>
                           <input
                             type="text"
@@ -7743,17 +7778,17 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                               setSettingsFamilyBusy(true);
                               try {
                                 await onCreateFamilyRoom(
-                                  settingsFamilyName.trim() || (isEn ? 'Our Cat Home' : 'บ้านแมวของเรา'),
+                                  settingsFamilyName.trim() || (isEn ? 'Our Cat House' : 'บ้านแมวของเรา'),
                                   Boolean(cloudUser)
                                 );
                                 notify(
-                                  isEn ? 'Created your Family Home!' : 'สร้างบ้านครอบครัวเรียบร้อยแล้ว!'
+                                  isEn ? 'Created your Family Space!' : 'สร้างบ้านครอบครัวเรียบร้อยแล้ว!'
                                 );
                               } catch (err) {
                                 const msg = toFriendlySettingsError(
                                   err,
                                   'ไม่สามารถสร้างบ้านครอบครัวได้ในขณะนี้ กรุณาลองใหม่อีกครั้งค่ะ',
-                                  'Could not create a Family Home right now. Please try again.',
+                                  'Could not create a Family Space right now. Please try again.',
                                   isEn
                                 );
                                 setFamilyCreateError(msg);
@@ -7766,10 +7801,10 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                           >
                             {cloudUser
                               ? isEn
-                                ? 'Create Cloud Home'
+                                ? 'Create Cloud Space'
                                 : 'สร้างบ้าน & รับรหัสเชิญ'
                               : isEn
-                              ? 'Create Local Home'
+                              ? 'Create Local Space'
                               : 'สร้างบ้านในเครื่องนี้'}
                           </button>
                         </div>
@@ -7816,7 +7851,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                                 const msg = toFriendlySettingsError(
                                   err,
                                   'ไม่สามารถส่งคำขอเข้าร่วมบ้านได้ในขณะนี้ กรุณาตรวจสอบรหัสแล้วลองใหม่อีกครั้งค่ะ',
-                                  'Could not request to join this Family Home right now. Please check the code and try again.',
+                                  'Could not request to join this Family Space right now. Please check the code and try again.',
                                   isEn
                                 );
                                 setFamilyJoinError(msg);

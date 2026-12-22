@@ -106,9 +106,11 @@ import { useOnlineStatus } from './hooks/usePWAInstall';
 import {
   WEATHER_CACHE_TTL_MS,
   fetchLiveWeather,
+  formatSleepDuration,
   inferHealthConnectMetricForGoal,
   isWeatherSnapshotFresh,
   playGentleAlertChime,
+  resolveSleepMinutes,
   stripRawHealthFieldsFromDailyLogs,
 } from './services/weatherAndHealth';
 import {
@@ -171,6 +173,8 @@ import {
   type TimePeriod,
 } from './components/TimeAssistantModal';
 import { PrivacySettingsModal, type SettingsTab } from './components/PrivacySettingsModal';
+import { ManualHealthEntryModal } from './components/ManualHealthEntryModal';
+import { HealthSyncConflictModal } from './components/HealthSyncConflictModal';
 import { AppLockScreen } from './components/AppLockScreen';
 import { isValidPinHash, readStoredAppPinHash } from './services/appPinStorage';
 import { CatSvg } from './components/CatSvg';
@@ -237,6 +241,8 @@ import type {
   FamilySharedGoal,
   FinanceTransaction,
   Goal,
+  HealthDailyRecord,
+  HealthSyncConflict,
   LifeDimension,
   SecretCatId,
 } from './types/journal';
@@ -527,6 +533,15 @@ export default function App() {
   const nativeHealthSyncBusyRef = useRef(false);
   const lastNativeHealthAutoSyncMsRef = useRef(0);
   const isAndroidNativeHealthConnect = useMemo(() => isAndroidNativeHealthConnectPlatform(), []);
+  const [manualHealthEntryDate, setManualHealthEntryDate] = useState<string | null>(null);
+  const [pendingHealthConflicts, setPendingHealthConflicts] = useState<{
+    conflicts: HealthSyncConflict[];
+    source: string;
+    fileName?: string;
+    targetDateKey?: string;
+    syncMode?: 'native_android' | 'file_import' | 'google_fit';
+    nativeAutoSyncEnabled?: boolean;
+  } | null>(null);
   const [liveWeatherLoading, setLiveWeatherLoading] = useState(false);
   const isOnline = useOnlineStatus();
   const [cloudUser, setCloudUser] = useState<CloudUserProfile | null>(null);
@@ -1621,7 +1636,7 @@ export default function App() {
     const verifyKey = `${cloudFamilyRoom.roomId}:${cleanCode}`;
     if (lastVerifiedFamilyInviteKeyRef.current === verifyKey) return;
     lastVerifiedFamilyInviteKeyRef.current = verifyKey;
-    void ensureCloudFamilyInviteDoc(cloudUser, cloudFamilyRoom).then((res) => {
+    void ensureCloudFamilyInviteDoc(cloudUser, cloudFamilyRoom, state.language).then((res) => {
       if (res.ok) {
         setFamilyInviteSyncError(null);
       } else {
@@ -1631,7 +1646,7 @@ export default function App() {
         setFamilyInviteSyncError(res.error || null);
       }
     });
-  }, [cloudUser, cloudFamilyRoom]);
+  }, [cloudUser, cloudFamilyRoom, state.language]);
 
   // Live Firestore subscription for Requester's own Pending Join Request
   useEffect(() => {
@@ -1762,9 +1777,18 @@ export default function App() {
       skipFamilyAutoDiscoverRef.current = false;
       if (useCloud) {
         if (!cloudUser) {
-          throw new Error('กรุณาเข้าสู่ระบบบัญชี Google ก่อนสร้างบ้านครอบครัวแบบซิงก์คลาวด์');
+          throw new Error(
+            state.language === 'en'
+              ? 'Please sign in with your Google account before creating a cloud-synced Family Space.'
+              : 'กรุณาเข้าสู่ระบบบัญชี Google ก่อนสร้างบ้านครอบครัวแบบซิงก์คลาวด์'
+          );
         }
-        const created = await createCloudFamilyRoom(cloudUser, roomName, ownerProfile);
+        const created = await createCloudFamilyRoom(
+          cloudUser,
+          roomName,
+          ownerProfile,
+          state.language
+        );
         setFamilyInviteSyncError(null);
         setCloudFamilyRoom(created);
         setFamilyRoomLink(created.roomId, created.inviteCode);
@@ -1834,7 +1858,12 @@ export default function App() {
       const memberProfile = buildCurrentMemberProfile('member');
       skipFamilyAutoDiscoverRef.current = false;
       const cleanCode = normalizeInviteCode(inviteCode);
-      const result = await requestJoinCloudFamilyRoomByCode(user, cleanCode, memberProfile);
+      const result = await requestJoinCloudFamilyRoomByCode(
+        user,
+        cleanCode,
+        memberProfile,
+        state.language
+      );
       if (result.outcome === 'already_member') {
         setCloudFamilyRoom(result.room);
         setFamilyRoomLink(result.room.roomId, result.room.inviteCode);
@@ -1889,7 +1918,11 @@ export default function App() {
   const handleApproveFamilyJoinRequest = useCallback(
     async (req: FamilyJoinRequest) => {
       if (!cloudFamilyRoom || !cloudUser || cloudFamilyRoom.ownerId !== cloudUser.uid) return;
-      const approvedProfile = await approveCloudFamilyJoinRequest(cloudFamilyRoom, req);
+      const approvedProfile = await approveCloudFamilyJoinRequest(
+        cloudFamilyRoom,
+        req,
+        state.language
+      );
       const nowIso = new Date().toISOString();
       setCloudFamilyRoom((prev) => {
         if (!prev || prev.roomId !== cloudFamilyRoom.roomId) return prev;
@@ -1955,7 +1988,11 @@ export default function App() {
       const nowIso = new Date().toISOString();
       if (isFamilyCloudMode && cloudFamilyRoom) {
         setCloudFamilyRoom({ ...cloudFamilyRoom, roomName: cleanName, updatedAt: nowIso });
-        await persistCloudRoomExtras(cloudFamilyRoom.roomId, { roomName: cleanName });
+        await persistCloudRoomExtras(
+          cloudFamilyRoom.roomId,
+          { roomName: cleanName },
+          state.language
+        );
       } else {
         setLocalFamilyRoom({ ...activeFamilyRoom, roomName: cleanName, updatedAt: nowIso });
       }
@@ -1984,7 +2021,7 @@ export default function App() {
 
       if (isFamilyCloudMode && cloudFamilyRoom && cloudUser) {
         if (cloudFamilyRoom.ownerId !== cloudUser.uid) return;
-        await removeCloudFamilyMember(cloudFamilyRoom, targetUid);
+        await removeCloudFamilyMember(cloudFamilyRoom, targetUid, state.language);
         setCloudFamilyRoom((prev) => {
           if (!prev || prev.roomId !== cloudFamilyRoom.roomId) return prev;
           const nextMembers = { ...(prev.members || {}) };
@@ -2090,7 +2127,8 @@ export default function App() {
           contributorName,
           delta,
           existingUnlockedCoats,
-          todayKey
+          todayKey,
+          state.language
         );
 
       if (delta > 0) {
@@ -2099,24 +2137,29 @@ export default function App() {
 
       if (isFamilyCloudMode && cloudFamilyRoom) {
         setCloudFamilyRoom(nextRoom);
-        const committed = await transactCloudRoomExtras(cloudFamilyRoom.roomId, (currentRoom) => {
-          const txResult = applyCoopGoalCheckIn(
-            currentRoom,
-            goalId,
-            contributorUid,
-            contributorName,
-            delta,
-            existingUnlockedCoats,
-            todayKey
-          );
-          return {
-            sharedGoals: txResult.nextRoom.sharedGoals,
-            completedGoalsCount: txResult.nextRoom.completedGoalsCount,
-            totalCoopCheckIns: txResult.nextRoom.totalCoopCheckIns,
-            unlockedFamilySecretCats: txResult.nextRoom.unlockedFamilySecretCats,
-            coopStats: txResult.nextRoom.coopStats,
-          };
-        });
+        const committed = await transactCloudRoomExtras(
+          cloudFamilyRoom.roomId,
+          (currentRoom) => {
+            const txResult = applyCoopGoalCheckIn(
+              currentRoom,
+              goalId,
+              contributorUid,
+              contributorName,
+              delta,
+              existingUnlockedCoats,
+              todayKey,
+              state.language
+            );
+            return {
+              sharedGoals: txResult.nextRoom.sharedGoals,
+              completedGoalsCount: txResult.nextRoom.completedGoalsCount,
+              totalCoopCheckIns: txResult.nextRoom.totalCoopCheckIns,
+              unlockedFamilySecretCats: txResult.nextRoom.unlockedFamilySecretCats,
+              coopStats: txResult.nextRoom.coopStats,
+            };
+          },
+          state.language
+        );
         if (committed) {
           setCloudFamilyRoom(committed);
         }
@@ -2241,16 +2284,20 @@ export default function App() {
         (state.language === 'en' ? 'Family Member' : 'สมาชิกบ้าน');
       const inferredType: 'hug' | 'cheer' =
         input.type || (input.emoji === '🫂' || input.emoji === '🤍' ? 'hug' : 'cheer');
-      const { nextRoom, cheer } = applyFamilyCheer(latestRoom, {
-        fromUid: senderUid,
-        fromName: senderName,
-        toUid: input.toUid,
-        toName: input.toName,
-        goalTitle: input.goalTitle,
-        type: inferredType,
-        emoji: input.emoji,
-        message: input.message,
-      });
+      const { nextRoom, cheer } = applyFamilyCheer(
+        latestRoom,
+        {
+          fromUid: senderUid,
+          fromName: senderName,
+          toUid: input.toUid,
+          toName: input.toName,
+          goalTitle: input.goalTitle,
+          type: inferredType,
+          emoji: input.emoji,
+          message: input.message,
+        },
+        state.language
+      );
 
       // Mark our own outgoing cheer as seen so sender never gets a self-notification
       markFamilyCheersSeen([cheer.id]);
@@ -2844,13 +2891,29 @@ export default function App() {
         petCat(matchedCat.id);
       }
 
-      const nextRoom = applySharedFamilyCatCare(activeFamilyRoom, secretId, action, memberName);
+      const nextRoom = applySharedFamilyCatCare(
+        activeFamilyRoom,
+        secretId,
+        action,
+        memberName,
+        state.language
+      );
       if (isFamilyCloudMode && cloudFamilyRoom) {
         setCloudFamilyRoom(nextRoom);
-        await transactCloudRoomExtras(cloudFamilyRoom.roomId, (currentRoom) => {
-          const txNext = applySharedFamilyCatCare(currentRoom, secretId, action, memberName);
-          return { coopStats: txNext.coopStats };
-        });
+        await transactCloudRoomExtras(
+          cloudFamilyRoom.roomId,
+          (currentRoom) => {
+            const txNext = applySharedFamilyCatCare(
+              currentRoom,
+              secretId,
+              action,
+              memberName,
+              state.language
+            );
+            return { coopStats: txNext.coopStats };
+          },
+          state.language
+        );
       } else {
         setLocalFamilyRoom(nextRoom);
       }
@@ -2905,14 +2968,30 @@ export default function App() {
         state.userName ||
         (state.language === 'en' ? 'Family Member' : 'สมาชิกบ้าน');
       const { nextRoom, xpGain, happinessGain, levelAfter, leveledUp } =
-        applySharedFamilyGoalCatCare(activeFamilyRoom, goalId, action, memberName);
+        applySharedFamilyGoalCatCare(
+          activeFamilyRoom,
+          goalId,
+          action,
+          memberName,
+          state.language
+        );
 
       if (isFamilyCloudMode && cloudFamilyRoom) {
         setCloudFamilyRoom(nextRoom);
-        await transactCloudRoomExtras(cloudFamilyRoom.roomId, (currentRoom) => {
-          const txRes = applySharedFamilyGoalCatCare(currentRoom, goalId, action, memberName);
-          return { coopStats: txRes.nextRoom.coopStats };
-        });
+        await transactCloudRoomExtras(
+          cloudFamilyRoom.roomId,
+          (currentRoom) => {
+            const txRes = applySharedFamilyGoalCatCare(
+              currentRoom,
+              goalId,
+              action,
+              memberName,
+              state.language
+            );
+            return { coopStats: txRes.nextRoom.coopStats };
+          },
+          state.language
+        );
       } else {
         setLocalFamilyRoom(nextRoom);
       }
@@ -3323,9 +3402,17 @@ export default function App() {
         try {
           const driveToken = getActiveDriveToken();
           if (driveToken) {
-            const driveFile = await findDriveBackupFile(driveToken, cur.driveBackupFileId);
+            const driveFile = await findDriveBackupFile(
+              driveToken,
+              cur.driveBackupFileId,
+              cur.language
+            );
             if (driveFile) {
-              const rawText = await downloadBackupFromGoogleDrive(driveToken, driveFile.id);
+              const rawText = await downloadBackupFromGoogleDrive(
+                driveToken,
+                driveFile.id,
+                cur.language
+              );
               const parsed = JSON.parse(rawText) as AppState;
               if (parsed && typeof parsed === 'object' && Array.isArray(parsed.goals)) {
                 restoreState({
@@ -3625,7 +3712,7 @@ export default function App() {
           if (silent) {
             return;
           }
-          const connected = await connectGoogleFitAccount();
+          const connected = await connectGoogleFitAccount(state.language);
           token = connected.accessToken;
         }
 
@@ -3636,7 +3723,7 @@ export default function App() {
         } catch (err) {
           const errMsg = err instanceof Error ? err.message : '';
           if (errMsg === 'GOOGLE_FIT_AUTH_REQUIRED' && !silent && !forceConnect) {
-            const reconnected = await connectGoogleFitAccount();
+            const reconnected = await connectGoogleFitAccount(state.language);
             summary = await fetchGoogleFitDailySummary(reconnected.accessToken, currentDayKey);
           } else {
             throw err;
@@ -3660,11 +3747,11 @@ export default function App() {
           if (typeof summary.calories === 'number') {
             metricParts.push(`${summary.calories.toLocaleString()} kcal`);
           }
-          if (typeof summary.sleepHours === 'number') {
+          const fitSleepMins = resolveSleepMinutes(summary);
+          if (fitSleepMins !== null && fitSleepMins > 0) {
+            const fitSleepText = formatSleepDuration(fitSleepMins, state.language === 'en');
             metricParts.push(
-              state.language === 'en'
-                ? `${summary.sleepHours}h sleep`
-                : `นอน ${summary.sleepHours} ชม.`
+              state.language === 'en' ? `Sleep ${fitSleepText}` : `นอน ${fitSleepText}`
             );
           }
           const goalNote =
@@ -3793,6 +3880,19 @@ export default function App() {
             targetDateKey: currentTodayKey,
             syncMode: 'native_android',
             nativeAutoSyncEnabled: true,
+            onConflicts: !silent
+              ? (conflicts) => {
+                  if (conflicts.length > 0) {
+                    setPendingHealthConflicts({
+                      conflicts,
+                      source: result.sourceLabel,
+                      targetDateKey: currentTodayKey,
+                      syncMode: 'native_android',
+                      nativeAutoSyncEnabled: true,
+                    });
+                  }
+                }
+              : undefined,
           });
           updatedGoalCount = importOutcome.updatedGoalTitles.length;
           foodEarned = importOutcome.foodEarned;
@@ -3821,11 +3921,11 @@ export default function App() {
                 : `เดิน ${result.todayRecord.steps.toLocaleString('th-TH')} ก้าว`
             );
           }
-          if (result.todayRecord?.sleepHours !== undefined) {
+          const hcTodaySleepMins = resolveSleepMinutes(result.todayRecord);
+          if (hcTodaySleepMins !== null && hcTodaySleepMins > 0) {
+            const hcSleepText = formatSleepDuration(hcTodaySleepMins, curState.language === 'en');
             detailParts.push(
-              curState.language === 'en'
-                ? `Sleep ${result.todayRecord.sleepHours}h`
-                : `นอน ${result.todayRecord.sleepHours} ชม.`
+              curState.language === 'en' ? `Sleep ${hcSleepText}` : `นอน ${hcSleepText}`
             );
           }
           if (result.todayRecord?.workoutMinutes !== undefined) {
@@ -3890,6 +3990,39 @@ export default function App() {
     ]
   );
 
+  const handleImportHealthConnectWithConflictCheck = useCallback(
+    (
+      records: HealthDailyRecord[],
+      meta: {
+        source: string;
+        fileName?: string;
+        targetDateKey?: string;
+        syncMode?: 'native_android' | 'file_import' | 'google_fit';
+        nativeAutoSyncEnabled?: boolean;
+        overwriteManual?: boolean;
+        onConflicts?: (conflicts: HealthSyncConflict[]) => void;
+      }
+    ) => {
+      return applyHealthConnectImport(records, {
+        ...meta,
+        onConflicts: (conflicts) => {
+          if (conflicts.length > 0) {
+            setPendingHealthConflicts({
+              conflicts,
+              source: meta.source,
+              fileName: meta.fileName,
+              targetDateKey: meta.targetDateKey,
+              syncMode: meta.syncMode,
+              nativeAutoSyncEnabled: meta.nativeAutoSyncEnabled,
+            });
+          }
+          meta.onConflicts?.(conflicts);
+        },
+      });
+    },
+    [applyHealthConnectImport]
+  );
+
   const handleSaveHealthSummaryToDiary = useCallback(
     (dateKey: string) => {
       const res = saveHealthSummaryToDiary(dateKey);
@@ -3898,15 +4031,15 @@ export default function App() {
         showActionToast(
           res.updated
             ? curEn
-              ? 'Updated Health Summary in Diary'
+              ? 'Updated Health Summary in Journal'
               : 'อัปเดตบันทึกสุขภาพในไดอารี่แล้ว'
             : curEn
-            ? 'Saved Health Summary to Diary'
+            ? 'Saved Health Summary to Journal'
             : 'บันทึกลงไดอารี่เรียบร้อยแล้ว',
           res.summaryText,
           'default',
           {
-            label: curEn ? 'View Diary' : 'ดูในไดอารี่',
+            label: curEn ? 'View Journal' : 'ดูในไดอารี่',
             onClick: () => {
               setHistoryInsightsOpen(false);
               setAssistantOpen(false);
@@ -3997,13 +4130,20 @@ export default function App() {
   const handleRefreshLiveWeather = useCallback(
     async (force = false) => {
       const activeTodayKey = getLogicalTodayKey(latestStateRef.current.customDayStart);
+      const curLang = latestStateRef.current.language;
       const existingSnap = latestStateRef.current.dailyLogs[activeTodayKey]?.weatherSnapshot;
-      if (!force && isWeatherSnapshotFresh(existingSnap)) {
+      const cachedHasThaiLoc =
+        !existingSnap?.isFallbackLocation && /[ก-๙]/.test(existingSnap?.locationLabel || '');
+      if (!force && isWeatherSnapshotFresh(existingSnap) && !(curLang === 'en' && cachedHasThaiLoc)) {
         return;
       }
       setLiveWeatherLoading(true);
       try {
-        const snap = await fetchLiveWeather({ force, requestPermission: true });
+        const snap = await fetchLiveWeather({
+          force,
+          requestPermission: true,
+          language: curLang,
+        });
         updateDailyLog(activeTodayKey, { weatherSnapshot: snap });
       } catch {
         // Keep loading/updating indicator cleanly without injecting any mock weather
@@ -4614,7 +4754,7 @@ export default function App() {
     showActionToast(
       isEn ? 'All cats welcomed with a big hug 💛' : 'กอดต้อนรับน้องๆ เรียบร้อยแล้ว 💛',
       isEn
-        ? 'Your cats are jumping happily in the Cattery Room!'
+        ? 'Your cats are jumping happily in the Cat House!'
         : 'น้องแมวทุกตัวดีใจกระโดดโลดเต้นอยู่ในบ้านแมวแล้ว'
     );
   }, [welcomeAllCatsBack, showActionToast, isEn]);
@@ -5207,6 +5347,7 @@ export default function App() {
               handleSyncNativeHealthConnect({ requestPermissions, silent: false })
             }
             nativeHealthSyncBusy={nativeHealthSyncBusy}
+            onOpenManualHealthEntry={(dk) => setManualHealthEntryDate(dk || todayKey)}
             onSaveHealthToDiary={handleSaveHealthSummaryToDiary}
             isPro={isPro}
             onRequestPro={openProPaywall}
@@ -5292,7 +5433,7 @@ export default function App() {
             sharedTreats={state.sharedTreats ?? 0}
             onCareFamilyGoalCat={handleCareFamilyGoalCat}
             onSendFamilyCheer={handleSendFamilyCheer}
-            onImportHealthConnect={applyHealthConnectImport}
+            onImportHealthConnect={handleImportHealthConnectWithConflictCheck}
             onSetHealthConnectSettings={setHealthConnectSettings}
             onSyncHealthConnectGoalsNow={syncHealthConnectGoalsNow}
             onSyncNativeHealthConnect={(requestPermissions) =>
@@ -5402,7 +5543,7 @@ export default function App() {
         )}
 
         {activeTab === 'garden' && (
-          <ErrorBoundary variant="section" language={state.language} sectionLabel={isEn ? 'Cat Sanctuary' : 'บ้านแมวของฉัน'}>
+          <ErrorBoundary variant="section" language={state.language} sectionLabel={isEn ? 'Cat House' : 'บ้านแมวของฉัน'}>
           <CatSanctuaryView
             cats={state.cats}
             goals={state.goals}
@@ -6277,22 +6418,25 @@ export default function App() {
                 : g.frequency === 'weekly_once' || g.frequency === 'custom_weekly'
                 ? 'weekly'
                 : 'daily';
-            const newShared = buildSharedCoopGoal({
-              title: g.title,
-              description: g.vision,
-              dimension: g.dimension,
-              unit: g.unit,
-              targetTotal: g.totalTarget,
-              dailyStepHint: g.dailyTarget,
-              targetDate: g.targetDate,
-              catCoat: g.catCoat,
-              catName: resolvedCatName,
-              createdByUid: effectiveFamilyUid,
-              createdByName: creatorName,
-              trackingMode: g.trackingMode || 'periodic',
-              frequency: resolvedFamilyFreq,
-              periodTarget: g.periodTarget ?? g.dailyTarget,
-            });
+            const newShared = buildSharedCoopGoal(
+              {
+                title: g.title,
+                description: g.vision,
+                dimension: g.dimension,
+                unit: g.unit,
+                targetTotal: g.totalTarget,
+                dailyStepHint: g.dailyTarget,
+                targetDate: g.targetDate,
+                catCoat: g.catCoat,
+                catName: resolvedCatName,
+                createdByUid: effectiveFamilyUid,
+                createdByName: creatorName,
+                trackingMode: g.trackingMode || 'periodic',
+                frequency: resolvedFamilyFreq,
+                periodTarget: g.periodTarget ?? g.dailyTarget,
+              },
+              state.language
+            );
             if (activeFamilyRoom) {
               const nextGoals = [newShared, ...(activeFamilyRoom.sharedGoals || [])];
               if (isFamilyCloudMode && cloudFamilyRoom) {
@@ -6327,8 +6471,8 @@ export default function App() {
             }
             setGoalsScopeView('family');
             showActionToast(
-              isEn ? `Created Family Co-op Goal "${g.title}"` : `สร้างเป้าหมายร่วมครอบครัว "${g.title}" แล้ว`,
-              isEn ? 'Added to your Family Goals & Cat Park!' : 'บันทึกเข้าแท็บเป้าหมายร่วมครอบครัวเรียบร้อยแล้ว!'
+              isEn ? `Created Shared Goal "${g.title}"` : `สร้างเป้าหมายร่วมครอบครัว "${g.title}" แล้ว`,
+              isEn ? 'Added to your Shared Goals & Cat Park!' : 'บันทึกเข้าแท็บเป้าหมายร่วมครอบครัวเรียบร้อยแล้ว!'
             );
           } else {
             addGoal({
@@ -6813,7 +6957,7 @@ export default function App() {
             : undefined
         }
         healthData={state.healthData}
-        onImportHealthConnect={applyHealthConnectImport}
+        onImportHealthConnect={handleImportHealthConnectWithConflictCheck}
         onSyncHealthConnectGoalsNow={syncHealthConnectGoalsNow}
         nativeHealthSyncBusy={nativeHealthSyncBusy}
         onSyncNativeHealthConnect={(requestPermissions) =>
@@ -6891,7 +7035,7 @@ export default function App() {
         onUpdatePwaReminderSettings={updatePwaReminderSettings}
         onSyncGoogleFitNow={(force) => handleSyncGoogleFit(force, false)}
         googleFitSyncBusy={googleFitSyncBusy}
-        onImportHealthConnect={applyHealthConnectImport}
+        onImportHealthConnect={handleImportHealthConnectWithConflictCheck}
         onSetHealthConnectSettings={setHealthConnectSettings}
         onSyncHealthConnectGoalsNow={syncHealthConnectGoalsNow}
         onSyncNativeHealthConnect={(requestPermissions) =>
@@ -6956,7 +7100,7 @@ export default function App() {
           showActionToast(
             isEn ? 'All page tips reset' : 'รีเซ็ตคำแนะนำทั้งหมดแล้ว',
             isEn
-              ? 'Big Sister tip cards will appear again on your next visit to each page.'
+              ? 'Saturday Sister tip cards will appear again on your next visit to each page.'
               : 'การ์ดคำแนะนำของพี่สาวจะกลับมาแสดงอีกครั้งเมื่อเข้าแต่ละหน้า'
           )
         }
@@ -6986,6 +7130,7 @@ export default function App() {
         isAndroidNativeHealthConnect={isAndroidNativeHealthConnect}
         isPro={isPro}
         onRequestPro={openProPaywall}
+        onOpenManualHealthEntry={(dk) => setManualHealthEntryDate(dk || todayKey)}
         onSaveHealthToDiary={handleSaveHealthSummaryToDiary}
         onActionToast={showActionToast}
       />
@@ -7439,6 +7584,54 @@ export default function App() {
           </div>
         </div>
       )}
+      <ManualHealthEntryModal
+        isOpen={Boolean(manualHealthEntryDate)}
+        dateKey={manualHealthEntryDate || todayKey}
+        language={state.language}
+        dailyLogs={state.dailyLogs}
+        healthData={state.healthData}
+        onSave={(dk, patch) => updateDailyLog(dk, patch)}
+        onActionToast={showActionToast}
+        onClose={() => setManualHealthEntryDate(null)}
+      />
+
+      <HealthSyncConflictModal
+        conflicts={pendingHealthConflicts?.conflicts || []}
+        language={state.language}
+        onKeepManual={() => {
+          setPendingHealthConflicts(null);
+          showActionToast(
+            isEn ? 'Kept your manual values' : 'คงค่าที่คุณกรอกเองไว้แล้ว',
+            isEn
+              ? 'Health Connect did not overwrite your manual health entries.'
+              : 'ระบบไม่เขียนทับข้อมูลที่คุณกรอกเองไว้ค่ะ'
+          );
+        }}
+        onUseHealthConnect={() => {
+          if (!pendingHealthConflicts) return;
+          const payload = pendingHealthConflicts;
+          setPendingHealthConflicts(null);
+          applyHealthConnectImport(
+            payload.conflicts.map((c) => c.incomingRecord),
+            {
+              source: payload.source,
+              fileName: payload.fileName,
+              targetDateKey: payload.targetDateKey || todayKey,
+              syncMode: payload.syncMode,
+              nativeAutoSyncEnabled: payload.nativeAutoSyncEnabled,
+              overwriteManual: true,
+            }
+          );
+          showActionToast(
+            isEn
+              ? 'Updated with Health Connect values'
+              : 'อัปเดตด้วยค่าจาก Health Connect แล้ว',
+            isEn
+              ? 'Health summary and Insights have been refreshed.'
+              : 'รีเฟรชการ์ดสรุปสุขภาพและหน้ารายงานสถิติให้เรียบร้อยแล้วค่ะ'
+          );
+        }}
+      />
     </div>
   );
 }

@@ -1503,7 +1503,7 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
 
   return (
     <section
-      aria-label={isEn ? 'Cat Sanctuary Scene' : 'ฉากบ้านน้องแมว'}
+      aria-label={isEn ? 'Cat House Scene' : 'ฉากบ้านน้องแมว'}
       className="space-y-2"
     >
       {topControlBar}

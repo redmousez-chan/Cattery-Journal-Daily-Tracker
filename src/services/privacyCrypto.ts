@@ -1,3 +1,5 @@
+import type { AppLanguage } from '../types/journal';
+
 function sha256FallbackHex(input: string): string {
   const bytes = new TextEncoder().encode(input);
   const K = new Uint32Array([
@@ -81,21 +83,28 @@ export async function hashPin(pin: string): Promise<string> {
   return sha256FallbackHex(payload);
 }
 
-function assertSubtleCrypto(): SubtleCrypto {
+function assertSubtleCrypto(language: AppLanguage = 'th'): SubtleCrypto {
+  const isEn = language === 'en';
   if (
     typeof crypto === 'undefined' ||
     !crypto.subtle ||
     typeof crypto.getRandomValues !== 'function'
   ) {
     throw new Error(
-      'เบราว์เซอร์หรือโหมดการเชื่อมต่อนี้ไม่รองรับการเข้ารหัสไฟล์ (ต้องใช้งานผ่านการเชื่อมต่อที่ปลอดภัย)'
+      isEn
+        ? 'This browser or connection mode does not support file encryption (requires a secure HTTPS connection).'
+        : 'เบราว์เซอร์หรือโหมดการเชื่อมต่อนี้ไม่รองรับการเข้ารหัสไฟล์ (ต้องใช้งานผ่านการเชื่อมต่อที่ปลอดภัย)'
     );
   }
   return crypto.subtle;
 }
 
-async function deriveAesKey(passphrase: string, salt: Uint8Array): Promise<CryptoKey> {
-  const subtle = assertSubtleCrypto();
+async function deriveAesKey(
+  passphrase: string,
+  salt: Uint8Array,
+  language: AppLanguage = 'th'
+): Promise<CryptoKey> {
+  const subtle = assertSubtleCrypto(language);
   const enc = new TextEncoder();
   const keyMaterial = await subtle.importKey(
     'raw',
@@ -118,12 +127,16 @@ async function deriveAesKey(passphrase: string, salt: Uint8Array): Promise<Crypt
   );
 }
 
-export async function encryptBackupPayload(jsonString: string, passphrase: string): Promise<string> {
-  const subtle = assertSubtleCrypto();
+export async function encryptBackupPayload(
+  jsonString: string,
+  passphrase: string,
+  language: AppLanguage = 'th'
+): Promise<string> {
+  const subtle = assertSubtleCrypto(language);
   const enc = new TextEncoder();
   const salt = crypto.getRandomValues(new Uint8Array(16));
   const iv = crypto.getRandomValues(new Uint8Array(12));
-  const key = await deriveAesKey(passphrase, salt);
+  const key = await deriveAesKey(passphrase, salt, language);
   const cipherBuffer = await subtle.encrypt(
     { name: 'AES-GCM', iv },
     key,
@@ -165,8 +178,13 @@ export function isEncryptedBackupPayload(text: string): boolean {
   }
 }
 
-export async function decryptBackupPayload(encryptedJson: string, passphrase: string): Promise<string> {
-  const subtle = assertSubtleCrypto();
+export async function decryptBackupPayload(
+  encryptedJson: string,
+  passphrase: string,
+  language: AppLanguage = 'th'
+): Promise<string> {
+  const isEn = language === 'en';
+  const subtle = assertSubtleCrypto(language);
   let parsed: Record<string, unknown> | null = null;
   try {
     const raw = JSON.parse(encryptedJson);
@@ -174,7 +192,11 @@ export async function decryptBackupPayload(encryptedJson: string, passphrase: st
       parsed = raw as Record<string, unknown>;
     }
   } catch {
-    throw new Error('ไฟล์สำรองข้อมูลเสียหายหรือไม่ใช่รูปแบบ JSON ที่ถูกต้อง');
+    throw new Error(
+      isEn
+        ? 'Backup file is corrupted or not valid JSON.'
+        : 'ไฟล์สำรองข้อมูลเสียหายหรือไม่ใช่รูปแบบ JSON ที่ถูกต้อง'
+    );
   }
   if (
     !parsed ||
@@ -184,13 +206,19 @@ export async function decryptBackupPayload(encryptedJson: string, passphrase: st
     typeof parsed.iv !== 'string' ||
     typeof parsed.data !== 'string'
   ) {
-    throw new Error('รูปแบบไฟล์สำรองข้อมูลไม่ถูกต้อง');
+    throw new Error(
+      isEn ? 'Invalid backup file format.' : 'รูปแบบไฟล์สำรองข้อมูลไม่ถูกต้อง'
+    );
   }
   const fromBase64 = (b64: string) => {
     try {
       return Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
     } catch {
-      throw new Error('ข้อมูลเข้ารหัสในไฟล์สำรองไม่สมบูรณ์');
+      throw new Error(
+        isEn
+          ? 'Encrypted data in the backup file is incomplete.'
+          : 'ข้อมูลเข้ารหัสในไฟล์สำรองไม่สมบูรณ์'
+      );
     }
   };
 
@@ -198,9 +226,13 @@ export async function decryptBackupPayload(encryptedJson: string, passphrase: st
   const iv = fromBase64(parsed.iv);
   const cipherBytes = fromBase64(parsed.data);
   if (salt.length < 16 || iv.length !== 12 || cipherBytes.length < 16) {
-    throw new Error('พารามิเตอร์เข้ารหัส AES-GCM ในไฟล์สำรองไม่ถูกต้อง');
+    throw new Error(
+      isEn
+        ? 'Invalid AES-GCM encryption parameters in the backup file.'
+        : 'พารามิเตอร์เข้ารหัส AES-GCM ในไฟล์สำรองไม่ถูกต้อง'
+    );
   }
-  const key = await deriveAesKey(passphrase, salt);
+  const key = await deriveAesKey(passphrase, salt, language);
   try {
     const plainBuffer = await subtle.decrypt(
       { name: 'AES-GCM', iv },
@@ -209,6 +241,10 @@ export async function decryptBackupPayload(encryptedJson: string, passphrase: st
     );
     return new TextDecoder().decode(plainBuffer);
   } catch {
-    throw new Error('รหัสผ่านถอดรหัสไม่ถูกต้อง หรือไฟล์สำรองได้รับความเสียหาย');
+    throw new Error(
+      isEn
+        ? 'Incorrect decryption passphrase or corrupted backup file.'
+        : 'รหัสผ่านถอดรหัสไม่ถูกต้อง หรือไฟล์สำรองได้รับความเสียหาย'
+    );
   }
 }

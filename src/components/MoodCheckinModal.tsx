@@ -18,6 +18,7 @@ import {
   addDaysToDateKey,
   formatShortThaiOrEnDate,
 } from '../utils/periodTracker';
+import { resolveSleepMinutes } from '../services/weatherAndHealth';
 import type {
   ActivityCategory,
   AppLanguage,
@@ -79,7 +80,13 @@ export const MoodCheckinModal: React.FC<MoodCheckinModalProps> = ({
     todayLog.activities || []
   );
   const [reason, setReason] = useState(todayLog.moodReason || '');
-  const [sleepHours, setSleepHours] = useState(String(todayLog.sleepHours ?? 7.2));
+  const initialSleepMins = resolveSleepMinutes(todayLog);
+  const [sleepHrsDraft, setSleepHrsDraft] = useState(
+    initialSleepMins != null ? String(Math.floor(initialSleepMins / 60)) : ''
+  );
+  const [sleepMinsDraft, setSleepMinsDraft] = useState(
+    initialSleepMins != null ? String(initialSleepMins % 60) : ''
+  );
 
   // Quick period logging state
   const matchingTodayCycle = useMemo(() => {
@@ -108,6 +115,8 @@ export const MoodCheckinModal: React.FC<MoodCheckinModalProps> = ({
   const matchingTodayCycleRef = React.useRef(matchingTodayCycle);
   matchingTodayCycleRef.current = matchingTodayCycle;
 
+  const initialSleepMinsRef = React.useRef<number | null>(initialSleepMins);
+
   useEffect(() => {
     if (!isOpen) return;
     const log = todayLogRef.current;
@@ -118,7 +127,10 @@ export const MoodCheckinModal: React.FC<MoodCheckinModalProps> = ({
     setShowSubPicker(false);
     setSelectedActivities(log.activities || []);
     setReason(log.moodReason || '');
-    setSleepHours(String(log.sleepHours ?? 7.2));
+    const mins = resolveSleepMinutes(log);
+    initialSleepMinsRef.current = mins;
+    setSleepHrsDraft(mins != null ? String(Math.floor(mins / 60)) : '');
+    setSleepMinsDraft(mins != null ? String(mins % 60) : '');
     setShowAddActivity(false);
     setNewActLabel('');
     setNewActEmoji('✨');
@@ -187,21 +199,37 @@ export const MoodCheckinModal: React.FC<MoodCheckinModalProps> = ({
   };
 
   const handleSave = () => {
-    const hrs = Number(sleepHours);
+    const hasSleepDraft = sleepHrsDraft.trim() !== '' || sleepMinsDraft.trim() !== '';
+    const parsedHrs = sleepHrsDraft.trim() !== '' ? Number(sleepHrsDraft) : 0;
+    const parsedMins = sleepMinsDraft.trim() !== '' ? Number(sleepMinsDraft) : 0;
+    const computedTotalMins =
+      hasSleepDraft && Number.isFinite(parsedHrs) && Number.isFinite(parsedMins)
+        ? Math.min(1440, Math.max(0, Math.round(parsedHrs) * 60 + Math.round(parsedMins)))
+        : null;
+    const sleepWasEdited =
+      computedTotalMins != null &&
+      computedTotalMins > 0 &&
+      computedTotalMins !== initialSleepMinsRef.current;
     onUpdateDailyLog({
       moodScore: selectedMood,
       subEmotions: selectedSubEmotions,
       activities: selectedActivities,
       moodReason: reason.trim(),
-      sleepHours: !Number.isNaN(hrs) && hrs > 0 ? hrs : todayLog.sleepHours,
-      sleepQuality:
-        !Number.isNaN(hrs) && hrs > 0
-          ? hrs >= 7.5
-            ? 'ดีมาก'
-            : hrs >= 6.5
-            ? 'ดี'
-            : 'พักผ่อนน้อย'
-          : todayLog.sleepQuality,
+      ...(sleepWasEdited && computedTotalMins != null
+        ? {
+            sleepMinutes: computedTotalMins,
+            sleepHours: computedTotalMins / 60,
+            sleepDataSource: 'manual',
+            sleepSource: isEn ? 'Manual' : 'กรอกเอง',
+            healthDataSource: 'manual',
+            sleepQuality:
+              computedTotalMins >= 450
+                ? 'ดีมาก'
+                : computedTotalMins >= 390
+                ? 'ดี'
+                : 'พักผ่อนน้อย',
+          }
+        : {}),
     });
     const moodText = selectedMood
       ? `${MOOD_META[selectedMood].emoji} ${
@@ -687,17 +715,44 @@ export const MoodCheckinModal: React.FC<MoodCheckinModalProps> = ({
             <div>
               <label className="block text-xs font-medium mb-1 flex items-center gap-1 text-[#5E6B63] dark:text-[#98A69D]">
                 <Moon className="w-3.5 h-3.5" />
-                <span>{isEn ? 'Sleep Hours' : 'ชั่วโมงนอน'}</span>
+                <span>{isEn ? 'Sleep Duration' : 'เวลานอน'}</span>
               </label>
-              <input
-                type="number"
-                step="0.5"
-                min="0"
-                max="24"
-                value={sleepHours}
-                onChange={(e) => setSleepHours(e.target.value)}
-                className="w-full min-h-[42px] rounded-xl border border-black/12 dark:border-white/15 bg-[#FAF8F4] dark:bg-[#101714] px-3 text-sm font-mono-num"
-              />
+              <div className="flex items-center gap-1.5">
+                <div className="relative flex-1">
+                  <input
+                    type="number"
+                    step="1"
+                    min="0"
+                    max="24"
+                    inputMode="numeric"
+                    placeholder="7"
+                    aria-label={isEn ? 'Sleep hours' : 'ชั่วโมงนอน'}
+                    value={sleepHrsDraft}
+                    onChange={(e) => setSleepHrsDraft(e.target.value)}
+                    className="w-full min-h-[42px] rounded-xl border border-black/12 dark:border-white/15 bg-[#FAF8F4] dark:bg-[#101714] pl-2.5 pr-8 text-sm font-mono-num"
+                  />
+                  <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
+                    {isEn ? 'h' : 'ชม.'}
+                  </span>
+                </div>
+                <div className="relative flex-1">
+                  <input
+                    type="number"
+                    step="1"
+                    min="0"
+                    max="59"
+                    inputMode="numeric"
+                    placeholder="30"
+                    aria-label={isEn ? 'Sleep minutes' : 'นาทีที่นอน'}
+                    value={sleepMinsDraft}
+                    onChange={(e) => setSleepMinsDraft(e.target.value)}
+                    className="w-full min-h-[42px] rounded-xl border border-black/12 dark:border-white/15 bg-[#FAF8F4] dark:bg-[#101714] pl-2.5 pr-7 text-sm font-mono-num"
+                  />
+                  <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
+                    {isEn ? 'm' : 'น.'}
+                  </span>
+                </div>
+              </div>
             </div>
             <div className="sm:col-span-2">
               <label className="block text-xs font-medium mb-1 text-[#5E6B63] dark:text-[#98A69D]">
