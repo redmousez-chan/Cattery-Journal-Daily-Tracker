@@ -712,7 +712,7 @@ export const PlannerMoodWorkspace: React.FC<PlannerMoodWorkspaceProps> = ({
                 <button
                   type="button"
                   onClick={() => onSelectDate(todayKey)}
-                  className="min-h-[36px] py-1 px-2.5 rounded-xl border border-[#2F6B4F]/35 text-[#2F6B4F] dark:text-[#7AC49D] text-xs font-medium whitespace-nowrap shrink-0"
+                  className="h-9 px-2.5 rounded-xl border border-[#2F6B4F]/35 text-[#2F6B4F] dark:text-[#7AC49D] text-xs font-medium whitespace-nowrap shrink-0"
                 >
                   {isEn ? 'Today' : 'วันนี้'}
                 </button>
@@ -1760,7 +1760,7 @@ export const PlannerMoodWorkspace: React.FC<PlannerMoodWorkspaceProps> = ({
                             ? 'Activity name...'
                             : 'ชื่อกิจกรรม เช่น เล่นกับแมว, ทำกับข้าว...'
                         }
-                        className="flex-1 min-w-0 min-h-[40px] py-1.5 rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-3 text-xs"
+                        className="flex-1 min-w-0 h-10 rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-3 text-xs"
                       />
                     </div>
                     <div className="flex flex-wrap gap-1">
@@ -1785,7 +1785,7 @@ export const PlannerMoodWorkspace: React.FC<PlannerMoodWorkspaceProps> = ({
                           key={cat.id}
                           type="button"
                           onClick={() => setNewActCategory(cat.id)}
-                          className="min-h-[30px] py-1 px-2.5 rounded-lg text-[11px] font-medium border"
+                          className="h-7 px-2.5 rounded-lg text-[11px] font-medium border"
                           style={
                             newActCategory === cat.id
                               ? {

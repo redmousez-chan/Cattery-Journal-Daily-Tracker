@@ -1,19 +1,12 @@
 @import "tailwindcss";
 @custom-variant dark (&:where(.dark, .dark *));
 
-@theme {
-  --font-sans: "Sarabun", -apple-system, BlinkMacSystemFont, sans-serif;
-  --font-display: "Mali", "Sarabun", sans-serif;
-  --font-mono: "Sarabun", ui-monospace, SFMono-Regular, monospace;
-}
-
 @layer base {
   :root {
-    --font-sans: "Sarabun", -apple-system, BlinkMacSystemFont, sans-serif;
-    --font-brand: "Mali", "Sarabun", sans-serif;
-    --font-display: "Mali", "Sarabun", sans-serif;
-    --font-cat: "Mali", "Sarabun", sans-serif;
-    --font-mono: "Sarabun", ui-monospace, SFMono-Regular, monospace;
+    --font-sans: "Nunito", "Sarabun", -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-brand: "Plus Jakarta Sans", "Nunito", "Sarabun", -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-display: "Fraunces", "Nunito", "Sarabun", Georgia, serif;
+    --font-mono: "Nunito", "Sarabun", ui-monospace, SFMono-Regular, monospace;
     --accent: #2F6B4F;
     --accent-hover: #25573F;
     --accent-dark-text: #7AC49D;
@@ -23,7 +16,6 @@
 
   .font-brand {
     font-family: var(--font-brand);
-    line-height: 1.35;
   }
 
   :root[data-accent="ocean"] {
@@ -66,11 +58,10 @@
 
   html {
     font-family: var(--font-sans);
-    font-size: 16px;
+    font-size: 18px;
     scroll-behavior: smooth;
     width: 100%;
     max-width: 100%;
-    overflow-x: hidden;
     overflow-x: clip;
     -webkit-text-size-adjust: 100%;
   }
@@ -79,65 +70,38 @@
   :root[data-font-size="normal"],
   :root[data-font-size="large"],
   :root[data-font-size="xlarge"] {
-    font-size: 16px;
+    font-size: 18px;
   }
 
   :root[data-font-size="xxlarge"],
   :root[data-font-size="elderly"],
   :root[data-ui-mode="senior"] {
-    font-size: 21px;
+    font-size: 20px;
   }
 
   body,
   #root {
     font-family: var(--font-sans);
-    font-weight: 400;
+    font-weight: 500;
+    letter-spacing: 0.01em;
+    line-height: 1.6;
     width: 100%;
     max-width: 100%;
-    overflow-x: hidden;
     overflow-x: clip;
     overflow-wrap: break-word;
   }
 
-  button,
-  input,
-  textarea,
-  select {
-    font-family: var(--font-sans);
-  }
-
   h1,
-  h2 {
-    font-family: var(--font-display);
+  h2,
+  h3 {
     font-weight: 700;
-    letter-spacing: -0.015em;
-    line-height: 1.4;
-    text-wrap: balance;
   }
 
-  /* Prevent horizontal overflow across all font scales & narrow (<=360px) viewports */
-  main,
-  [role="dialog"] {
-    max-width: 100%;
-    overflow-x: hidden;
+  /* Prevent large/xlarge text from causing buttons, cards, or tabs to overflow horizontally */
+  :root[data-font-size="large"] main,
+  :root[data-font-size="xlarge"] main,
+  :root[data-font-scale="elderly"] main {
     overflow-x: clip;
-  }
-
-  input[type="date"],
-  input[type="time"],
-  select {
-    min-width: 0;
-    max-width: 100%;
-  }
-
-  @media (max-width: 420px) {
-    main button.w-full.whitespace-nowrap,
-    [role="dialog"] button.w-full.whitespace-nowrap {
-      white-space: normal;
-      text-align: center;
-      height: auto;
-      line-height: 1.4;
-    }
   }
 }
 
@@ -165,39 +129,8 @@
   background-color: var(--accent-soft);
 }
 
-.font-display,
-.font-cat {
+.font-display {
   font-family: var(--font-display);
-  line-height: 1.4;
-}
-
-/* Keep Mali headings (~95%) optically matched to original Sarabun width & height in Standard mode */
-:root:not([data-ui-mode="senior"]) :is(h1, h2):not([data-senior-keep-size]).text-2xl {
-  font-size: 1.4rem;
-}
-
-:root:not([data-ui-mode="senior"]) :is(h1, h2):not([data-senior-keep-size]).text-xl {
-  font-size: 1.15rem;
-}
-
-:root:not([data-ui-mode="senior"]) :is(h1, h2):not([data-senior-keep-size]).text-lg {
-  font-size: 1.05rem;
-}
-
-:root:not([data-ui-mode="senior"]) :is(h1, h2):not([data-senior-keep-size]).text-\[24px\] {
-  font-size: 22px;
-}
-
-:root:not([data-ui-mode="senior"]) :is(h1, h2):not([data-senior-keep-size]).text-\[22px\] {
-  font-size: 20.5px;
-}
-
-:root:not([data-ui-mode="senior"]) :is(h1, h2):not([data-senior-keep-size]).text-\[20px\] {
-  font-size: 19px;
-}
-
-:root:not([data-ui-mode="senior"]) :is(h1, h2):not([data-senior-keep-size]).text-\[18px\] {
-  font-size: 17px;
 }
 
 .font-mono-num {
@@ -1280,7 +1213,7 @@
   display: block;
 }
 
-/* Original Senior Mode typography scale (21px root vs 16px Standard root) */
+/* True +20–25% readable typography scale across ALL text tiers (without bloating padding) */
 :root[data-ui-mode="senior"] main .text-\[9px\]:not([data-senior-keep-size]),
 :root[data-ui-mode="senior"] main .text-\[10px\]:not([data-senior-keep-size]),
 :root[data-ui-mode="senior"] main .text-\[10\.5px\]:not([data-senior-keep-size]),
@@ -1293,64 +1226,60 @@
 :root[data-ui-mode="senior"] [role="dialog"] .text-\[11px\]:not([data-senior-keep-size]),
 :root[data-ui-mode="senior"] [role="dialog"] .text-\[12px\]:not([data-senior-keep-size]),
 :root[data-ui-mode="senior"] [role="dialog"] .text-xs:not([data-senior-keep-size]) {
-  font-size: 16.5px !important;
-  line-height: 1.45;
+  font-size: 17.5px !important;
+  line-height: 1.5;
 }
 
 :root[data-ui-mode="senior"] main .text-\[13px\]:not([data-senior-keep-size]),
 :root[data-ui-mode="senior"] [role="dialog"] .text-\[13px\]:not([data-senior-keep-size]) {
-  font-size: 17.5px !important;
-  line-height: 1.45;
+  font-size: 18.5px !important;
+  line-height: 1.5;
 }
 
 :root[data-ui-mode="senior"] main .text-\[14px\]:not([data-senior-keep-size]),
 :root[data-ui-mode="senior"] main .text-sm:not([data-senior-keep-size]),
 :root[data-ui-mode="senior"] [role="dialog"] .text-\[14px\]:not([data-senior-keep-size]),
 :root[data-ui-mode="senior"] [role="dialog"] .text-sm:not([data-senior-keep-size]) {
-  font-size: 18px !important;
-  line-height: 1.45;
+  font-size: 19px !important;
+  line-height: 1.55;
 }
 
 :root[data-ui-mode="senior"] main .text-\[15px\]:not([data-senior-keep-size]),
 :root[data-ui-mode="senior"] main .text-\[15\.5px\]:not([data-senior-keep-size]),
 :root[data-ui-mode="senior"] [role="dialog"] .text-\[15px\]:not([data-senior-keep-size]),
 :root[data-ui-mode="senior"] [role="dialog"] .text-\[15\.5px\]:not([data-senior-keep-size]) {
-  font-size: 19px !important;
-  line-height: 1.45;
+  font-size: 20px !important;
+  line-height: 1.55;
 }
 
 :root[data-ui-mode="senior"] main .text-\[16px\]:not([data-senior-keep-size]),
 :root[data-ui-mode="senior"] main .text-base:not([data-senior-keep-size]),
 :root[data-ui-mode="senior"] [role="dialog"] .text-\[16px\]:not([data-senior-keep-size]),
 :root[data-ui-mode="senior"] [role="dialog"] .text-base:not([data-senior-keep-size]) {
-  font-size: 20px !important;
-  line-height: 1.45;
+  font-size: 21px !important;
+  line-height: 1.55;
 }
 
 :root[data-ui-mode="senior"] main .text-\[17px\]:not([data-senior-keep-size]),
 :root[data-ui-mode="senior"] [role="dialog"] .text-\[17px\]:not([data-senior-keep-size]) {
-  font-size: 21px !important;
-  line-height: 1.4;
+  font-size: 22px !important;
+  line-height: 1.5;
 }
 
 :root[data-ui-mode="senior"] main .text-\[18px\]:not([data-senior-keep-size]),
-:root[data-ui-mode="senior"] main .text-\[18\.5px\]:not([data-senior-keep-size]),
-:root[data-ui-mode="senior"] main .text-\[19px\]:not([data-senior-keep-size]),
 :root[data-ui-mode="senior"] main .text-lg:not([data-senior-keep-size]),
 :root[data-ui-mode="senior"] [role="dialog"] .text-\[18px\]:not([data-senior-keep-size]),
-:root[data-ui-mode="senior"] [role="dialog"] .text-\[18\.5px\]:not([data-senior-keep-size]),
-:root[data-ui-mode="senior"] [role="dialog"] .text-\[19px\]:not([data-senior-keep-size]),
 :root[data-ui-mode="senior"] [role="dialog"] .text-lg:not([data-senior-keep-size]) {
-  font-size: 22px !important;
-  line-height: 1.35;
+  font-size: 22.5px !important;
+  line-height: 1.45;
 }
 
 :root[data-ui-mode="senior"] main .text-\[20px\]:not([data-senior-keep-size]),
 :root[data-ui-mode="senior"] main .text-xl:not([data-senior-keep-size]),
 :root[data-ui-mode="senior"] [role="dialog"] .text-\[20px\]:not([data-senior-keep-size]),
 :root[data-ui-mode="senior"] [role="dialog"] .text-xl:not([data-senior-keep-size]) {
-  font-size: 24px !important;
-  line-height: 1.35;
+  font-size: 24.5px !important;
+  line-height: 1.4;
 }
 
 :root[data-ui-mode="senior"] main .text-\[22px\]:not([data-senior-keep-size]),
@@ -1358,7 +1287,7 @@
 :root[data-ui-mode="senior"] [role="dialog"] .text-\[22px\]:not([data-senior-keep-size]),
 :root[data-ui-mode="senior"] [role="dialog"] .text-2xl:not([data-senior-keep-size]) {
   font-size: 26px !important;
-  line-height: 1.3;
+  line-height: 1.35;
 }
 
 :root[data-ui-mode="senior"] main .text-\[24px\]:not([data-senior-keep-size]),
@@ -1483,48 +1412,42 @@
   min-height: 56px !important;
   min-width: 0 !important;
   padding: 8px 4px !important;
-  font-size: clamp(13px, 3.7vw, 15.5px) !important;
-  line-height: 1.3 !important;
+  font-size: 15.5px !important;
+  line-height: 1.25 !important;
   white-space: nowrap !important;
   word-break: keep-all !important;
   text-align: center !important;
   justify-content: center !important;
-  overflow: hidden !important;
 }
 
-/* Goals scope switcher ("ส่วนตัว / ครอบครัว / รวม"): balanced single line without overflowing 360px */
+/* Goals scope switcher ("ส่วนตัว / ครอบครัว / รวม"): balanced single line without splitting ส่วนตัว */
 :root:is([data-ui-mode="senior"], [data-font-size="xxlarge"]) [data-senior-scope-row="true"] {
   display: flex !important;
   flex-wrap: nowrap !important;
   width: 100% !important;
-  max-width: 100% !important;
   gap: 0.25rem !important;
 }
 
 :root:is([data-ui-mode="senior"], [data-font-size="xxlarge"]) [data-senior-scope-row="true"] > button {
   min-height: 44px !important;
-  min-width: 0 !important;
-  padding: 6px 4px !important;
-  font-size: clamp(12px, 3.4vw, 15px) !important;
-  line-height: 1.3 !important;
+  padding: 6px 6px !important;
+  font-size: 15.5px !important;
+  line-height: 1.25 !important;
   white-space: nowrap !important;
   word-break: keep-all !important;
-  overflow: hidden !important;
 }
 
 /* Goals filter pair ("ทุกช่วงเวลา" + "ทุกมิติ"): single crisp line side by side */
 :root:is([data-ui-mode="senior"], [data-font-size="xxlarge"]) [data-senior-filter-row="true"] > div button {
   min-height: 48px !important;
-  min-width: 0 !important;
-  padding-inline: 8px !important;
-  font-size: clamp(13px, 3.8vw, 15.5px) !important;
+  padding-inline: 10px !important;
+  font-size: 16px !important;
   white-space: nowrap !important;
   word-break: keep-all !important;
 }
 
-/* Expand 5-column mood grids (both in main views and dialogs) to roomy 2-column cards so labels never squeeze */
-:root:is([data-ui-mode="senior"], [data-font-size="xxlarge"]) main .grid-cols-5,
-:root:is([data-ui-mode="senior"], [data-font-size="xxlarge"]) [role="dialog"] .grid-cols-5:not([data-cat-care-feed-grid="true"]) {
+/* Expand 5-column mood grids to roomy 2-column cards so labels never squeeze */
+:root:is([data-ui-mode="senior"], [data-font-size="xxlarge"]) main .grid-cols-5 {
   grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
   gap: 0.6rem !important;
 }
@@ -1537,7 +1460,7 @@
   min-height: 0 !important;
 }
 
-/* Home Quick Check-in segmented tabs ("อารมณ์ตอนนี้" / "จดเงินด่วน"): keep labels crisp on 1 line within 360px */
+/* Home Quick Check-in segmented tabs ("อารมณ์ตอนนี้" / "จดเงินด่วน"): keep labels crisp on 1 line */
 :root:is([data-ui-mode="senior"], [data-font-size="xxlarge"], [data-font-scale="elderly"]) [data-checkin-tab-bar="true"] {
   display: inline-flex !important;
   flex-wrap: nowrap !important;
@@ -1546,8 +1469,8 @@
 }
 
 :root:is([data-ui-mode="senior"], [data-font-size="xxlarge"], [data-font-scale="elderly"]) [data-checkin-tab-bar="true"] > button {
-  font-size: clamp(12.5px, 3.5vw, 14.5px) !important;
-  padding-inline: 0.45rem !important;
+  font-size: 14.5px !important;
+  padding-inline: 0.5rem !important;
   padding-block: 0.4rem !important;
   min-height: 44px !important;
   white-space: nowrap !important;
@@ -1902,49 +1825,33 @@
   min-width: 0 !important;
 }
 
-:root:is([data-ui-mode="senior"], [data-font-size="xxlarge"]) [data-senior-catdex-card="true"] .text-\[11px\],
-:root:is([data-ui-mode="senior"], [data-font-size="xxlarge"]) [data-senior-catdex-card="true"] .text-\[12px\] {
+:root:is([data-ui-mode="senior"], [data-font-size="xxlarge"]) [data-senior-catdex-card="true"] .text-\[11px\] {
   font-size: 16px !important;
-  line-height: 1.38 !important;
-  overflow-wrap: anywhere !important;
+  line-height: 1.3 !important;
   word-break: break-word !important;
 }
 
-:root:is([data-ui-mode="senior"], [data-font-size="xxlarge"]) [data-senior-catdex-card="true"] .text-\[9px\],
-:root:is([data-ui-mode="senior"], [data-font-size="xxlarge"]) [data-senior-catdex-card="true"] .text-\[10px\] {
+:root:is([data-ui-mode="senior"], [data-font-size="xxlarge"]) [data-senior-catdex-card="true"] .text-\[9px\] {
   font-size: 13.5px !important;
-  line-height: 1.35 !important;
+  line-height: 1.3 !important;
 }
 
 :root:is([data-ui-mode="senior"], [data-font-size="xxlarge"]) [data-senior-mycat-card="true"] {
   overflow: hidden !important;
-  padding: 0.65rem 0.55rem !important;
+  padding: 0.75rem !important;
   min-width: 0 !important;
-  max-width: 100% !important;
   width: 100% !important;
-  height: auto !important;
-  min-height: 168px !important;
-}
-
-:root:is([data-ui-mode="senior"], [data-font-size="xxlarge"]) [data-senior-mycat-card="true"] .text-\[12px\],
-:root:is([data-ui-mode="senior"], [data-font-size="xxlarge"]) [data-senior-mycat-card="true"] .text-\[13px\] {
-  font-size: 16.5px !important;
-  line-height: 1.38 !important;
-  overflow-wrap: anywhere !important;
-  word-break: break-word !important;
 }
 
 :root:is([data-ui-mode="senior"], [data-font-size="xxlarge"]) [data-senior-mycat-card="true"] .text-\[11px\] {
-  font-size: 14px !important;
-  line-height: 1.38 !important;
-  overflow-wrap: anywhere !important;
-  word-break: break-word !important;
+  font-size: 16px !important;
+  line-height: 1.3 !important;
 }
 
 :root:is([data-ui-mode="senior"], [data-font-size="xxlarge"]) [data-senior-mycat-card="true"] .text-\[9px\],
 :root:is([data-ui-mode="senior"], [data-font-size="xxlarge"]) [data-senior-mycat-card="true"] .text-\[10px\] {
-  font-size: 13px !important;
-  line-height: 1.3 !important;
+  font-size: 13.5px !important;
+  line-height: 1.25 !important;
 }
 
 /* --- Settings Notification button wrap & full-width PWA Reminder cards --- */
@@ -2073,7 +1980,7 @@
 
 :root:is([data-ui-mode="senior"], [data-font-size="xxlarge"]) [data-senior-quadrant-catname="true"] {
   font-size: 12.5px !important;
-  line-height: 1.3 !important;
+  line-height: 1.15 !important;
   padding: 2px 6px !important;
   max-width: 86px !important;
   white-space: nowrap !important;
@@ -2230,12 +2137,12 @@
 
 :root:is([data-ui-mode="senior"], [data-font-size="xxlarge"], [data-font-size="elderly"], [data-font-scale="elderly"]) [role="dialog"] [data-cat-care-modal="true"] [data-cat-care-name="true"] {
   font-size: 20px !important;
-  line-height: 1.38 !important;
+  line-height: 1.25 !important;
 }
 
 :root:is([data-ui-mode="senior"], [data-font-size="xxlarge"], [data-font-size="elderly"], [data-font-scale="elderly"]) [role="dialog"] [data-cat-care-modal="true"] [data-cat-care-meta="true"] {
   font-size: 14px !important;
-  line-height: 1.4 !important;
+  line-height: 1.3 !important;
 }
 
 :root:is([data-ui-mode="senior"], [data-font-size="xxlarge"], [data-font-size="elderly"], [data-font-scale="elderly"]) [role="dialog"] [data-cat-care-modal="true"] [data-cat-care-stage="true"] {
@@ -2243,20 +2150,20 @@
 }
 
 :root:is([data-ui-mode="senior"], [data-font-size="xxlarge"], [data-font-size="elderly"], [data-font-scale="elderly"]) [role="dialog"] [data-cat-care-modal="true"] [data-cat-care-message-zone="true"] {
-  height: 74px !important;
-  min-height: 74px !important;
+  height: 70px !important;
+  min-height: 70px !important;
   padding-bottom: 6px !important;
 }
 
 :root:is([data-ui-mode="senior"], [data-font-size="xxlarge"], [data-font-size="elderly"], [data-font-scale="elderly"]) [role="dialog"] [data-cat-care-modal="true"] [data-cat-care-compact-status="true"] {
-  height: 58px !important;
-  min-height: 58px !important;
+  height: 56px !important;
+  min-height: 56px !important;
 }
 
 :root:is([data-ui-mode="senior"], [data-font-size="xxlarge"], [data-font-size="elderly"], [data-font-scale="elderly"]) [role="dialog"] [data-cat-care-modal="true"] [data-cat-care-bubble="true"],
 :root:is([data-ui-mode="senior"], [data-font-size="xxlarge"], [data-font-size="elderly"], [data-font-scale="elderly"]) [role="dialog"] [data-cat-care-modal="true"] [data-cat-care-reaction-banner="true"] {
   font-size: 14px !important;
-  line-height: 1.42 !important;
+  line-height: 1.3 !important;
   padding: 5px 12px !important;
 }
 

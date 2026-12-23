@@ -28,19 +28,19 @@ export function normalizeAppFontSize(size?: AppFontSize): 'normal' | 'elderly' {
 }
 
 export const FONT_SIZE_ROOT_PX: Record<AppFontSize, number> = {
-  small: 16,
-  normal: 16,
-  large: 16,
-  xlarge: 16,
-  xxlarge: 21,
-  elderly: 21,
+  small: 18,
+  normal: 18,
+  large: 18,
+  xlarge: 18,
+  xxlarge: 20,
+  elderly: 20,
 };
 
 export function applyRootFontSizeToDocument(size: AppFontSize): void {
   if (typeof document === 'undefined') return;
   const root = document.documentElement;
   const normalized = normalizeAppFontSize(size);
-  const px = normalized === 'elderly' ? 21 : 16;
+  const px = normalized === 'elderly' ? 20 : 18;
   root.dataset.fontSize = normalized;
   root.style.fontSize = `${px}px`;
   if (normalized === 'elderly') {
@@ -57,27 +57,27 @@ export const FONT_CHOICE_OPTIONS: FontChoiceOption[] = [
     id: 'normal',
     labelTh: 'ขนาดปกติ (Standard)',
     labelEn: 'Standard Size',
-    subTh: 'ขนาดเริ่มต้น 16px อ่านสบายตาและสมดุลทุกหน้าจอ',
-    subEn: 'Balanced 16px typography scale for comfortable everyday reading',
-    previewRootPx: 16,
-    badgeTh: 'ค่าเริ่มต้น • 16px',
-    badgeEn: 'Default • 16px',
+    subTh: 'ค่าเริ่มต้นของฟอนต์ Sarabun อ่านสบายตาและสมดุลทุกหน้าจอ',
+    subEn: 'Balanced Sarabun typography for comfortable everyday reading',
+    previewRootPx: 18,
+    badgeTh: 'ค่าเริ่มต้น • 18px',
+    badgeEn: 'Default • 18px',
   },
   {
     id: 'elderly',
     labelTh: 'ขนาดใหญ่พิเศษ (สำหรับผู้สูงอายุ)',
     labelEn: 'Extra Large (Senior Mode)',
-    subTh: 'ขยายฐานฟอนต์เป็น 21px ตัวอักษรใหญ่ขึ้นชัดเจน เรียงปุ่มซ้อนอ่านง่าย และไม่ตัดคำ (…)',
-    subEn: 'Scales root typography up to 21px, stacks paired buttons, keeps images large & zero truncation',
-    previewRootPx: 21,
-    badgeTh: 'ใหญ่พิเศษ • 21px',
-    badgeEn: 'Extra Large • 21px',
+    subTh: 'ขยายตัวอักษรจริงขึ้น 20–25% เรียงปุ่มซ้อนอ่านง่าย คงขนาดรูปภาพชัดเจน และไม่ตัดคำ (…)',
+    subEn: 'Scales all text up 20–25%, stacks paired buttons, keeps images large & zero truncation',
+    previewRootPx: 22,
+    badgeTh: 'ผู้สูงอายุ • 22px (+22%)',
+    badgeEn: 'Senior • 22px (+22%)',
     isElderly: true,
   },
 ];
 
 export function getPreviewPxForFontSize(size: AppFontSize): number {
-  return normalizeAppFontSize(size) === 'elderly' ? 21 : 16;
+  return normalizeAppFontSize(size) === 'elderly' ? 22 : 18;
 }
 
 export const FirstTimeFontSizeModal: React.FC<FirstTimeFontSizeModalProps> = ({

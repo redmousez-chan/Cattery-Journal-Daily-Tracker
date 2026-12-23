@@ -516,7 +516,7 @@ export const EntryEditModal: React.FC<EntryEditModalProps> = ({
               );
             })}
           </div>
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex items-center gap-1.5">
             <input
               type="text"
               value={newTag}
@@ -528,15 +528,15 @@ export const EntryEditModal: React.FC<EntryEditModalProps> = ({
                 }
               }}
               placeholder={isEn ? '+ Add tag...' : '+ เพิ่มแท็กใหม่...'}
-              className="flex-1 min-w-0 min-h-[38px] py-1 rounded-xl border border-black/10 dark:border-white/15 bg-[#FAF8F4] dark:bg-[#101714] px-3 text-xs"
+              className="flex-1 h-9 rounded-xl border border-black/10 dark:border-white/15 bg-[#FAF8F4] dark:bg-[#101714] px-3 text-xs"
             />
             <button
               type="button"
               onClick={handleAddNewTag}
               disabled={!newTag.trim()}
-              className="min-h-[38px] py-1 px-3 rounded-xl border border-black/12 dark:border-white/15 text-xs font-medium disabled:opacity-40 flex items-center gap-1 shrink-0"
+              className="h-9 px-3 rounded-xl border border-black/12 dark:border-white/15 text-xs font-medium disabled:opacity-40 flex items-center gap-1"
             >
-              <Plus className="w-3.5 h-3.5 shrink-0" />
+              <Plus className="w-3.5 h-3.5" />
               <span>{isEn ? 'Add' : 'เพิ่ม'}</span>
             </button>
           </div>

@@ -447,7 +447,7 @@ export const CatComparisonWorkspace: React.FC<CatComparisonWorkspaceProps> = ({
                       <span
                         data-senior-quadrant-catname="true"
                         data-senior-keep-size="true"
-                        className={`mt-0.5 px-1.5 py-0.5 rounded-md font-cat text-[10px] font-semibold leading-snug whitespace-nowrap shadow-xs max-w-[82px] truncate ${
+                        className={`mt-0.5 px-1.5 py-0.5 rounded-md text-[10px] font-semibold leading-none whitespace-nowrap shadow-xs max-w-[82px] truncate ${
                           isPicked
                             ? 'bg-[#2F6B4F] text-white'
                             : 'bg-white/92 dark:bg-[#17211C]/92 text-[#1A2620] dark:text-[#EDF2EE]'
@@ -504,7 +504,7 @@ export const CatComparisonWorkspace: React.FC<CatComparisonWorkspaceProps> = ({
               </div>
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="font-cat text-sm font-bold text-[#1A2620] dark:text-white leading-snug break-words">
+                  <span className="text-sm font-bold text-[#1A2620] dark:text-white leading-snug break-words">
                     {selectedRow.cat.unlocked
                       ? selectedRow.cat.name
                       : isEn
@@ -664,7 +664,7 @@ export const CatComparisonWorkspace: React.FC<CatComparisonWorkspaceProps> = ({
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="font-cat text-sm font-semibold text-[#1A2620] dark:text-white leading-snug break-words">
+                      <span className="text-sm font-semibold text-[#1A2620] dark:text-white leading-snug break-words">
                         {row.cat.unlocked
                           ? row.cat.name
                           : isEn

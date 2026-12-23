@@ -120,8 +120,8 @@ export default defineConfig(({mode}) => {
           clientsClaim: true,
           cleanupOutdatedCaches: true,
           navigateFallback: '/index.html',
-          navigateFallbackDenylist: [/^\/api\//, /^\/__/],
-          globPatterns: ['**/*.{js,css,html,ico,svg,woff,woff2}'],
+          navigateFallbackDenylist: [/^\/api\//, /^\/__\//],
+          globPatterns: ['**/*.{js,css,html,ico,png,jpg,svg,woff,woff2,webp}'],
           maximumFileSizeToCacheInBytes: 10 * 1024 * 1024,
           runtimeCaching: [
             {
@@ -149,12 +149,12 @@ export default defineConfig(({mode}) => {
               },
             },
             {
-              urlPattern: /\.(?:png|jpg|jpeg|svg|webp|gif)$/i,
+              urlPattern: /\/assets\/.*\.(?:png|jpg|jpeg|svg|webp|gif)$/i,
               handler: 'CacheFirst',
               options: {
                 cacheName: 'cattery-media-assets-cache',
                 expiration: {
-                  maxEntries: 240,
+                  maxEntries: 60,
                   maxAgeSeconds: 60 * 60 * 24 * 90,
                 },
                 cacheableResponse: {statuses: [0, 200]},
