@@ -295,13 +295,13 @@ export const PageTipsWalkthroughModal: React.FC<PageTipsWalkthroughModalProps> =
         <div className="shrink-0 px-4 sm:px-5 py-3.5 border-t border-black/8 dark:border-white/10 bg-white dark:bg-[#17211C]">
           <div
             data-no-elderly-wrap="true"
-            className="flex items-center justify-between gap-2.5"
+            className="flex flex-wrap items-center justify-between gap-2"
           >
             <button
               type="button"
               onClick={handlePrev}
               disabled={isFirst}
-              className={`min-h-[48px] px-3.5 sm:px-4 py-2.5 rounded-2xl border text-sm font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors ${
+              className={`min-h-[48px] min-w-0 px-3 sm:px-4 py-2.5 rounded-2xl border text-sm font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors ${
                 isFirst
                   ? 'border-black/8 dark:border-white/10 text-[#9AA69E] dark:text-[#5E6C64] bg-[#FAF8F4] dark:bg-white/[0.03] cursor-not-allowed'
                   : 'border-black/12 dark:border-white/15 bg-[#FAF8F4] dark:bg-white/6 text-[#1A2620] dark:text-[#EDF2EE] hover:border-[#2F6B4F] cursor-pointer'
@@ -314,7 +314,7 @@ export const PageTipsWalkthroughModal: React.FC<PageTipsWalkthroughModalProps> =
             <button
               type="button"
               onClick={handleNext}
-              className="flex-1 min-h-[48px] px-4 py-2.5 rounded-2xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-sm font-semibold inline-flex items-center justify-center gap-1.5 shadow-sm transition-colors whitespace-nowrap cursor-pointer"
+              className="flex-1 min-w-[120px] min-h-[48px] px-4 py-2.5 rounded-2xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-sm font-semibold inline-flex items-center justify-center gap-1.5 shadow-sm transition-colors cursor-pointer"
             >
               {isLast ? (
                 <>

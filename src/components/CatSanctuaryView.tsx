@@ -2844,11 +2844,11 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                             )}
                           </div>
                           {onCareFamilyCat && (
-                            <div className="flex items-center gap-2">
+                            <div className="flex flex-wrap items-center gap-2">
                               <button
                                 type="button"
                                 onClick={() => void onCareFamilyCat(sid, 'pet')}
-                                className="flex-1 min-h-[40px] px-3 rounded-xl bg-[#FAF8F4] dark:bg-white/5 border border-black/10 dark:border-white/15 hover:border-[#2F6B4F] text-xs font-semibold whitespace-nowrap"
+                                className="flex-1 min-w-[115px] min-h-[40px] py-1 px-3 rounded-xl bg-[#FAF8F4] dark:bg-white/5 border border-black/10 dark:border-white/15 hover:border-[#2F6B4F] text-xs font-semibold text-center leading-snug"
                               >
                                 🤍 {isEn ? 'Pet' : 'ลูบหัว'} ({care?.petCount || 0})
                               </button>
@@ -2856,7 +2856,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                                 type="button"
                                 disabled={sharedTreats <= 0}
                                 onClick={() => void onCareFamilyCat(sid, 'treat')}
-                                className="flex-1 min-h-[40px] px-3 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs font-semibold whitespace-nowrap disabled:opacity-45"
+                                className="flex-1 min-w-[115px] min-h-[40px] py-1 px-3 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs font-semibold text-center leading-snug disabled:opacity-45"
                               >
                                 🐟 {isEn ? 'Feed Treat' : 'ป้อนขนม'} ({care?.treatCount || 0})
                               </button>
@@ -4779,7 +4779,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                       className="rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 p-3 flex items-center justify-between gap-3"
                     >
                       <div className="min-w-0 flex-1">
-                        <div className="text-xs font-semibold leading-snug break-words">{cat.name}</div>
+                        <div className="font-cat text-xs font-semibold leading-snug break-words">{cat.name}</div>
                         <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] leading-snug break-words">
                           {linkedGoal?.title || cat.goalTitle} ·{' '}
                           <span className="font-mono-num">{cat.hallOfFameFinalPct ?? 0}%</span>
@@ -5263,7 +5263,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                   {/* Name + Breed (full wrapping without ellipsis truncation) */}
                   <div className="text-center min-w-0 space-y-0.5">
                     <div
-                      className={`text-[12px] sm:text-[13px] font-bold break-words leading-snug ${
+                      className={`font-cat text-[12px] sm:text-[13px] font-bold break-words leading-snug ${
                         isGoldenSpecial && cat.unlocked
                           ? 'text-[#6A450A] dark:text-[#FCE1A0]'
                           : 'text-[#4A3525] dark:text-[#F4ECE4]'
@@ -5734,12 +5734,12 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                             key={`compact-bubble-${cardFeedBubble.tick}`}
                             role="status"
                             data-no-elderly-wrap="true"
-                            className="w-full max-w-full flex flex-nowrap items-center justify-between gap-2 text-xs font-semibold text-[#1A2620] dark:text-[#EDF2EE] bg-amber-50 dark:bg-amber-950/35 border border-amber-300/60 dark:border-amber-700/50 rounded-xl px-3 py-1"
+                            className="w-full max-w-full flex flex-nowrap items-center justify-between gap-2 font-cat text-xs font-semibold text-[#1A2620] dark:text-[#EDF2EE] bg-amber-50 dark:bg-amber-950/35 border border-amber-300/60 dark:border-amber-700/50 rounded-xl px-3 py-1"
                           >
                             <span
                               data-senior-keep-size="true"
                               data-cat-care-clamp="true"
-                              className="min-w-0 flex-1 whitespace-normal break-words leading-snug line-clamp-2"
+                              className="min-w-0 flex-1 whitespace-normal break-words leading-relaxed line-clamp-2"
                             >
                               💬 {cardFeedBubble.text}
                             </span>
@@ -5752,7 +5752,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                             role="status"
                             data-senior-keep-size="true"
                             data-cat-care-clamp="true"
-                            className="w-full max-w-full text-xs font-medium text-center text-[#2F6B4F] dark:text-[#86CEA6] bg-[#2F6B4F]/10 rounded-xl px-3 py-1 whitespace-normal break-words leading-snug line-clamp-2"
+                            className="w-full max-w-full font-cat text-xs font-medium text-center text-[#2F6B4F] dark:text-[#86CEA6] bg-[#2F6B4F]/10 rounded-xl px-3 py-1 whitespace-normal break-words leading-relaxed line-clamp-2"
                           >
                             {reactionText}
                           </div>
@@ -5932,21 +5932,21 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
             {/* Compact De-duplicated Identity Header: Line 1 = Name + Edit + Share, Line 2 = Concise Single-Row Metadata */}
             <div className="space-y-1">
               {editingName ? (
-                <form onSubmit={handleSaveRename} className="flex items-center gap-2">
+                <form onSubmit={handleSaveRename} className="flex flex-wrap items-center gap-2">
                   <input
                     type="text"
                     value={draftName}
                     onChange={(e) => setDraftName(e.target.value)}
                     maxLength={24}
                     autoFocus
-                    className="flex-1 min-w-0 h-9 px-3 rounded-xl border border-black/15 dark:border-white/20 bg-white dark:bg-[#101714] text-sm font-semibold"
+                    className="flex-1 min-w-0 min-h-[36px] py-1 px-3 rounded-xl border border-black/15 dark:border-white/20 bg-white dark:bg-[#101714] text-sm font-semibold"
                   />
                   <button
                     type="submit"
                     aria-label={isEn ? 'Save cat name' : 'บันทึกชื่อแมว'}
-                    className="shrink-0 h-9 px-3 rounded-xl bg-[#2F6B4F] text-white text-xs font-semibold inline-flex items-center gap-1"
+                    className="shrink-0 min-h-[36px] py-1 px-3 rounded-xl bg-[#2F6B4F] text-white text-xs font-semibold inline-flex items-center gap-1"
                   >
-                    <Check className="w-3.5 h-3.5" />
+                    <Check className="w-3.5 h-3.5 shrink-0" />
                     <span>{isEn ? 'Save' : 'บันทึก'}</span>
                   </button>
                 </form>
@@ -6167,12 +6167,12 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                     <div
                       data-senior-keep-size="true"
                       data-cat-care-bubble="true"
-                      className="relative max-w-[92%] px-3 py-1.5 rounded-2xl bg-white dark:bg-[#1D2822] border border-amber-400/50 dark:border-amber-400/40 text-[11px] sm:text-xs font-semibold text-[#1A2620] dark:text-[#EDF2EE] shadow-md text-center"
+                      className="relative max-w-[92%] px-3 py-1.5 rounded-2xl bg-white dark:bg-[#1D2822] border border-amber-400/50 dark:border-amber-400/40 font-cat text-[11px] sm:text-xs font-semibold text-[#1A2620] dark:text-[#EDF2EE] shadow-md text-center"
                     >
                       <span
                         data-senior-keep-size="true"
                         data-cat-care-clamp="true"
-                        className="block whitespace-normal break-words leading-snug line-clamp-2"
+                        className="block whitespace-normal break-words leading-relaxed line-clamp-2"
                       >
                         {cardFeedBubble.text}
                       </span>
@@ -6187,12 +6187,12 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                     role="status"
                     data-senior-keep-size="true"
                     data-cat-care-reaction-banner="true"
-                    className="max-w-[94%] px-3 py-1.5 rounded-2xl bg-white/95 dark:bg-[#1D2822]/95 border border-black/10 dark:border-white/15 text-[11.5px] sm:text-xs font-medium text-[#1A2620] dark:text-[#EDF2EE] shadow-2xs text-center"
+                    className="max-w-[94%] px-3 py-1.5 rounded-2xl bg-white/95 dark:bg-[#1D2822]/95 border border-black/10 dark:border-white/15 font-cat text-[11.5px] sm:text-xs font-medium text-[#1A2620] dark:text-[#EDF2EE] shadow-2xs text-center"
                   >
                     <span
                       data-senior-keep-size="true"
                       data-cat-care-clamp="true"
-                      className="block whitespace-normal break-words leading-snug line-clamp-2"
+                      className="block whitespace-normal break-words leading-relaxed line-clamp-2"
                     >
                       {reactionText}
                     </span>

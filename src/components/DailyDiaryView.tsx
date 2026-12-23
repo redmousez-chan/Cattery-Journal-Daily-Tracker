@@ -4921,7 +4921,7 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
           <button
             type="button"
             onClick={handleShuffleLayout}
-            className="min-h-[40px] px-3.5 rounded-xl bg-[#FDF2F6] dark:bg-[#2B1B22] border border-[#E6B2C4] dark:border-[#C4557A]/45 text-[#9C3B5E] dark:text-[#F4A6C1] hover:bg-[#FCE6EE] dark:hover:bg-[#352029] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 active:scale-[0.98]"
+            className="min-h-[40px] max-w-full py-1.5 px-3.5 rounded-xl bg-[#FDF2F6] dark:bg-[#2B1B22] border border-[#E6B2C4] dark:border-[#C4557A]/45 text-[#9C3B5E] dark:text-[#F4A6C1] hover:bg-[#FCE6EE] dark:hover:bg-[#352029] text-xs font-semibold inline-flex items-center gap-1.5 text-left transition-colors active:scale-[0.98]"
           >
             {!isPro ? (
               <Lock className="w-3.5 h-3.5 shrink-0" />

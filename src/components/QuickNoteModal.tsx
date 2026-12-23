@@ -763,7 +763,7 @@ export const QuickNoteModal: React.FC<QuickNoteModalProps> = ({
           </div>
 
           {showNewTagInput && (
-            <div className="flex items-center gap-1.5 pt-0.5">
+            <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
               <input
                 type="text"
                 value={newTagInput}
@@ -776,13 +776,13 @@ export const QuickNoteModal: React.FC<QuickNoteModalProps> = ({
                 }}
                 autoFocus
                 placeholder={isEn ? 'Type new tag name...' : 'พิมพ์ชื่อแท็กใหม่...'}
-                className="flex-1 h-8 rounded-xl border border-black/10 dark:border-white/15 bg-[#FAF8F4] dark:bg-[#101714] px-3 text-xs"
+                className="flex-1 min-w-0 min-h-[36px] py-1 rounded-xl border border-black/10 dark:border-white/15 bg-[#FAF8F4] dark:bg-[#101714] px-3 text-xs"
               />
               <button
                 type="button"
                 onClick={handleAddCustomTag}
                 disabled={!newTagInput.trim()}
-                className="h-8 px-3 rounded-xl bg-[#2F6B4F] text-white text-xs font-medium disabled:opacity-40"
+                className="min-h-[36px] py-1 px-3 rounded-xl bg-[#2F6B4F] text-white text-xs font-medium disabled:opacity-40 shrink-0"
               >
                 {isEn ? 'Add' : 'เพิ่ม'}
               </button>

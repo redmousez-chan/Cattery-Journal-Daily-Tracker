@@ -3012,7 +3012,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                     <span className="text-xs text-[#7A5E48] dark:text-[#C8B7A6]">
                       {isEn ? 'Last night:' : 'เวลานอนเมื่อคืน:'}
                     </span>
-                    <div className="flex items-center gap-1.5 text-xs">
+                    <div className="flex flex-wrap items-center gap-1.5 text-xs">
                       <input
                         type="number"
                         inputMode="numeric"
@@ -3028,7 +3028,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                             handleSaveSleepOnly();
                           }
                         }}
-                        className="w-16 h-9 rounded-lg border border-[#E5D4C1] dark:border-white/15 px-2 text-xs font-mono-num text-center bg-[#FAF5EC] dark:bg-[#101714]"
+                        className="w-16 min-h-[36px] py-1 rounded-lg border border-[#E5D4C1] dark:border-white/15 px-2 text-xs font-mono-num text-center bg-[#FAF5EC] dark:bg-[#101714]"
                       />
                       <span className="text-[#7A5E48] dark:text-[#C8B7A6]">
                         {isEn ? 'h' : 'ชม.'}
@@ -3048,7 +3048,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                             handleSaveSleepOnly();
                           }
                         }}
-                        className="w-16 h-9 rounded-lg border border-[#E5D4C1] dark:border-white/15 px-2 text-xs font-mono-num text-center bg-[#FAF5EC] dark:bg-[#101714]"
+                        className="w-16 min-h-[36px] py-1 rounded-lg border border-[#E5D4C1] dark:border-white/15 px-2 text-xs font-mono-num text-center bg-[#FAF5EC] dark:bg-[#101714]"
                       />
                       <span className="text-[#7A5E48] dark:text-[#C8B7A6]">
                         {isEn ? 'm' : 'น.'}

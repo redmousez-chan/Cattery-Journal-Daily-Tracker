@@ -4018,7 +4018,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                                     onChange={(val) => {
                                       if (val) row.onTimeChange(val);
                                     }}
-                                    className="h-9 px-2.5 rounded-xl border border-black/12 dark:border-white/15 bg-[#FAF8F4] dark:bg-[#111915] text-xs font-mono-num font-medium text-[#1A2620] dark:text-white disabled:opacity-40 shrink-0"
+                                    className="min-h-[36px] py-1 px-2.5 rounded-xl border border-black/12 dark:border-white/15 bg-[#FAF8F4] dark:bg-[#111915] text-xs font-mono-num font-medium text-[#1A2620] dark:text-white disabled:opacity-40 shrink-0"
                                   />
                                 </div>
                               </div>
@@ -5837,7 +5837,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                                     notify(msg);
                                   }
                                 }}
-                                className={`flex-1 min-w-[200px] min-h-[44px] px-3.5 py-2 rounded-xl disabled:opacity-60 text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 shadow-xs transition-colors ${
+                                className={`flex-1 min-w-0 sm:min-w-[200px] min-h-[44px] px-3.5 py-2 rounded-xl disabled:opacity-60 text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 shadow-xs transition-colors ${
                                   !isPro
                                     ? 'bg-[#FFF6E6] dark:bg-[#2B2314] border border-[#D99B38]/45 text-[#9A6012] dark:text-[#F0B45A] hover:bg-[#FCEFD2] dark:hover:bg-[#352B19]'
                                     : 'bg-[#2F6B4F] hover:bg-[#25573F] text-white'

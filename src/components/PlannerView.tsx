@@ -4080,7 +4080,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                           }}
                           aria-label={isEn ? 'Undo (-1)' : 'ลดยอด 1 (-1)'}
                           title={isEn ? 'Undo (-1)' : 'ลดยอด 1 กรณีกดผิด (-1)'}
-                          className="h-9 px-2.5 rounded-lg border border-black/10 dark:border-white/15 bg-white dark:bg-[#101714] hover:bg-rose-50 dark:hover:bg-rose-500/15 hover:border-rose-300 text-[#5E6B63] dark:text-[#BAC7BF] hover:text-rose-700 dark:hover:text-rose-300 disabled:opacity-40 text-xs font-mono-num font-bold shrink-0 transition-colors"
+                          className="min-h-[36px] py-1 px-2.5 rounded-lg border border-black/10 dark:border-white/15 bg-white dark:bg-[#101714] hover:bg-rose-50 dark:hover:bg-rose-500/15 hover:border-rose-300 text-[#5E6B63] dark:text-[#BAC7BF] hover:text-rose-700 dark:hover:text-rose-300 disabled:opacity-40 text-xs font-mono-num font-bold shrink-0 transition-colors"
                         >
                           -1
                         </button>
@@ -4107,12 +4107,12 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                               ? `Enter ${g.unit} (or -1)`
                               : `กรอก${g.unit} เช่น 1 หรือ -1`
                           }
-                          className="flex-1 min-w-0 h-9 rounded-lg border border-black/10 dark:border-white/15 bg-white dark:bg-[#101714] px-2.5 text-xs font-mono-num"
+                          className="flex-1 min-w-0 min-h-[36px] py-1 rounded-lg border border-black/10 dark:border-white/15 bg-white dark:bg-[#101714] px-2.5 text-xs font-mono-num"
                         />
                         <button
                           type="submit"
                           disabled={!canSubmitPlanner}
-                          className="h-9 px-3 rounded-lg bg-[#2F6B4F] text-white text-xs font-medium shrink-0 hover:bg-[#25573F] disabled:opacity-45"
+                          className="min-h-[36px] py-1 px-3 rounded-lg bg-[#2F6B4F] text-white text-xs font-medium shrink-0 hover:bg-[#25573F] disabled:opacity-45"
                         >
                           {isEn ? 'Save' : 'บันทึก'}
                         </button>
@@ -4291,7 +4291,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                           value={newActLabel}
                           onChange={(e) => setNewActLabel(e.target.value)}
                           placeholder={isEn ? 'Activity name...' : 'ชื่อกิจกรรม เช่น โยคะ, เล่นกับแมว...'}
-                          className="flex-1 min-w-0 h-9 rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-2.5 text-xs"
+                          className="flex-1 min-w-0 min-h-[36px] py-1 rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-2.5 text-xs"
                         />
                       </div>
                       <div className="flex flex-wrap gap-1">
@@ -4316,7 +4316,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                             key={cat.id}
                             type="button"
                             onClick={() => setNewActCategory(cat.id)}
-                            className="h-7 px-2 rounded-lg text-[10px] font-medium border"
+                            className="min-h-[28px] py-1 px-2 rounded-lg text-[10px] font-medium border"
                             style={
                               newActCategory === cat.id
                                 ? {
@@ -4343,7 +4343,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                           setNewActLabel('');
                           setAddingActivity(false);
                         }}
-                        className="w-full h-8 rounded-xl bg-[#2F6B4F] text-white text-xs font-medium"
+                        className="w-full min-h-[36px] py-1.5 rounded-xl bg-[#2F6B4F] text-white text-xs font-medium"
                       >
                         {isEn ? 'Save Activity' : 'บันทึกกิจกรรมนี้'}
                       </button>
@@ -5127,12 +5127,12 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                   disabled={editCalSaving}
                   onChange={(e) => setEditCalTitle(e.target.value)}
                   placeholder={isEn ? 'Meeting, doctor appointment...' : 'เช่น ประชุมทีม, นัดหมอ...'}
-                  className="w-full h-11 px-3.5 rounded-xl border border-black/12 dark:border-white/15 bg-[#FAF8F4] dark:bg-[#101814] text-sm"
+                  className="w-full min-h-[44px] py-1.5 px-3.5 rounded-xl border border-black/12 dark:border-white/15 bg-[#FAF8F4] dark:bg-[#101814] text-sm"
                 />
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="space-y-1">
+                <div className="space-y-1 min-w-0">
                   <label className="text-xs font-semibold text-[#1A2620] dark:text-[#EDF2EE]">
                     {isEn ? 'Date' : 'วันที่'}
                   </label>
@@ -5141,7 +5141,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                     value={editCalDate}
                     disabled={editCalSaving}
                     onChange={(e) => setEditCalDate(e.target.value)}
-                    className="w-full h-11 px-3 rounded-xl border border-black/12 dark:border-white/15 bg-[#FAF8F4] dark:bg-[#101814] text-sm font-mono-num"
+                    className="w-full min-w-0 min-h-[44px] py-1.5 px-3 rounded-xl border border-black/12 dark:border-white/15 bg-[#FAF8F4] dark:bg-[#101814] text-sm font-mono-num"
                   />
                 </div>
                 <div className="flex items-end pb-1">
@@ -5160,7 +5160,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
 
               {!editCalAllDay && (
                 <div className="grid grid-cols-2 gap-3">
-                  <div className="space-y-1">
+                  <div className="space-y-1 min-w-0">
                     <label className="text-xs font-semibold text-[#1A2620] dark:text-[#EDF2EE]">
                       {isEn ? 'Start Time' : 'เวลาเริ่มต้น'}
                     </label>
@@ -5170,10 +5170,10 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                       language={state.language}
                       onChange={(val) => setEditCalStart(val)}
                       ariaLabel={isEn ? 'Start Time' : 'เวลาเริ่มต้น'}
-                      className="w-full h-11 px-3 rounded-xl border border-black/12 dark:border-white/15 bg-[#FAF8F4] dark:bg-[#101814] text-sm font-mono-num"
+                      className="w-full min-h-[44px] py-1.5 px-3 rounded-xl border border-black/12 dark:border-white/15 bg-[#FAF8F4] dark:bg-[#101814] text-sm font-mono-num"
                     />
                   </div>
-                  <div className="space-y-1">
+                  <div className="space-y-1 min-w-0">
                     <label className="text-xs font-semibold text-[#1A2620] dark:text-[#EDF2EE]">
                       {isEn ? 'End Time' : 'เวลาสิ้นสุด'}
                     </label>
@@ -5183,7 +5183,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                       language={state.language}
                       onChange={(val) => setEditCalEnd(val)}
                       ariaLabel={isEn ? 'End Time' : 'เวลาสิ้นสุด'}
-                      className="w-full h-11 px-3 rounded-xl border border-black/12 dark:border-white/15 bg-[#FAF8F4] dark:bg-[#101814] text-sm font-mono-num"
+                      className="w-full min-h-[44px] py-1.5 px-3 rounded-xl border border-black/12 dark:border-white/15 bg-[#FAF8F4] dark:bg-[#101814] text-sm font-mono-num"
                     />
                   </div>
                 </div>

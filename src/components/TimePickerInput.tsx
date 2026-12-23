@@ -218,7 +218,7 @@ export const TimePickerInput: React.FC<TimePickerInputProps> = ({
                                 setHourText(String(h).padStart(2, '0'));
                                 setActiveUnit('minute');
                               }}
-                              className={`h-9 rounded-xl font-mono-num text-xs font-semibold transition-colors ${
+                              className={`min-h-[36px] py-1 rounded-xl font-mono-num text-xs font-semibold transition-colors ${
                                 selected
                                   ? 'bg-[#2F6B4F] text-white'
                                   : 'bg-[#FAF8F4] dark:bg-white/6 text-[#1A2620] dark:text-[#EDF2EE] hover:bg-[#2F6B4F]/15'
@@ -246,7 +246,7 @@ export const TimePickerInput: React.FC<TimePickerInputProps> = ({
                                 setDraftMinute(m);
                                 setMinuteText(String(m).padStart(2, '0'));
                               }}
-                              className={`h-10 rounded-xl font-mono-num text-xs font-semibold transition-colors ${
+                              className={`min-h-[40px] py-1 rounded-xl font-mono-num text-xs font-semibold transition-colors ${
                                 selected
                                   ? 'bg-[#2F6B4F] text-white'
                                   : 'bg-[#FAF8F4] dark:bg-white/6 text-[#1A2620] dark:text-[#EDF2EE] hover:bg-[#2F6B4F]/15'
@@ -257,7 +257,7 @@ export const TimePickerInput: React.FC<TimePickerInputProps> = ({
                           );
                         })}
                       </div>
-                      <div className="flex items-center justify-center gap-2 pt-1">
+                      <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
                         <button
                           type="button"
                           onClick={() => {
@@ -265,7 +265,7 @@ export const TimePickerInput: React.FC<TimePickerInputProps> = ({
                             setDraftMinute(next);
                             setMinuteText(String(next).padStart(2, '0'));
                           }}
-                          className="h-8 px-3 rounded-lg border border-black/10 dark:border-white/15 bg-[#FAF8F4] dark:bg-white/5 text-xs font-mono-num font-semibold"
+                          className="min-h-[34px] py-1 px-3 rounded-lg border border-black/10 dark:border-white/15 bg-[#FAF8F4] dark:bg-white/5 text-xs font-mono-num font-semibold"
                         >
                           -1 {isEn ? 'min' : 'นาที'}
                         </button>
@@ -276,7 +276,7 @@ export const TimePickerInput: React.FC<TimePickerInputProps> = ({
                             setDraftMinute(next);
                             setMinuteText(String(next).padStart(2, '0'));
                           }}
-                          className="h-8 px-3 rounded-lg border border-black/10 dark:border-white/15 bg-[#FAF8F4] dark:bg-white/5 text-xs font-mono-num font-semibold"
+                          className="min-h-[34px] py-1 px-3 rounded-lg border border-black/10 dark:border-white/15 bg-[#FAF8F4] dark:bg-white/5 text-xs font-mono-num font-semibold"
                         >
                           +1 {isEn ? 'min' : 'นาที'}
                         </button>
@@ -289,7 +289,7 @@ export const TimePickerInput: React.FC<TimePickerInputProps> = ({
               {/* Compact Non-Overflowing Footer Action Bar (never clips Set on mobile) */}
               <div
                 data-time-picker-footer="true"
-                className="flex items-center justify-between gap-1.5 px-3 py-2.5 border-t border-black/8 dark:border-white/10 bg-[#FAF8F4]/70 dark:bg-[#101814]/60"
+                className="flex flex-wrap items-center justify-between gap-1.5 px-3 py-2.5 border-t border-black/8 dark:border-white/10 bg-[#FAF8F4]/70 dark:bg-[#101814]/60"
               >
                 <div className="flex items-center gap-1 shrink-0">
                   <button
@@ -318,25 +318,25 @@ export const TimePickerInput: React.FC<TimePickerInputProps> = ({
                         onChange('');
                         setOpen(false);
                       }}
-                      className="h-9 px-2 rounded-xl text-xs font-medium text-[#5E6B63] dark:text-[#98A69D] hover:bg-black/5 dark:hover:bg-white/10 whitespace-nowrap shrink-0"
+                      className="min-h-[36px] py-1 px-2 rounded-xl text-xs font-medium text-[#5E6B63] dark:text-[#98A69D] hover:bg-black/5 dark:hover:bg-white/10 whitespace-nowrap shrink-0"
                     >
                       {isEn ? 'Clear' : 'ล้าง'}
                     </button>
                   )}
                 </div>
 
-                <div className="flex items-center gap-1.5 shrink-0">
+                <div className="flex items-center gap-1.5 shrink-0 ml-auto">
                   <button
                     type="button"
                     onClick={() => setOpen(false)}
-                    className="h-9 px-3 rounded-xl border border-black/10 dark:border-white/12 bg-white dark:bg-white/5 text-xs font-medium text-[#1A2620] dark:text-[#EDF2EE] whitespace-nowrap shrink-0"
+                    className="min-h-[36px] py-1 px-3 rounded-xl border border-black/10 dark:border-white/12 bg-white dark:bg-white/5 text-xs font-medium text-[#1A2620] dark:text-[#EDF2EE] whitespace-nowrap shrink-0"
                   >
                     {isEn ? 'Cancel' : 'ยกเลิก'}
                   </button>
                   <button
                     type="button"
                     onClick={commitTime}
-                    className="h-9 px-4 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs font-semibold whitespace-nowrap shrink-0"
+                    className="min-h-[36px] py-1 px-4 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs font-semibold whitespace-nowrap shrink-0"
                   >
                     {isEn ? 'Set' : 'ตกลง'}
                   </button>

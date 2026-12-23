@@ -998,7 +998,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 aria-checked={visible}
                 onClick={() => onToggleWidget(id)}
                 aria-label={visible ? (isEn ? 'Hide card' : 'ซ่อนการ์ด') : isEn ? 'Show card' : 'แสดงการ์ด'}
-                className={`h-8 px-2.5 rounded-lg text-xs font-medium inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors ${
+                className={`min-h-[32px] py-1 px-2.5 rounded-lg text-xs font-medium inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors ${
                   visible
                     ? 'bg-[#2F6B4F] text-white'
                     : 'bg-white dark:bg-[#17211C] border border-black/15 dark:border-white/15 text-[#5E6B63]'
@@ -2162,13 +2162,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 <button
                   type="button"
                   onClick={defaultCardAction}
-                  className="flex items-center gap-2.5 min-w-[215px] flex-1 text-left group cursor-pointer"
+                  className="flex items-center gap-2.5 min-w-0 flex-1 text-left group cursor-pointer"
                 >
                   <span className="w-10 h-10 rounded-2xl bg-emerald-500/12 text-[#2F6B4F] dark:text-[#7AC49D] flex items-center justify-center shrink-0">
                     <CheckSquare className="w-5 h-5" strokeWidth={2.1} />
                   </span>
                   <div className="min-w-0 flex-1">
-                    <h2 className="text-[19px] sm:text-[21px] font-bold text-[#1A1A1A] dark:text-white leading-snug group-hover:text-[var(--accent)] transition-colors whitespace-nowrap">
+                    <h2 className="text-[19px] sm:text-[21px] font-bold text-[#1A1A1A] dark:text-white leading-snug break-words group-hover:text-[var(--accent)] transition-colors">
                       {isEn ? 'Schedule & To-Do' : 'นัดหมาย & To-Do'}
                     </h2>
                     {todayScheduleSummary.tier === 'upcoming_3h' && (
@@ -2700,8 +2700,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 <section className="md:col-span-7 min-w-0 overflow-hidden rounded-3xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 p-4 flex flex-col justify-between gap-3 shadow-2xs">
                   <div className="space-y-3 min-w-0 w-full">
                     <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 px-0.5">
-                      <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 shrink-0">
-                        <h2 className="text-[20px] sm:text-[22px] font-bold text-[#1A1A1A] dark:text-white leading-tight whitespace-nowrap shrink-0">
+                      <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 min-w-0">
+                        <h2 className="text-[20px] sm:text-[22px] font-bold text-[#1A1A1A] dark:text-white leading-snug break-words">
                           {isEn ? 'Cat House' : 'บ้านแมว'}
                         </h2>
                         <button
@@ -3398,7 +3398,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     <div
                       role="status"
                       aria-live="polite"
-                      className={`text-[14px] font-bold text-center px-3 py-1 rounded-xl ${
+                      className={`font-cat text-[14px] font-bold leading-relaxed text-center px-3 py-1 rounded-xl ${
                         activeReaction.kind === 'info'
                           ? 'bg-amber-500/15 text-amber-900 dark:text-amber-200'
                           : 'bg-[var(--accent-soft)] text-[var(--accent)] dark:text-[var(--accent-dark-text)]'

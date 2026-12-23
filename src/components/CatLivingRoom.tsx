@@ -1041,7 +1041,7 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
                 {speechBubble?.catId === cat.id && (
                   <div
                     role="status"
-                    className="pointer-events-none absolute -top-11 left-1/2 -translate-x-1/2 z-30 px-2.5 py-1 rounded-xl bg-white/95 dark:bg-[#1D2822]/95 border border-[#2F6B4F]/35 text-[11px] font-medium text-[#1A2620] dark:text-[#EDF2EE] shadow-md whitespace-nowrap max-w-[230px] truncate"
+                    className="pointer-events-none absolute -top-11 left-1/2 -translate-x-1/2 z-30 px-2.5 py-1 rounded-xl bg-white/95 dark:bg-[#1D2822]/95 border border-[#2F6B4F]/35 font-cat text-[11px] font-semibold leading-relaxed text-[#1A2620] dark:text-[#EDF2EE] shadow-md whitespace-nowrap max-w-[230px] truncate"
                   >
                     {speechBubble.text}
                     <span
@@ -1068,7 +1068,7 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
 
                 {(showAllNameTags || tappedCatId === cat.id) && (
                   <span
-                    className={`absolute -bottom-3.5 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-lg text-[10px] font-semibold whitespace-nowrap border transition-colors ${
+                    className={`absolute -bottom-3.5 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-lg font-cat text-[10px] font-semibold leading-snug whitespace-nowrap border transition-colors ${
                       cat.isSecret
                         ? isSelected
                           ? 'bg-gradient-to-r from-[#7B4FA3] to-[#C26D27] text-white border-amber-300 shadow-sm'
@@ -1265,7 +1265,7 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
           }}
           aria-label={isEn ? `Living Room (${roomCatCount})` : `ห้องนั่งเล่น (${roomCatCount} ตัว)`}
           title={isEn ? `Living Room (${roomCatCount})` : `ห้องนั่งเล่น (${roomCatCount} ตัว)`}
-          className={`relative h-8 px-2 sm:px-2.5 rounded-xl inline-flex items-center justify-center gap-1 text-xs font-semibold transition-all cursor-pointer ${
+          className={`relative min-h-[32px] py-1 px-2 sm:px-2.5 rounded-xl inline-flex items-center justify-center gap-1 text-xs font-semibold transition-all cursor-pointer ${
             activeSceneKey === 'room'
               ? 'bg-[var(--accent)] text-white shadow-xs'
               : 'text-[#1A2620] dark:text-[#E2EAE5] hover:bg-black/5 dark:hover:bg-white/10'
@@ -1309,7 +1309,7 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
               ? `🔒 Unlock Cozy Bedroom at ${CAT_BEDROOM_UNLOCK_THRESHOLD} cats (${effectiveUnlockedCount}/${CAT_BEDROOM_UNLOCK_THRESHOLD})`
               : `🔒 ปลดล็อกห้องนอนเมื่อมีน้องแมว ${CAT_BEDROOM_UNLOCK_THRESHOLD} ตัว (${effectiveUnlockedCount}/${CAT_BEDROOM_UNLOCK_THRESHOLD})`
           }
-          className={`relative h-8 px-2 sm:px-2.5 rounded-xl inline-flex items-center justify-center gap-1 text-xs font-semibold transition-all ${
+          className={`relative min-h-[32px] py-1 px-2 sm:px-2.5 rounded-xl inline-flex items-center justify-center gap-1 text-xs font-semibold transition-all ${
             activeSceneKey === 'bedroom'
               ? 'bg-[var(--accent)] text-white shadow-xs cursor-pointer'
               : bedroomUnlocked
@@ -1358,7 +1358,7 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
               ? `🔒 Unlock Private Garden at ${CAT_GARDEN_UNLOCK_THRESHOLD} cats (${effectiveUnlockedCount}/${CAT_GARDEN_UNLOCK_THRESHOLD})`
               : `🔒 ปลดล็อกสวนส่วนตัวเมื่อมีน้องแมว ${CAT_GARDEN_UNLOCK_THRESHOLD} ตัว (${effectiveUnlockedCount}/${CAT_GARDEN_UNLOCK_THRESHOLD})`
           }
-          className={`relative h-8 px-2 sm:px-2.5 rounded-xl inline-flex items-center justify-center gap-1 text-xs font-semibold transition-all ${
+          className={`relative min-h-[32px] py-1 px-2 sm:px-2.5 rounded-xl inline-flex items-center justify-center gap-1 text-xs font-semibold transition-all ${
             activeSceneKey === 'garden'
               ? 'bg-[var(--accent)] text-white shadow-xs cursor-pointer'
               : gardenUnlocked
@@ -1407,7 +1407,7 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
               ? `🔒 Unlock Study Room at ${CAT_STUDY_UNLOCK_THRESHOLD} cats (${effectiveUnlockedCount}/${CAT_STUDY_UNLOCK_THRESHOLD})`
               : `🔒 ปลดล็อกห้องทำงานเมื่อมีน้องแมว ${CAT_STUDY_UNLOCK_THRESHOLD} ตัว (${effectiveUnlockedCount}/${CAT_STUDY_UNLOCK_THRESHOLD})`
           }
-          className={`relative h-8 px-2 sm:px-2.5 rounded-xl inline-flex items-center justify-center gap-1 text-xs font-semibold transition-all ${
+          className={`relative min-h-[32px] py-1 px-2 sm:px-2.5 rounded-xl inline-flex items-center justify-center gap-1 text-xs font-semibold transition-all ${
             activeSceneKey === 'study'
               ? 'bg-[var(--accent)] text-white shadow-xs cursor-pointer'
               : studyUnlocked

@@ -2130,12 +2130,12 @@ export const FamilySpaceView: React.FC<FamilySpaceViewProps> = ({
                       )}
                     </div>
                     {onCareFamilyCat && (
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
                         <button
                           type="button"
                           disabled={busyAction}
                           onClick={() => void onCareFamilyCat(sid, 'pet')}
-                          className="flex-1 min-h-[34px] px-2.5 rounded-xl bg-white dark:bg-[#141D18] border border-black/10 dark:border-white/15 hover:border-[#2F6B4F] text-[11px] font-medium whitespace-nowrap"
+                          className="flex-1 min-w-[110px] min-h-[36px] py-1 px-2.5 rounded-xl bg-white dark:bg-[#141D18] border border-black/10 dark:border-white/15 hover:border-[#2F6B4F] text-[11px] font-medium text-center leading-snug"
                         >
                           🤍 {isEn ? 'Pet' : 'ลูบหัว'} ({careState?.petCount || 0})
                         </button>
@@ -2143,7 +2143,7 @@ export const FamilySpaceView: React.FC<FamilySpaceViewProps> = ({
                           type="button"
                           disabled={busyAction || sharedTreats <= 0}
                           onClick={() => void onCareFamilyCat(sid, 'treat')}
-                          className="flex-1 min-h-[34px] px-2.5 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-[11px] font-medium whitespace-nowrap disabled:opacity-45"
+                          className="flex-1 min-w-[110px] min-h-[36px] py-1 px-2.5 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-[11px] font-medium text-center leading-snug disabled:opacity-45"
                         >
                           🐟 {isEn ? 'Treat' : 'ป้อนขนม'} ({careState?.treatCount || 0})
                         </button>

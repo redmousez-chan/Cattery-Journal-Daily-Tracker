@@ -487,7 +487,7 @@ export const PlannerLedgerWorkspace: React.FC<PlannerLedgerWorkspaceProps> = ({
             <select
               value={editCategory}
               onChange={(e) => setEditCategory(e.target.value)}
-              className="h-8 rounded-xl border border-black/10 dark:border-white/15 bg-white dark:bg-[#101714] px-2 text-xs"
+              className="min-h-[36px] py-1 min-w-0 max-w-full rounded-xl border border-black/10 dark:border-white/15 bg-white dark:bg-[#101714] px-2 text-xs"
             >
               {(editType === 'income' ? INCOME_CATEGORIES : EXPENSE_CATEGORIES).map((c) => (
                 <option key={c.id} value={c.id}>
@@ -498,20 +498,20 @@ export const PlannerLedgerWorkspace: React.FC<PlannerLedgerWorkspaceProps> = ({
                 <option value="เงินออม">🐷 {isEn ? 'Savings' : 'เงินออม'}</option>
               )}
             </select>
-            <div className="flex items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-1.5">
               <button
                 type="button"
                 onClick={() => setEditingId(null)}
-                className="h-8 px-2.5 rounded-lg border border-black/10 dark:border-white/15 text-xs"
+                className="min-h-[36px] py-1 px-2.5 rounded-lg border border-black/10 dark:border-white/15 text-xs"
               >
                 {isEn ? 'Cancel' : 'ยกเลิก'}
               </button>
               <button
                 type="button"
                 onClick={saveEdit}
-                className="h-8 px-3 rounded-lg bg-[#2F6B4F] text-white text-xs font-medium inline-flex items-center gap-1"
+                className="min-h-[36px] py-1 px-3 rounded-lg bg-[#2F6B4F] text-white text-xs font-medium inline-flex items-center gap-1"
               >
-                <Check className="w-3.5 h-3.5" />
+                <Check className="w-3.5 h-3.5 shrink-0" />
                 <span>{isEn ? 'Save' : 'บันทึก'}</span>
               </button>
             </div>

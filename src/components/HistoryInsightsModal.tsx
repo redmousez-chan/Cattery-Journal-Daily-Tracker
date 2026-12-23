@@ -1854,14 +1854,14 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
             </div>
 
             {rangeId === 'custom' && (
-              <div className="flex items-center gap-1.5 w-full sm:w-auto text-xs">
+              <div className="flex flex-wrap items-center gap-1.5 w-full sm:w-auto text-xs">
                 <Calendar className="w-3.5 h-3.5 text-[#5E6B63] shrink-0" />
                 <input
                   type="date"
                   value={customStart}
                   max={todayKey}
                   onChange={(e) => setCustomStart(e.target.value)}
-                  className="flex-1 sm:flex-none min-h-[34px] px-2.5 rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#17211C] text-xs font-mono-num"
+                  className="flex-1 sm:flex-none min-w-0 min-h-[34px] px-2.5 rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#17211C] text-xs font-mono-num"
                 />
                 <span className="text-[#5E6B63]">–</span>
                 <input
@@ -1869,7 +1869,7 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
                   value={customEnd}
                   max={todayKey}
                   onChange={(e) => setCustomEnd(e.target.value)}
-                  className="flex-1 sm:flex-none min-h-[34px] px-2.5 rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#17211C] text-xs font-mono-num"
+                  className="flex-1 sm:flex-none min-w-0 min-h-[34px] px-2.5 rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#17211C] text-xs font-mono-num"
                 />
               </div>
             )}
