@@ -969,8 +969,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         }`}
       >
         {customizeMode && (
-          <div className="flex items-center justify-between gap-2 px-2 pb-2 mb-1.5 border-b border-black/8 dark:border-white/10">
-            <span className="text-xs font-semibold text-[#1A2620] dark:text-[#EDF2EE] leading-snug break-words">
+          <div className="flex flex-wrap items-center justify-between gap-2 px-2 pb-2 mb-1.5 border-b border-black/8 dark:border-white/10 min-w-0">
+            <span className="text-xs font-semibold text-[#1A2620] dark:text-[#EDF2EE] leading-snug break-words min-w-0 flex-1">
               {index + 1}. {isEn ? labelMeta.en : labelMeta.th}
             </span>
             <div className="flex items-center gap-1 shrink-0">
@@ -1742,7 +1742,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <section className="rounded-3xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 p-4 sm:p-5 space-y-3.5 shadow-2xs">
               {/* Row 1: Locked-Large Daily Sister Portrait (Top-Left) + Rest Day Button (Top-Right) */}
               <div className="space-y-2.5">
-                <div className="flex items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
                   <button
                     type="button"
                     data-elderly-compact="true"
@@ -1785,7 +1785,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       type="button"
                       onClick={() => onToggleRestDay(true)}
                       aria-label={isEn ? 'Activate Rest Day Mode' : 'เปิดโหมดวันนี้ขอพักใจ'}
-                      className="min-h-[44px] px-3.5 rounded-2xl bg-[#EEF7F1] dark:bg-[#13221A] border border-[var(--accent-border)] text-[15px] font-semibold text-[var(--accent)] dark:text-[var(--accent-dark-text)] hover:bg-[var(--accent-soft)] transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 active:scale-[0.98]"
+                      className="min-h-[44px] py-1.5 px-3.5 max-w-full rounded-2xl bg-[#EEF7F1] dark:bg-[#13221A] border border-[var(--accent-border)] text-[15px] font-semibold text-[var(--accent)] dark:text-[var(--accent-dark-text)] hover:bg-[var(--accent-soft)] transition-colors inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 active:scale-[0.98]"
                     >
                       <Leaf className="w-4 h-4 shrink-0" />
                       <span>{isEn ? 'Rest Day' : 'ขอพักใจ'}</span>
@@ -1936,10 +1936,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     onClick={() => onOpenTimeAssistant()}
                     className={`${
                       isSeniorMode ? 'min-h-[58px]' : 'min-h-[54px]'
-                    } px-3 rounded-2xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-[15px] sm:text-[16px] font-bold transition-colors inline-flex items-center justify-center gap-1.5 sm:gap-2 whitespace-nowrap shadow-2xs active:scale-[0.99] cursor-pointer`}
+                    } min-w-0 max-w-full py-2 px-2.5 sm:px-3 rounded-2xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-[15px] sm:text-[16px] font-bold transition-colors inline-flex items-center justify-center gap-1.5 sm:gap-2 shadow-2xs active:scale-[0.99] cursor-pointer`}
                   >
                     <MessageCircleHeart className="w-4.5 h-4.5 sm:w-5 sm:h-5 shrink-0" strokeWidth={2.2} />
-                    <span className="whitespace-nowrap">{isEn ? 'Talk to Sister' : 'คุยกับพี่สาว'}</span>
+                    <span className="truncate">{isEn ? 'Talk to Sister' : 'คุยกับพี่สาว'}</span>
                   </button>
 
                   <button
@@ -1953,10 +1953,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     }}
                     className={`${
                       isSeniorMode ? 'min-h-[58px]' : 'min-h-[54px]'
-                    } px-3 rounded-2xl bg-[#FAF8F4] dark:bg-[#111915] border border-black/12 dark:border-white/15 hover:border-[var(--accent)] text-[#1A1A1A] dark:text-[#EDF2EE] text-[15px] sm:text-[16px] font-bold transition-colors inline-flex items-center justify-center gap-1.5 sm:gap-2 whitespace-nowrap active:scale-[0.99] cursor-pointer`}
+                    } min-w-0 max-w-full py-2 px-2.5 sm:px-3 rounded-2xl bg-[#FAF8F4] dark:bg-[#111915] border border-black/12 dark:border-white/15 hover:border-[var(--accent)] text-[#1A1A1A] dark:text-[#EDF2EE] text-[15px] sm:text-[16px] font-bold transition-colors inline-flex items-center justify-center gap-1.5 sm:gap-2 active:scale-[0.99] cursor-pointer`}
                   >
                     <Mic className="w-4.5 h-4.5 sm:w-5 sm:h-5 text-[var(--accent)] dark:text-[var(--accent-dark-text)] shrink-0" strokeWidth={2.2} />
-                    <span className="whitespace-nowrap">{isEn ? 'Voice Note' : 'บันทึกเสียง'}</span>
+                    <span className="truncate">{isEn ? 'Voice Note' : 'บันทึกเสียง'}</span>
                   </button>
                 </div>
               )}
@@ -1993,12 +1993,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             idx,
             widget.visible,
             <section className="rounded-3xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 p-4 sm:p-5 space-y-3 shadow-2xs">
-              <div className="flex flex-wrap items-center justify-between gap-x-1.5 gap-y-1.5">
+              <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
                 <div className="flex items-center gap-2 min-w-0 flex-1">
                   <span className="w-8 h-8 rounded-xl bg-[var(--accent-soft)] text-[var(--accent)] dark:text-[var(--accent-dark-text)] flex items-center justify-center shrink-0">
                     <BookOpen className="w-4 h-4" />
                   </span>
-                  <h2 className="text-[19px] sm:text-[22px] font-bold text-[#1A1A1A] dark:text-white leading-snug text-balance">
+                  <h2 className="text-[19px] sm:text-[22px] font-bold text-[#1A1A1A] dark:text-white leading-snug text-balance break-words min-w-0">
                     {isEn
                       ? `Today's Journal (${todayJournalEntries.length})`
                       : `บันทึกวันนี้ (${todayJournalEntries.length} รายการ)`}
@@ -2007,7 +2007,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 <button
                   type="button"
                   onClick={() => onOpenPlannerTarget({ horizon: 'day', date: todayKey })}
-                  className="text-xs font-semibold text-[var(--accent)] dark:text-[var(--accent-dark-text)] hover:underline whitespace-nowrap shrink-0"
+                  className="min-h-[36px] py-1 text-xs font-semibold text-[var(--accent)] dark:text-[var(--accent-dark-text)] hover:underline whitespace-nowrap shrink-0 max-w-full"
                 >
                   {isEn ? 'View Journal →' : 'ดูสมุดไดอารี่ →'}
                 </button>
@@ -2158,11 +2158,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             idx,
             widget.visible,
             <section className="rounded-3xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 p-4 sm:p-5 space-y-3 shadow-2xs">
-              <div className="flex flex-wrap items-center justify-between gap-x-1.5 gap-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
                 <button
                   type="button"
                   onClick={defaultCardAction}
-                  className="flex items-center gap-2 min-w-0 flex-1 text-left group cursor-pointer"
+                  className="flex items-center gap-2 min-w-[168px] max-w-full flex-1 text-left group cursor-pointer"
                 >
                   <span className="w-9 h-9 sm:w-10 sm:h-10 rounded-2xl bg-emerald-500/12 text-[#2F6B4F] dark:text-[#7AC49D] flex items-center justify-center shrink-0">
                     <CheckSquare className="w-5 h-5" strokeWidth={2.1} />
@@ -2180,12 +2180,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       )}
                     </h2>
                     {todayScheduleSummary.tier === 'upcoming_3h' && (
-                      <div className="text-[14px] font-semibold text-[#C26D27] dark:text-[#F0B47A] leading-snug">
+                      <div className="text-[14px] font-semibold text-[#C26D27] dark:text-[#F0B47A] leading-snug break-words">
                         {isEn ? 'Coming up within 3 hours' : 'กำลังจะถึงภายใน 3 ชั่วโมงข้างหน้า'}
                       </div>
                     )}
                     {todayScheduleSummary.tier === 'pending_today' && (
-                      <div className="text-[14px] font-medium text-[#5E6B63] dark:text-[#A4B3AA] leading-snug">
+                      <div className="text-[14px] font-medium text-[#5E6B63] dark:text-[#A4B3AA] leading-snug break-words">
                         {isEn
                           ? `${todayScheduleSummary.totalPendingCount} pending today`
                           : `รายการค้างวันนี้ ${todayScheduleSummary.totalPendingCount} รายการ`}
@@ -2197,7 +2197,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 <button
                   type="button"
                   onClick={openCalendarDirect}
-                  className="min-h-[40px] py-1.5 px-2.5 sm:px-3 rounded-xl bg-[#FAF8F4] dark:bg-[#111915] border border-black/10 dark:border-white/12 hover:border-[var(--accent)] text-[14px] font-semibold text-[#1A1A1A] dark:text-[#EDF2EE] inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+                  className="min-h-[40px] py-1.5 px-2.5 sm:px-3 max-w-full rounded-xl bg-[#FAF8F4] dark:bg-[#111915] border border-black/10 dark:border-white/12 hover:border-[var(--accent)] text-[14px] font-semibold text-[#1A1A1A] dark:text-[#EDF2EE] inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
                 >
                   <CalendarDays className="w-4 h-4 text-[var(--accent)] dark:text-[var(--accent-dark-text)] shrink-0" />
                   <span className="whitespace-nowrap">{isEn ? 'Calendar' : 'ปฏิทิน'}</span>
@@ -2707,18 +2707,19 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 {/* Left Paired Card (7 cols): Companion Cat Sanctuary Status */}
                 <section className="md:col-span-7 min-w-0 overflow-hidden rounded-3xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 p-4 flex flex-col justify-between gap-3 shadow-2xs">
                   <div className="space-y-3 min-w-0 w-full">
-                    <div className="flex flex-wrap items-center justify-between gap-x-1.5 gap-y-1.5 px-0.5">
-                      <div className="flex flex-wrap items-center gap-1 sm:gap-2 min-w-0">
-                        <h2 className="text-[19px] sm:text-[22px] font-bold text-[#1A1A1A] dark:text-white leading-snug text-balance break-words">
+                    <div className="flex flex-wrap items-center justify-between gap-2 min-w-0 px-0.5">
+                      <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 min-w-0">
+                        <h2 className="text-[19px] sm:text-[22px] font-bold text-[#1A1A1A] dark:text-white leading-snug text-balance break-words min-w-0">
                           {isEn ? 'Cat House' : 'บ้านแมว'}
                         </h2>
                         <button
                           type="button"
+                          data-elderly-compact="true"
                           onClick={() => setShowCatRules((prev) => !prev)}
                           aria-expanded={showCatRules}
                           aria-label={isEn ? 'How fish and cat care work' : 'กติกาบ้านแมวและระบบปลา'}
                           title={isEn ? 'How fish & cat care work' : 'กติกาบ้านแมว & รางวัลปลา'}
-                          className={`w-7 h-7 sm:w-8 sm:h-8 rounded-full inline-flex items-center justify-center transition-colors shrink-0 cursor-pointer ${
+                          className={`min-w-[30px] min-h-[30px] w-7 h-7 sm:w-8 sm:h-8 rounded-full inline-flex items-center justify-center transition-colors shrink-0 cursor-pointer ${
                             showCatRules
                               ? 'bg-[var(--accent)] text-white'
                               : 'bg-[#FAF8F4] dark:bg-[#111915] border border-black/10 dark:border-white/15 text-[#5E6B63] dark:text-[#98A69D] hover:text-[var(--accent)] hover:border-[var(--accent)]'
@@ -2735,7 +2736,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       <button
                         type="button"
                         onClick={() => onNavigateTab('garden')}
-                        className="min-h-[40px] py-1 px-2 sm:px-3 rounded-xl text-[14px] sm:text-[15px] font-semibold text-[var(--accent)] dark:text-[var(--accent-dark-text)] inline-flex items-center gap-1 hover:bg-[var(--accent-soft)] whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+                        className="min-h-[40px] py-1.5 px-2.5 sm:px-3 max-w-full rounded-xl text-[14px] sm:text-[15px] font-semibold text-[var(--accent)] dark:text-[var(--accent-dark-text)] inline-flex items-center justify-center gap-1 hover:bg-[var(--accent-soft)] whitespace-nowrap shrink-0 transition-colors cursor-pointer"
                       >
                         <span className="whitespace-nowrap">{isEn ? 'Open' : 'เข้าบ้านแมว'}</span>
                         <ChevronRight className="w-4 h-4 shrink-0" />
@@ -2840,10 +2841,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 {/* Right Paired Card (5 cols): Daily Tarot & Healing Crystal with Locked Large Artwork */}
                 <section className="md:col-span-5 rounded-3xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 p-4 sm:p-5 flex flex-col justify-between gap-3.5 shadow-2xs">
                   {/* Unified Header: 20-22px Bold Title + Clickable Lucky Color Dots */}
-                  <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
                     <h3 className="text-[20px] sm:text-[22px] font-bold text-[#1A1A1A] dark:text-white inline-flex items-center gap-2 min-w-0">
                       <Sparkles className="w-5 h-5 text-[var(--accent)] dark:text-[var(--accent-dark-text)] shrink-0" />
-                      <span className="leading-tight">
+                      <span className="leading-tight break-words">
                         {isEn ? 'Tarot & Crystals' : 'ไพ่ทาโรต์ & หิน'}
                       </span>
                     </h3>
@@ -2861,7 +2862,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                           ? 'Tap to see all lucky colors'
                           : 'แตะเพื่อดูรายละเอียดสีมงคลทั้งหมด'
                       }
-                      className="min-h-[38px] px-3 rounded-xl bg-[#FAF8F4] dark:bg-[#111915] border border-black/10 dark:border-white/12 hover:border-[var(--accent)] inline-flex items-center gap-2 transition-colors shrink-0"
+                      className="min-h-[38px] py-1 px-3 max-w-full rounded-xl bg-[#FAF8F4] dark:bg-[#111915] border border-black/10 dark:border-white/12 hover:border-[var(--accent)] inline-flex items-center gap-2 transition-colors shrink-0"
                     >
                       <span className="text-[14px] font-semibold text-[#1A1A1A] dark:text-[#D1DDD6] whitespace-nowrap">
                         {isEn ? todayColors.dayNameEn : todayColors.dayNameTh}
@@ -2989,14 +2990,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       {/* Compact Feature Shortcuts Hub (Top 5 Auto/Manual + Fixed Slot 6 "More") */}
       {!customizeMode && !isRestDayToday && (
         <section className="pt-1">
-          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 px-1 mb-2.5">
-            <h3 className="text-[18px] font-bold text-[#1A1A1A] dark:text-white text-balance">
+          <div className="flex flex-wrap items-center justify-between gap-2 min-w-0 px-1 mb-2.5">
+            <h3 className="text-[18px] font-bold text-[#1A1A1A] dark:text-white text-balance min-w-0">
               {isEn ? 'Quick Shortcuts' : 'ศูนย์รวมฟีเจอร์'}
             </h3>
             <button
               type="button"
               onClick={() => onNavigateTab('more')}
-              className="text-[14px] font-semibold text-[var(--accent)] dark:text-[var(--accent-dark-text)] hover:underline whitespace-nowrap shrink-0"
+              className="min-h-[36px] py-1 text-[14px] font-semibold text-[var(--accent)] dark:text-[var(--accent-dark-text)] hover:underline whitespace-nowrap shrink-0"
             >
               {isEn ? 'All menus →' : 'เมนูทั้งหมด →'}
             </button>
@@ -3355,12 +3356,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   </div>
                   <button
                     type="button"
+                    data-elderly-compact="true"
                     onClick={() => {
                       setModalCatReaction(null);
                       setDashboardCatModal(null);
                     }}
                     aria-label={isEn ? 'Close' : 'ปิดหน้าต่าง'}
-                    className="w-11 h-11 rounded-xl bg-[#F3F0E9] dark:bg-white/10 text-[#1A2620] dark:text-[#EDF2EE] flex items-center justify-center shrink-0 hover:bg-black/10 dark:hover:bg-white/20 transition-colors cursor-pointer"
+                    className="min-w-[44px] min-h-[44px] w-11 h-11 rounded-xl bg-[#F3F0E9] dark:bg-white/10 text-[#1A2620] dark:text-[#EDF2EE] flex items-center justify-center shrink-0 hover:bg-black/10 dark:hover:bg-white/20 transition-colors cursor-pointer"
                   >
                     <X className="w-5 h-5" />
                   </button>
@@ -3437,8 +3439,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 {/* Fullness (%) & Happiness (%) Status Bars */}
                 {cat.unlocked && (
                   <div className="grid grid-cols-2 gap-3">
-                    <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/6 dark:border-white/10 p-3 space-y-2">
-                      <div className="flex items-center justify-between gap-1.5">
+                    <div className="min-w-0 rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/6 dark:border-white/10 p-3 space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-1 min-w-0">
                         <span className="text-[15px] font-bold text-[#46564E] dark:text-[#B4C3BA]">
                           {isEn ? 'Fullness' : 'ความอิ่ม'}
                         </span>
@@ -3453,8 +3455,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                         />
                       </div>
                     </div>
-                    <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/6 dark:border-white/10 p-3 space-y-2">
-                      <div className="flex items-center justify-between gap-1.5">
+                    <div className="min-w-0 rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/6 dark:border-white/10 p-3 space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-1 min-w-0">
                         <span className="text-[15px] font-bold text-[#46564E] dark:text-[#B4C3BA]">
                           {isEn ? 'Happiness' : 'ความสุข'}
                         </span>
@@ -3505,7 +3507,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 {/* Interactive Pet & Feed Buttons + Link to Full Cat House */}
                 {cat.unlocked ? (
                   <div className="space-y-2.5 pt-1">
-                    <div className="grid grid-cols-2 gap-2.5">
+                    <div data-senior-stack-buttons="true" className="grid grid-cols-2 gap-2.5">
                       <button
                         type="button"
                         onClick={() => {
@@ -3521,10 +3523,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                             tick: Date.now(),
                           });
                         }}
-                        className="min-h-[52px] px-3 rounded-2xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-[16px] font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-all active:scale-[0.98] cursor-pointer"
+                        className="min-h-[52px] py-2 px-3 min-w-0 max-w-full rounded-2xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-[16px] font-bold inline-flex items-center justify-center gap-1.5 transition-all active:scale-[0.98] cursor-pointer"
                       >
                         <span aria-hidden="true">🤍</span>
-                        <span className="whitespace-nowrap">{isEn ? 'Pet' : 'ลูบหัว'}</span>
+                        <span>{isEn ? 'Pet' : 'ลูบหัว'}</span>
                       </button>
 
                       {onFeedCatQuick && (
@@ -3559,10 +3561,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                               });
                             }
                           }}
-                          className="min-h-[52px] px-3 rounded-2xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-900 dark:text-amber-200 border border-amber-500/35 text-[16px] font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-all active:scale-[0.98] cursor-pointer"
+                          className="min-h-[52px] py-2 px-3 min-w-0 max-w-full rounded-2xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-900 dark:text-amber-200 border border-amber-500/35 text-[16px] font-bold inline-flex items-center justify-center gap-1.5 transition-all active:scale-[0.98] cursor-pointer"
                         >
                           <span aria-hidden="true">🐟</span>
-                          <span className="whitespace-nowrap">
+                          <span>
                             {isEn ? 'Feed Snack' : 'ป้อนขนม'}
                           </span>
                         </button>

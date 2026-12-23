@@ -2623,7 +2623,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                               setSelectedFamilyGoalId(pc.goal.id);
                             }
                           }}
-                          className={`relative h-full flex flex-col text-left rounded-2xl border p-2 sm:p-2.5 transition-all active:scale-[0.98] cursor-pointer gap-1.5 min-w-0 ${
+                          className={`relative min-h-[144px] h-full w-full max-w-full overflow-hidden flex flex-col text-left rounded-2xl border p-2 sm:p-2.5 transition-all active:scale-[0.98] cursor-pointer gap-1.5 min-w-0 ${
                             isSecret
                               ? 'bg-gradient-to-br from-[#FFF9E6] via-[#FFF2CC] to-[#FCE5A6] dark:from-[#2F2513] dark:via-[#261E10] dark:to-[#1E170C] border-[#D9A441] dark:border-[#C7963A]/85 hover:border-[#B87E1A] shadow-2xs'
                               : isPending
@@ -2633,6 +2633,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                         >
                           {statusBadge && (
                             <span
+                              data-senior-keep-size="true"
                               className={`absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded-full border text-[10px] font-semibold leading-none whitespace-nowrap ${statusBadge.cls}`}
                             >
                               {statusBadge.label}
@@ -2660,7 +2661,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                           </div>
 
                           {/* Name + House Owner Tag */}
-                          <div className="text-center min-w-0 space-y-0.5">
+                          <div className="w-full text-center min-w-0 space-y-0.5">
                             <div
                               className={`text-[12px] sm:text-[13px] font-bold break-words leading-snug ${
                                 isSecret
@@ -3733,7 +3734,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                                 }
                                 setSelectedCatalogItem({ kind: 'coat', coatId });
                               }}
-                              className={`relative aspect-square rounded-2xl p-2 border flex flex-col items-center justify-between text-center transition-all hover:-translate-y-0.5 active:scale-[0.98] ${
+                              className={`relative min-h-[120px] aspect-square w-full max-w-full min-w-0 overflow-hidden rounded-2xl p-2 border flex flex-col items-center justify-between text-center transition-all hover:-translate-y-0.5 active:scale-[0.98] ${
                                 isBreedUnlocked
                                   ? 'bg-white dark:bg-[#192820] border-[#2F6B4F]/45 ring-1 ring-[#2F6B4F]/15 shadow-sm hover:border-[#2F6B4F]/75'
                                   : 'bg-[#E5E3DD]/90 dark:bg-[#0D1310] border-stone-400/50 dark:border-stone-700/70 opacity-85 hover:opacity-100 hover:border-stone-500/60'
@@ -3896,7 +3897,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                               }
                               setSelectedCatalogItem({ kind: 'secret', secretId: meta.id });
                             }}
-                            className={`relative aspect-square rounded-2xl p-2 border flex flex-col items-center justify-between text-center transition-all hover:-translate-y-0.5 active:scale-[0.98] ${
+                            className={`relative min-h-[120px] aspect-square w-full max-w-full min-w-0 overflow-hidden rounded-2xl p-2 border flex flex-col items-center justify-between text-center transition-all hover:-translate-y-0.5 active:scale-[0.98] ${
                               isUnlocked
                                 ? isProGiftSecret
                                   ? 'bg-gradient-to-b from-[#F3FBFF] to-[#EEF7F2] dark:from-[#14252E] dark:to-[#16261E] border-sky-400/80 ring-1 ring-sky-400/25 shadow-sm'
@@ -5210,7 +5211,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                     setReactionText('');
                     setCatDetailModalOpen(true);
                   }}
-                  className={`relative h-full flex flex-col text-left rounded-2xl border p-2 sm:p-2.5 transition-all active:scale-[0.98] cursor-pointer gap-1.5 min-w-0 ${
+                  className={`relative min-h-[144px] h-full w-full max-w-full overflow-hidden flex flex-col text-left rounded-2xl border p-2 sm:p-2.5 transition-all active:scale-[0.98] cursor-pointer gap-1.5 min-w-0 ${
                     isGoldenSpecial && cat.unlocked
                       ? isSelected
                         ? 'bg-gradient-to-br from-[#FFF9E6] via-[#FFF2CC] to-[#FCE5A6] dark:from-[#2F2513] dark:via-[#261E10] dark:to-[#1E170C] border-[#C9912A] ring-1 ring-[#D9A441] shadow-xs'
@@ -5222,6 +5223,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                 >
                   {statusBadge && (
                     <span
+                      data-senior-keep-size="true"
                       className={`absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded-full border text-[10px] font-semibold leading-none whitespace-nowrap ${statusBadge.cls}`}
                     >
                       {statusBadge.label}
@@ -5261,7 +5263,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                   </div>
 
                   {/* Name + Breed (full wrapping without ellipsis truncation) */}
-                  <div className="text-center min-w-0 space-y-0.5">
+                  <div className="w-full text-center min-w-0 space-y-0.5">
                     <div
                       className={`font-cat text-[12px] sm:text-[13px] font-bold break-words leading-snug ${
                         isGoldenSpecial && cat.unlocked

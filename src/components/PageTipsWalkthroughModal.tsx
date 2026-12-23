@@ -149,7 +149,7 @@ export const PageTipsWalkthroughModal: React.FC<PageTipsWalkthroughModalProps> =
     >
       <div className="w-full max-w-lg max-h-[90dvh] flex flex-col rounded-3xl bg-[#FAF8F4] dark:bg-[#131C18] border border-black/10 dark:border-white/15 shadow-2xl overflow-hidden">
         {/* Sticky Header */}
-        <div className="shrink-0 px-4 sm:px-5 pt-4 pb-3 border-b border-black/8 dark:border-white/10 bg-white dark:bg-[#17211C] space-y-2.5">
+        <div className="shrink-0 px-3.5 sm:px-5 pt-4 pb-3 border-b border-black/8 dark:border-white/10 bg-white dark:bg-[#17211C] space-y-2.5">
           <div
             data-no-elderly-wrap="true"
             className="flex items-center justify-between gap-2 min-w-0"
@@ -170,6 +170,7 @@ export const PageTipsWalkthroughModal: React.FC<PageTipsWalkthroughModalProps> =
 
             <button
               type="button"
+              data-elderly-compact="true"
               onClick={onClose}
               aria-label={isEn ? 'Close guide' : 'ปิดหน้าต่างแนะนำการใช้งาน'}
               className="min-h-[44px] min-w-[44px] rounded-2xl border border-black/10 dark:border-white/12 bg-[#FAF8F4] dark:bg-white/5 text-[#324039] dark:text-[#D5DFD8] hover:border-[#2F6B4F] flex items-center justify-center shrink-0 transition-colors cursor-pointer"
@@ -192,7 +193,7 @@ export const PageTipsWalkthroughModal: React.FC<PageTipsWalkthroughModalProps> =
           onTouchStart={handleTouchStart}
           onTouchEnd={handleTouchEnd}
           onTouchCancel={handleTouchCancel}
-          className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain touch-pan-y px-4 sm:px-5 py-4 sm:py-5 space-y-4"
+          className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain touch-pan-y px-3.5 sm:px-5 py-4 sm:py-5 space-y-4"
         >
           {/* Animated Slide Content */}
           <div key={currentTip.id} className={`space-y-4 ${slideAnimClass}`}>
@@ -259,10 +260,12 @@ export const PageTipsWalkthroughModal: React.FC<PageTipsWalkthroughModalProps> =
                   key={item.id}
                   type="button"
                   role="tab"
+                  data-elderly-compact="true"
+                  data-senior-keep-size="true"
                   aria-selected={active}
                   aria-label={`${idx + 1}. ${isEn ? item.pageNameEn : item.pageNameTh}`}
                   onClick={() => goToStep(idx)}
-                  className={`min-h-[36px] min-w-[36px] px-2.5 rounded-xl text-xs font-semibold tabular-nums transition-colors cursor-pointer ${
+                  className={`min-h-[38px] min-w-[38px] px-2.5 py-1 rounded-xl text-[13px] font-semibold tabular-nums transition-colors cursor-pointer ${
                     active
                       ? 'bg-[#2F6B4F] text-white shadow-xs'
                       : 'bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/12 text-[#425249] dark:text-[#C5D1CA] hover:border-[#2F6B4F]'
@@ -291,17 +294,14 @@ export const PageTipsWalkthroughModal: React.FC<PageTipsWalkthroughModalProps> =
           </div>
         </div>
 
-        {/* Sticky Footer — Always Accessible Even in 22px Senior Mode */}
-        <div className="shrink-0 px-4 sm:px-5 py-3.5 border-t border-black/8 dark:border-white/10 bg-white dark:bg-[#17211C]">
-          <div
-            data-no-elderly-wrap="true"
-            className="flex flex-wrap items-center justify-between gap-2"
-          >
+        {/* Sticky Footer — Always Accessible Even in 132% Senior Mode */}
+        <div className="shrink-0 px-3.5 sm:px-5 py-3 border-t border-black/8 dark:border-white/10 bg-white dark:bg-[#17211C]">
+          <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
             <button
               type="button"
               onClick={handlePrev}
               disabled={isFirst}
-              className={`min-h-[48px] min-w-0 px-3 sm:px-4 py-2.5 rounded-2xl border text-sm font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors ${
+              className={`min-h-[48px] min-w-[108px] max-w-full flex-1 sm:flex-none px-3 sm:px-4 py-2 rounded-2xl border text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-colors ${
                 isFirst
                   ? 'border-black/8 dark:border-white/10 text-[#9AA69E] dark:text-[#5E6C64] bg-[#FAF8F4] dark:bg-white/[0.03] cursor-not-allowed'
                   : 'border-black/12 dark:border-white/15 bg-[#FAF8F4] dark:bg-white/6 text-[#1A2620] dark:text-[#EDF2EE] hover:border-[#2F6B4F] cursor-pointer'
@@ -314,7 +314,7 @@ export const PageTipsWalkthroughModal: React.FC<PageTipsWalkthroughModalProps> =
             <button
               type="button"
               onClick={handleNext}
-              className="flex-1 min-w-[120px] min-h-[48px] px-4 py-2.5 rounded-2xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-sm font-semibold inline-flex items-center justify-center gap-1.5 shadow-sm transition-colors cursor-pointer"
+              className="flex-1 min-w-[116px] max-w-full min-h-[48px] px-4 py-2 rounded-2xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-sm font-semibold inline-flex items-center justify-center gap-1.5 shadow-sm transition-colors cursor-pointer"
             >
               {isLast ? (
                 <>

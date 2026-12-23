@@ -28,21 +28,25 @@ export function normalizeAppFontSize(size?: AppFontSize): 'normal' | 'elderly' {
 }
 
 export const FONT_SIZE_ROOT_PX: Record<AppFontSize, number> = {
-  small: 18,
-  normal: 18,
-  large: 18,
-  xlarge: 18,
-  xxlarge: 20,
-  elderly: 20,
+  small: 18.24,
+  normal: 18.24,
+  large: 18.24,
+  xlarge: 18.24,
+  xxlarge: 21.12,
+  elderly: 21.12,
+};
+
+export const FONT_SIZE_ROOT_PERCENT: Record<'normal' | 'elderly', string> = {
+  normal: '114%',
+  elderly: '132%',
 };
 
 export function applyRootFontSizeToDocument(size: AppFontSize): void {
   if (typeof document === 'undefined') return;
   const root = document.documentElement;
   const normalized = normalizeAppFontSize(size);
-  const px = normalized === 'elderly' ? 20 : 18;
   root.dataset.fontSize = normalized;
-  root.style.fontSize = `${px}px`;
+  root.style.fontSize = FONT_SIZE_ROOT_PERCENT[normalized];
   if (normalized === 'elderly') {
     root.dataset.uiMode = 'senior';
     root.dataset.fontScale = 'elderly';
@@ -57,21 +61,21 @@ export const FONT_CHOICE_OPTIONS: FontChoiceOption[] = [
     id: 'normal',
     labelTh: 'ขนาดปกติ (Standard)',
     labelEn: 'Standard Size',
-    subTh: 'ค่าเริ่มต้นของฟอนต์ Sarabun อ่านสบายตาและสมดุลทุกหน้าจอ',
-    subEn: 'Balanced Sarabun typography for comfortable everyday reading',
+    subTh: 'ค่าเริ่มต้นสเกล 114% อ่านสบายตาและสมดุลทุกหน้าจอ',
+    subEn: 'Balanced 114% typography scale for comfortable everyday reading',
     previewRootPx: 18,
-    badgeTh: 'ค่าเริ่มต้น • 18px',
-    badgeEn: 'Default • 18px',
+    badgeTh: 'ค่าเริ่มต้น • 114%',
+    badgeEn: 'Default • 114%',
   },
   {
     id: 'elderly',
     labelTh: 'ขนาดใหญ่พิเศษ (สำหรับผู้สูงอายุ)',
     labelEn: 'Extra Large (Senior Mode)',
-    subTh: 'ขยายตัวอักษรจริงขึ้น 20–25% เรียงปุ่มซ้อนอ่านง่าย คงขนาดรูปภาพชัดเจน และไม่ตัดคำ (…)',
-    subEn: 'Scales all text up 20–25%, stacks paired buttons, keeps images large & zero truncation',
+    subTh: 'ขยายฐานฟอนต์ขึ้นเป็น 132% ตัวอักษรใหญ่ขึ้นชัดเจน เรียงปุ่มซ้อนอ่านง่าย และไม่ตัดคำ (…)',
+    subEn: 'Scales root typography up to 132%, stacks paired buttons, keeps images large & zero truncation',
     previewRootPx: 22,
-    badgeTh: 'ผู้สูงอายุ • 22px (+22%)',
-    badgeEn: 'Senior • 22px (+22%)',
+    badgeTh: 'ใหญ่พิเศษ • 132%',
+    badgeEn: 'Extra Large • 132%',
     isElderly: true,
   },
 ];
