@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
+import { Directory, Encoding, Filesystem } from '@capacitor/filesystem';
+import { Share } from '@capacitor/share';
 import { FirebaseAuthentication } from '@capacitor-firebase/authentication';
 import { TimePickerInput } from './TimePickerInput';
 import { PrivacyPolicyPage } from './PrivacyPolicyPage';
@@ -390,8 +392,14 @@ function triggerDownload(blob: Blob, filename: string) {
   const a = document.createElement('a');
   a.href = url;
   a.download = filename;
+  a.rel = 'noopener';
+  a.style.display = 'none';
+  document.body.appendChild(a);
   a.click();
-  URL.revokeObjectURL(url);
+  document.body.removeChild(a);
+  window.setTimeout(() => {
+    URL.revokeObjectURL(url);
+  }, 1500);
 }
 
 function escapeCsvCell(val: string | number | undefined): string {
@@ -566,6 +574,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
     'biometric_required' | 'legacy_upgrade' | null
   >(null);
   const [backupPass, setBackupPass] = useState('');
+  const [backupBusy, setBackupBusy] = useState(false);
   const [statusMsg, setStatusMsg] = useState('');
   const [confirmReset, setConfirmReset] = useState(false);
   const [biometricSupported, setBiometricSupported] = useState<boolean | null>(null);
@@ -1962,12 +1971,148 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
     };
   };
 
-  const handleExportPlainJson = () => {
-    const blob = new Blob([JSON.stringify(buildSanitizedBackupPayload(), null, 2)], {
-      type: 'application/json;charset=utf-8',
-    });
-    triggerDownload(blob, `cattery-journal-export-${getLogicalTodayKey(state.customDayStart)}.json`);
-    notify(isEn ? 'Exported full JSON data file.' : 'ส่งออกไฟล์ข้อมูล JSON ทั้งหมดเรียบร้อยแล้ว');
+  const saveOrShareBackupFile = async (options: {
+    content: string;
+    filename: string;
+    mimeType?: string;
+    title: string;
+    dialogTitle: string;
+    text: string;
+  }): Promise<'shared' | 'saved_picker' | 'downloaded' | 'cancelled'> => {
+    const mimeType = options.mimeType || 'application/json;charset=utf-8';
+
+    // 1. Native Android / iOS (Capacitor): write to Cache via @capacitor/filesystem then open @capacitor/share
+    if (Capacitor.isNativePlatform()) {
+      const cachePath = `backups/${options.filename}`;
+      const writeRes = await Filesystem.writeFile({
+        path: cachePath,
+        data: options.content,
+        directory: Directory.Cache,
+        encoding: Encoding.UTF8,
+        recursive: true,
+      });
+      let fileUri = writeRes.uri;
+      try {
+        const uriRes = await Filesystem.getUri({
+          path: cachePath,
+          directory: Directory.Cache,
+        });
+        if (uriRes?.uri) fileUri = uriRes.uri;
+      } catch {
+        // Fall back to writeRes.uri
+      }
+      try {
+        await Share.share({
+          title: options.title,
+          text: options.text,
+          url: fileUri,
+          dialogTitle: options.dialogTitle,
+        });
+        return 'shared';
+      } catch (shareErr: any) {
+        const errMsg = String(shareErr?.message || shareErr || '');
+        if (/cancel|dismiss|abort/i.test(errMsg)) {
+          return 'cancelled';
+        }
+        // Fallback: save directly to Documents directory if Share sheet is unavailable
+        await Filesystem.writeFile({
+          path: `CatteryJournal/${options.filename}`,
+          data: options.content,
+          directory: Directory.Documents,
+          encoding: Encoding.UTF8,
+          recursive: true,
+        });
+        return 'saved_picker';
+      }
+    }
+
+    // 2. Web: File System Access API (Desktop Chrome/Edge) -> Blob + <a download> fallback
+    const blob = new Blob([options.content], { type: mimeType });
+    try {
+      const win = window as unknown as {
+        showSaveFilePicker?: (opts: {
+          suggestedName: string;
+          types: Array<{ description: string; accept: Record<string, string[]> }>;
+        }) => Promise<{
+          createWritable: () => Promise<{
+            write: (data: Blob) => Promise<void>;
+            close: () => Promise<void>;
+          }>;
+        }>;
+      };
+      if (win.showSaveFilePicker && mimeType.includes('json')) {
+        const handle = await win.showSaveFilePicker({
+          suggestedName: options.filename,
+          types: [
+            {
+              description: 'Cattery Journal Backup (.json)',
+              accept: { 'application/json': ['.json'] },
+            },
+          ],
+        });
+        const writable = await handle.createWritable();
+        await writable.write(blob);
+        await writable.close();
+        return 'saved_picker';
+      }
+    } catch (err: any) {
+      if (err?.name === 'AbortError') return 'cancelled';
+      // Cross-origin iframes or unsupported environments cleanly fall back to Blob download
+    }
+
+    triggerDownload(blob, options.filename);
+    return 'downloaded';
+  };
+
+  const handleExportPlainJson = async () => {
+    if (backupBusy) return;
+    setBackupBusy(true);
+    try {
+      const filename = `cattery-journal-export-${getLogicalTodayKey(state.customDayStart)}.json`;
+      const jsonString = JSON.stringify(buildSanitizedBackupPayload(), null, 2);
+      const outcome = await saveOrShareBackupFile({
+        content: jsonString,
+        filename,
+        title: isEn ? 'Cattery Journal Backup (.json)' : 'ไฟล์สำรองข้อมูล Cattery Journal (.json)',
+        dialogTitle: isEn ? 'Save or Share Backup (.json)' : 'บันทึกหรือแชร์ไฟล์สำรอง (.json)',
+        text: isEn
+          ? `Backup file ${filename}`
+          : `ไฟล์สำรองข้อมูล ${filename}`,
+      });
+      if (outcome === 'cancelled') return;
+      const msg =
+        outcome === 'shared'
+          ? isEn
+            ? `Backup file (${filename}) is ready to save or share.`
+            : `บันทึก/แชร์ไฟล์สำรอง (${filename}) เรียบร้อยแล้ว`
+          : outcome === 'saved_picker'
+          ? isEn
+            ? `Saved backup file (${filename}) successfully.`
+            : `บันทึกไฟล์สำรอง (${filename}) ลงเครื่องเรียบร้อยแล้ว`
+          : isEn
+          ? `Downloaded backup file (${filename}) successfully.`
+          : `บันทึกไฟล์สำรอง (${filename}) เรียบร้อยแล้ว`;
+      notify(msg);
+      onActionToast?.(
+        isEn ? 'Backup File Saved' : 'บันทึก/แชร์ไฟล์สำรองเรียบร้อยแล้ว',
+        msg
+      );
+    } catch (err: any) {
+      console.error('[CatteryBackup] Export plain JSON failed:', err);
+      const errMsg = toFriendlySettingsError(
+        err,
+        'ไม่สามารถสร้างหรือบันทึกไฟล์สำรอง (.json) ได้ กรุณาลองใหม่อีกครั้งค่ะ',
+        'Could not create or save the backup file (.json). Please try again.',
+        isEn
+      );
+      notify(errMsg);
+      onActionToast?.(
+        isEn ? 'Backup Export Failed' : 'บันทึกไฟล์สำรองไม่สำเร็จ',
+        errMsg
+      );
+    } finally {
+      setBackupBusy(false);
+    }
   };
 
   const handleExportCsv = () => {
@@ -2091,10 +2236,13 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
   const handleExportEncrypted = async () => {
     const cleanPass = backupPass.trim();
     if (cleanPass.length < 4) {
-      notify(
-        isEn
-          ? 'Please enter an encryption password of at least 4 characters.'
-          : 'กรุณาตั้งรหัสผ่านสำหรับเข้ารหัสไฟล์อย่างน้อย 4 ตัวอักษร'
+      const warnMsg = isEn
+        ? 'Please enter an encryption password of at least 4 characters (or leave blank for unencrypted backup).'
+        : 'กรุณาตั้งรหัสผ่านสำหรับเข้ารหัสไฟล์อย่างน้อย 4 ตัวอักษร (หรือเว้นว่างหากไม่ต้องการเข้ารหัส)';
+      notify(warnMsg);
+      onActionToast?.(
+        isEn ? 'Passphrase Too Short' : 'รหัสผ่านสั้นเกินไป',
+        warnMsg
       );
       return;
     }
@@ -2104,24 +2252,37 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
         cleanPass,
         state.language
       );
-      const blob = new Blob([encrypted], { type: 'application/json;charset=utf-8' });
-      triggerDownload(
-        blob,
-        `cattery-journal-encrypted-backup-${getLogicalTodayKey(state.customDayStart)}.json`
-      );
-      notify(
-        isEn
-          ? 'Exported AES-GCM encrypted backup file (unique salt & IV).'
-          : 'ส่งออกไฟล์สำรองข้อมูลแบบเข้ารหัส AES-GCM แล้ว (สุ่ม salt และ iv ใหม่ทุกครั้ง)'
+      const filename = `cattery-journal-encrypted-backup-${getLogicalTodayKey(state.customDayStart)}.json`;
+      const outcome = await saveOrShareBackupFile({
+        content: encrypted,
+        filename,
+        title: isEn ? 'Encrypted Cattery Journal Backup (.json)' : 'ไฟล์สำรองข้อมูลแบบเข้ารหัส (.json)',
+        dialogTitle: isEn ? 'Save or Share Encrypted Backup (.json)' : 'บันทึกหรือแชร์ไฟล์สำรองแบบเข้ารหัส (.json)',
+        text: isEn
+          ? `Encrypted backup ${filename}`
+          : `ไฟล์สำรองข้อมูลแบบเข้ารหัส ${filename}`,
+      });
+      if (outcome === 'cancelled') return;
+      const okMsg = isEn
+        ? `Saved AES-GCM encrypted backup (${filename}).`
+        : `บันทึก/แชร์ไฟล์สำรองแบบเข้ารหัส AES-GCM (${filename}) เรียบร้อยแล้ว`;
+      notify(okMsg);
+      onActionToast?.(
+        isEn ? 'Encrypted Backup Saved' : 'บันทึก/แชร์ไฟล์สำรองเรียบร้อยแล้ว',
+        okMsg
       );
     } catch (err: any) {
-      notify(
-        toFriendlySettingsError(
-          err,
-          'ไม่สามารถเข้ารหัสไฟล์สำรองได้ในโหมดเบราว์เซอร์นี้ (ต้องใช้งานผ่านการเชื่อมต่อที่ปลอดภัย)',
-          'Could not encrypt backup file in this browser (requires a secure connection).',
-          isEn
-        )
+      console.error('[CatteryBackup] Encrypted export failed:', err);
+      const errMsg = toFriendlySettingsError(
+        err,
+        'ไม่สามารถเข้ารหัสหรือบันทึกไฟล์สำรองได้ กรุณาลองเว้นรหัสผ่านว่างหรือลองใหม่อีกครั้งค่ะ',
+        'Could not encrypt or save the backup file. Try leaving the passphrase blank or try again.',
+        isEn
+      );
+      notify(errMsg);
+      onActionToast?.(
+        isEn ? 'Encrypted Backup Failed' : 'บันทึกไฟล์สำรองไม่สำเร็จ',
+        errMsg
       );
     }
   };
@@ -2454,83 +2615,77 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
   };
 
   const handleSaveToOtherCloudOrDevice = async () => {
-    const filename = `cattery-journal-backup-${getLogicalTodayKey(state.customDayStart)}.json`;
-    const jsonString = JSON.stringify(buildSanitizedBackupPayload(), null, 2);
-    const blob = new Blob([jsonString], { type: 'application/json;charset=utf-8' });
-
-    // Try Web Share API with file (great on mobile for iCloud Drive / OneDrive / Dropbox / Files)
     try {
-      const file = new File([blob], filename, { type: 'application/json' });
-      const nav = navigator as Navigator & {
-        canShare?: (data: { files?: File[] }) => boolean;
-      };
-      if (nav.share && nav.canShare?.({ files: [file] })) {
-        await nav.share({
-          title: 'Cattery Journal Backup',
-          files: [file],
-        });
-        notify(
-          isEn
-            ? 'Shared backup file to your chosen Cloud / Files app.'
-            : 'ส่งไฟล์สำรองไปยังคลาวด์หรือแอปไฟล์ในเครื่องเรียบร้อยแล้ว'
-        );
-        return;
-      }
+      const filename = `cattery-journal-backup-${getLogicalTodayKey(state.customDayStart)}.json`;
+      const jsonString = JSON.stringify(buildSanitizedBackupPayload(), null, 2);
+      const outcome = await saveOrShareBackupFile({
+        content: jsonString,
+        filename,
+        title: isEn ? 'Cattery Journal Backup (.json)' : 'ไฟล์สำรองข้อมูล Cattery Journal (.json)',
+        dialogTitle: isEn ? 'Save or Share Backup (.json)' : 'บันทึกหรือแชร์ไฟล์สำรอง (.json)',
+        text: isEn
+          ? `Backup file ${filename}`
+          : `ไฟล์สำรองข้อมูล ${filename}`,
+      });
+      if (outcome === 'cancelled') return;
+      const msg =
+        outcome === 'shared'
+          ? isEn
+            ? `Shared backup file (${filename}) to your chosen Files / Cloud app.`
+            : `บันทึก/แชร์ไฟล์สำรอง (${filename}) เรียบร้อยแล้ว`
+          : outcome === 'saved_picker'
+          ? isEn
+            ? `Saved backup (${filename}) to your device.`
+            : `บันทึกไฟล์สำรอง (${filename}) ลงเครื่องเรียบร้อยแล้ว`
+          : isEn
+          ? `Downloaded ${filename} to your device.`
+          : `ดาวน์โหลดไฟล์สำรอง ${filename} ลงเครื่องเรียบร้อยแล้ว`;
+      notify(msg);
+      onActionToast?.(
+        isEn ? 'Backup File Ready' : 'บันทึก/แชร์ไฟล์สำรองเรียบร้อยแล้ว',
+        msg
+      );
     } catch (err: any) {
-      if (err?.name === 'AbortError') return;
+      console.error('[CatteryBackup] Local backup save failed:', err);
+      const errMsg = toFriendlySettingsError(
+        err,
+        'ไม่สามารถบันทึกหรือแชร์ไฟล์สำรอง (.json) ได้ กรุณาตรวจสอบพื้นที่จัดเก็บแล้วลองใหม่อีกครั้งค่ะ',
+        'Could not save or share the backup file (.json). Please check storage space and try again.',
+        isEn
+      );
+      notify(errMsg);
+      onActionToast?.(
+        isEn ? 'Backup Save Failed' : 'บันทึกไฟล์สำรองไม่สำเร็จ',
+        errMsg
+      );
     }
-
-    // Try File System Access API (Desktop Chrome/Edge -> save straight to local folder / synced OneDrive / Dropbox / iCloud folder)
-    try {
-      const win = window as unknown as {
-        showSaveFilePicker?: (opts: {
-          suggestedName: string;
-          types: Array<{ description: string; accept: Record<string, string[]> }>;
-        }) => Promise<{
-          createWritable: () => Promise<{
-            write: (data: Blob) => Promise<void>;
-            close: () => Promise<void>;
-          }>;
-        }>;
-      };
-      if (win.showSaveFilePicker) {
-        const handle = await win.showSaveFilePicker({
-          suggestedName: filename,
-          types: [
-            {
-              description: 'Cattery Journal Backup (.json)',
-              accept: { 'application/json': ['.json'] },
-            },
-          ],
-        });
-        const writable = await handle.createWritable();
-        await writable.write(blob);
-        await writable.close();
-        notify(
-          isEn
-            ? `Saved backup (${filename}) to your chosen folder.`
-            : `บันทึกไฟล์สำรอง (${filename}) ลงโฟลเดอร์ที่เลือกเรียบร้อยแล้ว`
-        );
-        return;
-      }
-    } catch (err: any) {
-      if (err?.name === 'AbortError') return;
-    }
-
-    // Fallback standard browser download
-    triggerDownload(blob, filename);
-    notify(
-      isEn
-        ? `Downloaded ${filename} to your device. Move or upload it to iCloud, OneDrive, or Dropbox anytime.`
-        : `ดาวน์โหลดไฟล์ ${filename} ลงเครื่องแล้ว สามารถเก็บในเครื่องหรืออัปโหลดขึ้น iCloud / OneDrive / Dropbox ได้เลย`
-    );
   };
 
+  // Always 100% Free — works for both Free & Pro users on Web and Native Android
   const handleUnifiedLocalBackupSave = async () => {
-    if (backupPass.trim().length > 0) {
-      await handleExportEncrypted();
-    } else {
-      await handleSaveToOtherCloudOrDevice();
+    if (backupBusy) return;
+    setBackupBusy(true);
+    try {
+      if (backupPass.trim().length > 0) {
+        await handleExportEncrypted();
+      } else {
+        await handleSaveToOtherCloudOrDevice();
+      }
+    } catch (err: any) {
+      console.error('[CatteryBackup] Unified local backup failed:', err);
+      const errMsg = toFriendlySettingsError(
+        err,
+        'เกิดข้อผิดพลาดขณะสร้างไฟล์สำรอง กรุณาลองใหม่อีกครั้งค่ะ',
+        'Something went wrong while creating the backup file. Please try again.',
+        isEn
+      );
+      notify(errMsg);
+      onActionToast?.(
+        isEn ? 'Backup Save Failed' : 'บันทึกไฟล์สำรองไม่สำเร็จ',
+        errMsg
+      );
+    } finally {
+      setBackupBusy(false);
     }
   };
 
@@ -5158,16 +5313,25 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                         <button
                           type="button"
-                          onClick={handleUnifiedLocalBackupSave}
-                          className="min-h-[44px] px-4 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-sm font-medium flex items-center justify-center gap-2 whitespace-nowrap transition-colors"
+                          disabled={backupBusy}
+                          onClick={() => void handleUnifiedLocalBackupSave()}
+                          className="min-h-[44px] px-4 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-sm font-medium flex items-center justify-center gap-2 whitespace-nowrap disabled:opacity-60 transition-colors"
                         >
-                          {backupPass.trim().length > 0 ? (
+                          {backupBusy ? (
+                            <RefreshCw className="w-4 h-4 shrink-0 animate-spin" />
+                          ) : backupPass.trim().length > 0 ? (
                             <Lock className="w-4 h-4 shrink-0" />
                           ) : (
                             <Share2 className="w-4 h-4 shrink-0" />
                           )}
                           <span>
-                            {isEn ? 'Save Backup (.json)' : 'บันทึกไฟล์สำรอง (.json)'}
+                            {backupBusy
+                              ? isEn
+                                ? 'Preparing Backup...'
+                                : 'กำลังเตรียมไฟล์...'
+                              : isEn
+                              ? 'Save Backup (.json)'
+                              : 'บันทึกไฟล์สำรอง (.json)'}
                           </span>
                         </button>
                         <label className="min-h-[44px] px-4 rounded-xl border border-black/15 dark:border-white/15 hover:border-[#2F6B4F] bg-white dark:bg-[#101714] text-[#1A2620] dark:text-white text-sm font-medium flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer transition-colors">
@@ -6114,11 +6278,24 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                       <button
                         type="button"
-                        onClick={handleExportPlainJson}
-                        className="min-h-[44px] px-3 rounded-xl bg-[#2F6B4F] text-white text-xs font-medium flex items-center justify-center gap-1.5 hover:bg-[#25573F]"
+                        disabled={backupBusy}
+                        onClick={() => void handleExportPlainJson()}
+                        className="min-h-[44px] px-3 rounded-xl bg-[#2F6B4F] text-white text-xs font-medium flex items-center justify-center gap-1.5 hover:bg-[#25573F] disabled:opacity-60 transition-colors"
                       >
-                        <Download className="w-3.5 h-3.5" />
-                        <span>{isEn ? 'JSON Backup (Free)' : 'สำรองข้อมูล JSON (ฟรี)'}</span>
+                        {backupBusy ? (
+                          <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <Download className="w-3.5 h-3.5" />
+                        )}
+                        <span>
+                          {backupBusy
+                            ? isEn
+                              ? 'Preparing...'
+                              : 'กำลังเตรียมไฟล์...'
+                            : isEn
+                            ? 'JSON Backup (Free)'
+                            : 'สำรองข้อมูล JSON (ฟรี)'}
+                        </span>
                       </button>
                       <button
                         type="button"
