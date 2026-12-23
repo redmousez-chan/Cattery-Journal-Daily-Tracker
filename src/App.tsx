@@ -6248,7 +6248,7 @@ export default function App() {
               : 'เพิ่มรายการด่วน'
           }
           aria-expanded={fabOpen}
-          className="w-14 h-14 rounded-full bg-[#2F6B4F] text-white shadow-xl hover:bg-[#25573F] transition-transform active:scale-95 flex items-center justify-center"
+          className="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-[#2F6B4F] text-white shadow-xl hover:bg-[#25573F] transition-transform active:scale-95 flex items-center justify-center"
         >
           <Plus
             className={`w-6 h-6 transition-transform duration-200 ${fabOpen ? 'rotate-45' : ''}`}

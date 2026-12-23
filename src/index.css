@@ -7,15 +7,15 @@
   --font-mono: "Anuphan", ui-monospace, SFMono-Regular, monospace;
   --text-xs: 0.8rem;
   --text-xs--line-height: 1.55;
-  --text-sm: 0.91rem;
+  --text-sm: 0.92rem;
   --text-sm--line-height: 1.55;
-  --text-base: 1.03rem;
+  --text-base: 1.02rem;
   --text-base--line-height: 1.55;
-  --text-lg: 1.15rem;
+  --text-lg: 1.14rem;
   --text-lg--line-height: 1.4;
-  --text-xl: 1.28rem;
+  --text-xl: 1.26rem;
   --text-xl--line-height: 1.4;
-  --text-2xl: 1.52rem;
+  --text-2xl: 1.46rem;
   --text-2xl--line-height: 1.4;
 }
 
@@ -35,7 +35,6 @@
 
   .font-brand {
     font-family: var(--font-brand);
-    font-size-adjust: 0.545;
     line-height: 1.4;
   }
 
@@ -79,7 +78,7 @@
 
   html {
     font-family: var(--font-sans);
-    font-size: 114%;
+    font-size: 19px;
     scroll-behavior: smooth;
     width: 100%;
     max-width: 100%;
@@ -92,20 +91,20 @@
   :root[data-font-size="normal"],
   :root[data-font-size="large"],
   :root[data-font-size="xlarge"] {
-    font-size: 114%;
+    font-size: 19px;
   }
 
   :root[data-font-size="xxlarge"],
   :root[data-font-size="elderly"],
   :root[data-ui-mode="senior"] {
-    font-size: 132%;
+    font-size: 22px;
   }
 
   body,
   #root {
     font-family: var(--font-sans);
+    font-size: 1rem;
     font-weight: 400;
-    font-size-adjust: 0.56;
     letter-spacing: 0.004em;
     line-height: 1.55;
     width: 100%;
@@ -117,6 +116,7 @@
 
   p {
     font-family: var(--font-sans);
+    font-size: 1em;
     line-height: 1.55;
   }
 
@@ -132,7 +132,6 @@
   h3 {
     font-family: var(--font-display);
     font-weight: 700;
-    font-size-adjust: 0.545;
     letter-spacing: -0.01em;
     line-height: 1.4;
     text-wrap: balance;
@@ -191,8 +190,39 @@
 .font-display,
 .font-cat {
   font-family: var(--font-display);
-  font-size-adjust: 0.545;
   line-height: 1.4;
+}
+
+/* Normal-mode optical height lift (~12%) for hardcoded px utility classes so Anuphan matches Sarabun height app-wide */
+:root:not([data-ui-mode="senior"]) :is(main, [role="dialog"]) .text-\[12px\]:not([data-senior-keep-size]):not([data-font-picker-card] *) {
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+:root:not([data-ui-mode="senior"]) :is(main, [role="dialog"]) .text-\[13px\]:not([data-senior-keep-size]):not([data-font-picker-card] *) {
+  font-size: 14.5px;
+  line-height: 1.55;
+}
+
+:root:not([data-ui-mode="senior"]) :is(main, [role="dialog"]) .text-\[14px\]:not([data-senior-keep-size]):not([data-font-picker-card] *) {
+  font-size: 16px;
+  line-height: 1.55;
+}
+
+:root:not([data-ui-mode="senior"]) :is(main, [role="dialog"]) .text-\[15px\]:not([data-senior-keep-size]):not([data-font-picker-card] *),
+:root:not([data-ui-mode="senior"]) :is(main, [role="dialog"]) .text-\[15\.5px\]:not([data-senior-keep-size]):not([data-font-picker-card] *) {
+  font-size: 17px;
+  line-height: 1.55;
+}
+
+:root:not([data-ui-mode="senior"]) :is(main, [role="dialog"]) .text-\[16px\]:not([data-senior-keep-size]):not([data-font-picker-card] *) {
+  font-size: 18px;
+  line-height: 1.55;
+}
+
+:root:not([data-ui-mode="senior"]) :is(main, [role="dialog"]) .text-\[17px\]:not([data-senior-keep-size]):not([data-font-picker-card] *) {
+  font-size: 19px;
+  line-height: 1.5;
 }
 
 .font-mono-num {
@@ -1275,7 +1305,13 @@
   display: block;
 }
 
-/* True +20–25% readable typography scale across ALL text tiers (scaled above 114% normal base) */
+/* True +18–25% readable typography scale across ALL text tiers (22px Senior root vs 19px Normal root) */
+@media (max-width: 390px) {
+  :root[data-ui-mode="senior"] main {
+    padding-inline: 10px;
+  }
+}
+
 :root[data-ui-mode="senior"] main .text-\[9px\]:not([data-senior-keep-size]),
 :root[data-ui-mode="senior"] main .text-\[10px\]:not([data-senior-keep-size]),
 :root[data-ui-mode="senior"] main .text-\[10\.5px\]:not([data-senior-keep-size]),
@@ -1288,13 +1324,13 @@
 :root[data-ui-mode="senior"] [role="dialog"] .text-\[11px\]:not([data-senior-keep-size]),
 :root[data-ui-mode="senior"] [role="dialog"] .text-\[12px\]:not([data-senior-keep-size]),
 :root[data-ui-mode="senior"] [role="dialog"] .text-xs:not([data-senior-keep-size]) {
-  font-size: 18px !important;
+  font-size: 18.5px !important;
   line-height: 1.55;
 }
 
 :root[data-ui-mode="senior"] main .text-\[13px\]:not([data-senior-keep-size]),
 :root[data-ui-mode="senior"] [role="dialog"] .text-\[13px\]:not([data-senior-keep-size]) {
-  font-size: 19px !important;
+  font-size: 19.5px !important;
   line-height: 1.55;
 }
 
@@ -1302,7 +1338,7 @@
 :root[data-ui-mode="senior"] main .text-sm:not([data-senior-keep-size]),
 :root[data-ui-mode="senior"] [role="dialog"] .text-\[14px\]:not([data-senior-keep-size]),
 :root[data-ui-mode="senior"] [role="dialog"] .text-sm:not([data-senior-keep-size]) {
-  font-size: 20px !important;
+  font-size: 20.5px !important;
   line-height: 1.55;
 }
 
@@ -1310,7 +1346,7 @@
 :root[data-ui-mode="senior"] main .text-\[15\.5px\]:not([data-senior-keep-size]),
 :root[data-ui-mode="senior"] [role="dialog"] .text-\[15px\]:not([data-senior-keep-size]),
 :root[data-ui-mode="senior"] [role="dialog"] .text-\[15\.5px\]:not([data-senior-keep-size]) {
-  font-size: 21px !important;
+  font-size: 21.5px !important;
   line-height: 1.55;
 }
 
@@ -1318,13 +1354,13 @@
 :root[data-ui-mode="senior"] main .text-base:not([data-senior-keep-size]),
 :root[data-ui-mode="senior"] [role="dialog"] .text-\[16px\]:not([data-senior-keep-size]),
 :root[data-ui-mode="senior"] [role="dialog"] .text-base:not([data-senior-keep-size]) {
-  font-size: 22px !important;
+  font-size: 22.5px !important;
   line-height: 1.55;
 }
 
 :root[data-ui-mode="senior"] main .text-\[17px\]:not([data-senior-keep-size]),
 :root[data-ui-mode="senior"] [role="dialog"] .text-\[17px\]:not([data-senior-keep-size]) {
-  font-size: 23px !important;
+  font-size: 23.5px !important;
   line-height: 1.5;
 }
 
@@ -1336,7 +1372,7 @@
 :root[data-ui-mode="senior"] [role="dialog"] .text-\[18\.5px\]:not([data-senior-keep-size]),
 :root[data-ui-mode="senior"] [role="dialog"] .text-\[19px\]:not([data-senior-keep-size]),
 :root[data-ui-mode="senior"] [role="dialog"] .text-lg:not([data-senior-keep-size]) {
-  font-size: 23.5px !important;
+  font-size: 25px !important;
   line-height: 1.4;
 }
 
@@ -1344,7 +1380,7 @@
 :root[data-ui-mode="senior"] main .text-xl:not([data-senior-keep-size]),
 :root[data-ui-mode="senior"] [role="dialog"] .text-\[20px\]:not([data-senior-keep-size]),
 :root[data-ui-mode="senior"] [role="dialog"] .text-xl:not([data-senior-keep-size]) {
-  font-size: 25.5px !important;
+  font-size: 27px !important;
   line-height: 1.4;
 }
 
@@ -1352,13 +1388,13 @@
 :root[data-ui-mode="senior"] main .text-2xl:not([data-senior-keep-size]),
 :root[data-ui-mode="senior"] [role="dialog"] .text-\[22px\]:not([data-senior-keep-size]),
 :root[data-ui-mode="senior"] [role="dialog"] .text-2xl:not([data-senior-keep-size]) {
-  font-size: 27px !important;
+  font-size: 29.5px !important;
   line-height: 1.4;
 }
 
 :root[data-ui-mode="senior"] main .text-\[24px\]:not([data-senior-keep-size]),
 :root[data-ui-mode="senior"] [role="dialog"] .text-\[24px\]:not([data-senior-keep-size]) {
-  font-size: 29px !important;
+  font-size: 31px !important;
   line-height: 1.38;
 }
 
