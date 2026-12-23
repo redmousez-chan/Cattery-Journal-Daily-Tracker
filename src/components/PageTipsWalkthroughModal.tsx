@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Check, RotateCcw, X } from 'lucide-react';
 import { getSisterAvatarUrl } from '../data/githubAssets';
 import { PAGE_TIPS_LIST, resetAllPageTips } from '../utils/pageTips';
@@ -11,6 +11,8 @@ interface PageTipsWalkthroughModalProps {
   onResetTipsDone?: () => void;
 }
 
+const SWIPE_THRESHOLD_PX = 50;
+
 export const PageTipsWalkthroughModal: React.FC<PageTipsWalkthroughModalProps> = ({
   isOpen,
   onClose,
@@ -21,14 +23,22 @@ export const PageTipsWalkthroughModal: React.FC<PageTipsWalkthroughModalProps> =
   const totalSteps = PAGE_TIPS_LIST.length;
 
   const [stepIndex, setStepIndex] = useState(0);
+  const [slideDirection, setSlideDirection] = useState<'next' | 'prev' | null>(null);
   const [avatarFailed, setAvatarFailed] = useState(false);
+  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
 
   useEffect(() => {
     if (isOpen) {
       setStepIndex(0);
+      setSlideDirection(null);
       setAvatarFailed(false);
+      touchStartRef.current = null;
     }
   }, [isOpen]);
+
+  useEffect(() => {
+    setAvatarFailed(false);
+  }, [stepIndex]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -36,8 +46,10 @@ export const PageTipsWalkthroughModal: React.FC<PageTipsWalkthroughModalProps> =
       if (e.key === 'Escape') {
         onClose();
       } else if (e.key === 'ArrowRight') {
+        setSlideDirection('next');
         setStepIndex((prev) => Math.min(totalSteps - 1, prev + 1));
       } else if (e.key === 'ArrowLeft') {
+        setSlideDirection('prev');
         setStepIndex((prev) => Math.max(0, prev - 1));
       }
     };
@@ -61,22 +73,69 @@ export const PageTipsWalkthroughModal: React.FC<PageTipsWalkthroughModalProps> =
   const isLast = stepIndex === totalSteps - 1;
   const progressPct = Math.round(((stepIndex + 1) / totalSteps) * 100);
 
+  const goToStep = (targetIdx: number) => {
+    const clamped = Math.max(0, Math.min(totalSteps - 1, targetIdx));
+    if (clamped === stepIndex) return;
+    setSlideDirection(clamped > stepIndex ? 'next' : 'prev');
+    setStepIndex(clamped);
+  };
+
   const handleNext = () => {
     if (isLast) {
       onClose();
       return;
     }
-    setStepIndex((prev) => Math.min(totalSteps - 1, prev + 1));
+    goToStep(stepIndex + 1);
   };
 
   const handlePrev = () => {
-    setStepIndex((prev) => Math.max(0, prev - 1));
+    goToStep(stepIndex - 1);
+  };
+
+  const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (e.touches.length !== 1) {
+      touchStartRef.current = null;
+      return;
+    }
+    const touch = e.touches[0];
+    touchStartRef.current = { x: touch.clientX, y: touch.clientY };
+  };
+
+  const handleTouchEnd = (e: React.TouchEvent<HTMLDivElement>) => {
+    const start = touchStartRef.current;
+    touchStartRef.current = null;
+    if (!start || e.changedTouches.length === 0) return;
+
+    const touch = e.changedTouches[0];
+    const deltaX = touch.clientX - start.x;
+    const deltaY = touch.clientY - start.y;
+
+    if (Math.abs(deltaX) > SWIPE_THRESHOLD_PX && Math.abs(deltaX) > Math.abs(deltaY)) {
+      if (deltaX < 0) {
+        // Swipe left → next page (clamped at totalSteps)
+        goToStep(stepIndex + 1);
+      } else {
+        // Swipe right → previous page (clamped at page 1)
+        goToStep(stepIndex - 1);
+      }
+    }
+  };
+
+  const handleTouchCancel = () => {
+    touchStartRef.current = null;
   };
 
   const handleResetTips = () => {
     resetAllPageTips();
     onResetTipsDone?.();
   };
+
+  const slideAnimClass =
+    slideDirection === 'next'
+      ? 'guide-slide-in-right'
+      : slideDirection === 'prev'
+      ? 'guide-slide-in-left'
+      : '';
 
   return (
     <div
@@ -128,55 +187,63 @@ export const PageTipsWalkthroughModal: React.FC<PageTipsWalkthroughModalProps> =
           </div>
         </div>
 
-        {/* Scrollable Body */}
-        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 sm:px-5 py-4 sm:py-5 space-y-4">
-          {/* Page Header */}
-          <div className="flex items-center gap-3 min-w-0">
-            <div
-              aria-hidden="true"
-              className="w-12 h-12 rounded-2xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/12 flex items-center justify-center text-2xl shrink-0 shadow-2xs"
-            >
-              {currentTip.emoji}
-            </div>
-            <div className="min-w-0 flex-1">
-              <div className="text-xs font-semibold text-[#2F6B4F] dark:text-[#7AC49D] tabular-nums">
-                {stepIndex + 1} / {totalSteps}
-              </div>
-              <h3 className="text-lg sm:text-xl font-bold text-[#1A2620] dark:text-white leading-snug whitespace-normal break-words">
-                {isEn ? currentTip.pageNameEn : currentTip.pageNameTh}
-              </h3>
-            </div>
-          </div>
-
-          {/* Big Sister Guidance Card */}
-          <div className="rounded-3xl bg-[#FFF8F2] dark:bg-[#231B16] border border-[#ECCFB9]/85 dark:border-[#C27848]/35 p-4 sm:p-5 space-y-3">
+        {/* Scrollable Body (touch-pan-y preserves vertical scroll while enabling horizontal swipe) */}
+        <div
+          onTouchStart={handleTouchStart}
+          onTouchEnd={handleTouchEnd}
+          onTouchCancel={handleTouchCancel}
+          className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain touch-pan-y px-4 sm:px-5 py-4 sm:py-5 space-y-4"
+        >
+          {/* Animated Slide Content */}
+          <div key={currentTip.id} className={`space-y-4 ${slideAnimClass}`}>
+            {/* Page Header */}
             <div className="flex items-center gap-3 min-w-0">
-              {avatarFailed ? (
-                <div
-                  aria-hidden="true"
-                  className="w-12 h-12 rounded-2xl bg-[#F5E0CE] dark:bg-[#3A291F] text-[#9C4E26] dark:text-[#F4B891] border border-black/10 flex items-center justify-center text-xl shrink-0"
-                >
-                  {currentTip.emoji}
-                </div>
-              ) : (
-                <img
-                  src={getSisterAvatarUrl({ pose: currentTip.pose })}
-                  alt={isEn ? 'Daily Sister' : 'พี่สาวประจำวัน'}
-                  referrerPolicy="no-referrer"
-                  onError={() => setAvatarFailed(true)}
-                  className="w-12 h-12 rounded-2xl object-cover border border-black/10 dark:border-white/15 shrink-0"
-                />
-              )}
+              <div
+                aria-hidden="true"
+                className="w-12 h-12 rounded-2xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/12 flex items-center justify-center text-2xl shrink-0 shadow-2xs"
+              >
+                {currentTip.emoji}
+              </div>
               <div className="min-w-0 flex-1">
-                <div className="text-sm font-bold text-[#9C4E26] dark:text-[#F4B891] leading-snug whitespace-normal break-words">
-                  {isEn ? currentTip.titleEn : currentTip.titleTh}
+                <div className="text-xs font-semibold text-[#2F6B4F] dark:text-[#7AC49D] tabular-nums">
+                  {stepIndex + 1} / {totalSteps}
                 </div>
+                <h3 className="text-lg sm:text-xl font-bold text-[#1A2620] dark:text-white leading-snug whitespace-normal break-words">
+                  {isEn ? currentTip.pageNameEn : currentTip.pageNameTh}
+                </h3>
               </div>
             </div>
 
-            <p className="text-sm sm:text-base text-[#24302A] dark:text-[#E4ECE7] leading-relaxed whitespace-normal break-words">
-              {isEn ? currentTip.bodyEn : currentTip.bodyTh}
-            </p>
+            {/* Big Sister Guidance Card */}
+            <div className="rounded-3xl bg-[#FFF8F2] dark:bg-[#231B16] border border-[#ECCFB9]/85 dark:border-[#C27848]/35 p-4 sm:p-5 space-y-3">
+              <div className="flex items-center gap-3 min-w-0">
+                {avatarFailed ? (
+                  <div
+                    aria-hidden="true"
+                    className="w-12 h-12 rounded-2xl bg-[#F5E0CE] dark:bg-[#3A291F] text-[#9C4E26] dark:text-[#F4B891] border border-black/10 flex items-center justify-center text-xl shrink-0"
+                  >
+                    {currentTip.emoji}
+                  </div>
+                ) : (
+                  <img
+                    src={getSisterAvatarUrl({ pose: currentTip.pose })}
+                    alt={isEn ? 'Daily Sister' : 'พี่สาวประจำวัน'}
+                    referrerPolicy="no-referrer"
+                    onError={() => setAvatarFailed(true)}
+                    className="w-12 h-12 rounded-2xl object-cover border border-black/10 dark:border-white/15 shrink-0"
+                  />
+                )}
+                <div className="min-w-0 flex-1">
+                  <div className="text-sm font-bold text-[#9C4E26] dark:text-[#F4B891] leading-snug whitespace-normal break-words">
+                    {isEn ? currentTip.titleEn : currentTip.titleTh}
+                  </div>
+                </div>
+              </div>
+
+              <p className="text-sm sm:text-base text-[#24302A] dark:text-[#E4ECE7] leading-relaxed whitespace-normal break-words">
+                {isEn ? currentTip.bodyEn : currentTip.bodyTh}
+              </p>
+            </div>
           </div>
 
           {/* Interactive Step Jump Dots */}
@@ -194,7 +261,7 @@ export const PageTipsWalkthroughModal: React.FC<PageTipsWalkthroughModalProps> =
                   role="tab"
                   aria-selected={active}
                   aria-label={`${idx + 1}. ${isEn ? item.pageNameEn : item.pageNameTh}`}
-                  onClick={() => setStepIndex(idx)}
+                  onClick={() => goToStep(idx)}
                   className={`min-h-[36px] min-w-[36px] px-2.5 rounded-xl text-xs font-semibold tabular-nums transition-colors cursor-pointer ${
                     active
                       ? 'bg-[#2F6B4F] text-white shadow-xs'

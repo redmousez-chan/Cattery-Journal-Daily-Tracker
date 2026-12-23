@@ -64,6 +64,7 @@ export interface ResolvedFamilyMemberStatus {
   member: FamilyMemberProfile;
   isSelf: boolean;
   isTodayFresh: boolean;
+  hasCheckedInToday: boolean;
   canShowMood: boolean;
   canShowRestDay: boolean;
   moodEmoji?: string;
@@ -79,7 +80,17 @@ function isMemberStatusForToday(member: FamilyMemberProfile, todayKey: string): 
     return member.todayDate === todayKey;
   }
   if (member.lastActiveAt && member.lastActiveAt.length >= 10) {
-    return member.lastActiveAt.slice(0, 10) === todayKey;
+    return getLocalDateKeyFromIso(member.lastActiveAt) === todayKey;
+  }
+  return false;
+}
+
+export function isMemberActiveToday(member: FamilyMemberProfile, todayKey: string): boolean {
+  if (member.todayDate && member.todayDate === todayKey) {
+    return true;
+  }
+  if (member.lastActiveAt && member.lastActiveAt.length >= 10) {
+    return getLocalDateKeyFromIso(member.lastActiveAt) === todayKey;
   }
   return false;
 }
@@ -93,6 +104,7 @@ export function resolveFamilyMemberTodayStatus(
   const isEn = language === 'en';
   const isSelf = Boolean(currentUid && member.uid === currentUid);
   const isTodayFresh = isMemberStatusForToday(member, todayKey);
+  const hasCheckedInToday = isSelf || isMemberActiveToday(member, todayKey);
   const shareMood = Boolean(member.privacy?.shareMood);
   const shareRestDay = Boolean(member.privacy?.shareRestDay);
 
@@ -122,6 +134,7 @@ export function resolveFamilyMemberTodayStatus(
     member,
     isSelf,
     isTodayFresh,
+    hasCheckedInToday,
     canShowMood,
     canShowRestDay: shareRestDay,
     moodEmoji,

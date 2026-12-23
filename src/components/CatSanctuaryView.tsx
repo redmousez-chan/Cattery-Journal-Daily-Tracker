@@ -88,6 +88,8 @@ import {
   getSceneDepthZIndex,
 } from '../data/githubAssets';
 import { getT } from '../data/i18n';
+import { CAT_TOY_META, resolveCatToyType } from '../data/catToys';
+import { CatToyOverlay } from './CatToyOverlay';
 import { resolveCatDisplayProfile } from '../utils/catDisplay';
 import { UnifiedCatAvatar } from './UnifiedCatAvatar';
 import { PageTipBanner } from './PageTipBanner';
@@ -387,6 +389,39 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
   const [editingName, setEditingName] = useState(false);
   const [draftName, setDraftName] = useState('');
   const [highlightedFeedCatId, setHighlightedFeedCatId] = useState<string | null>(null);
+  const [toyGameActive, setToyGameActive] = useState(false);
+  const [toyFunScore, setToyFunScore] = useState(0);
+  const [toyPointerPos, setToyPointerPos] = useState<{ x: number; y: number }>({ x: 64, y: 36 });
+  const [toyCatState, setToyCatState] = useState<{
+    x: number;
+    jumpY: number;
+    facing: 1 | -1;
+    tilt: number;
+    leanDeg: number;
+    pounceSquash: boolean;
+    rollDeg: number;
+    bounceTick: number;
+  }>({
+    x: 50,
+    jumpY: 0,
+    facing: 1,
+    tilt: 0,
+    leanDeg: 0,
+    pounceSquash: false,
+    rollDeg: 0,
+    bounceTick: 0,
+  });
+  const [toySparkles, setToySparkles] = useState<
+    Array<{ id: number; x: number; y: number; emoji: string }>
+  >([]);
+  const toyStageRef = useRef<HTMLDivElement | null>(null);
+  const toyLastPointerRef = useRef<{ x: number; y: number; time: number } | null>(null);
+  const toyCatXRef = useRef<number>(50);
+  const toyLastNearEffectRef = useRef<number>(0);
+  const toyScoreAccumRef = useRef<number>(0);
+  const toyCompletedRef = useRef<boolean>(false);
+  const toyJumpResetTimerRef = useRef<number | null>(null);
+  const toySparkleSeqRef = useRef<number>(0);
   const focusScrollTimerRef = useRef<number | null>(null);
   const focusAnimTimerRef = useRef<number | null>(null);
   const focusHighlightTimerRef = useRef<number | null>(null);
@@ -400,6 +435,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
       if (focusHighlightTimerRef.current) window.clearTimeout(focusHighlightTimerRef.current);
       if (feedRoomAnimTimerRef.current) window.clearTimeout(feedRoomAnimTimerRef.current);
       if (cardBubbleTimerRef.current) window.clearTimeout(cardBubbleTimerRef.current);
+      if (toyJumpResetTimerRef.current) window.clearTimeout(toyJumpResetTimerRef.current);
     };
   }, []);
 
@@ -549,7 +585,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
   };
 
   const handleDetailSwipeStart = (e: React.TouchEvent<HTMLDivElement>) => {
-    if (displayCats.length <= 1 || editingName) return;
+    if (displayCats.length <= 1 || editingName || toyGameActive) return;
     const touch = e.touches[0];
     if (!touch) return;
     detailSwipeStartRef.current = { x: touch.clientX, y: touch.clientY };
@@ -558,7 +594,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
   const handleDetailSwipeEnd = (e: React.TouchEvent<HTMLDivElement>) => {
     const start = detailSwipeStartRef.current;
     detailSwipeStartRef.current = null;
-    if (!start || displayCats.length <= 1 || editingName) return;
+    if (!start || displayCats.length <= 1 || editingName || toyGameActive) return;
     const touch = e.changedTouches[0];
     if (!touch) return;
     const dx = touch.clientX - start.x;
@@ -738,6 +774,29 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
     ? getBondingInfo(activeCat.bondingXp ?? 0)
     : null;
   const effectiveTreatBank = activeCat?.isSecret ? sharedTreats : activeCatFood;
+  const activeCatToyType = resolveCatToyType(activeCat);
+  const activeCatToyMeta = CAT_TOY_META[activeCatToyType];
+
+  useEffect(() => {
+    setToyGameActive(false);
+    setToyFunScore(0);
+    setToySparkles([]);
+    toyLastPointerRef.current = null;
+    toyCatXRef.current = 50;
+    toyLastNearEffectRef.current = 0;
+    toyScoreAccumRef.current = 0;
+    toyCompletedRef.current = false;
+    setToyCatState({
+      x: 50,
+      jumpY: 0,
+      facing: 1,
+      tilt: 0,
+      leanDeg: 0,
+      pounceSquash: false,
+      rollDeg: 0,
+      bounceTick: 0,
+    });
+  }, [activeCat?.id, catDetailModalOpen]);
 
   const [autoIdlePose, setAutoIdlePose] = useState<CatAnimState>('idle');
 
@@ -901,8 +960,31 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
     );
   };
 
-  const handlePlayWithToy = () => {
-    if (!activeCat || !activeCat.unlocked || activeCatCare?.isRunaway) return;
+  const finishToyMiniGame = () => {
+    if (!activeCat || toyCompletedRef.current) return;
+    toyCompletedRef.current = true;
+    setToyGameActive(false);
+    setToyFunScore(0);
+    setToySparkles([]);
+    toyLastPointerRef.current = null;
+    toyScoreAccumRef.current = 0;
+    if (toyJumpResetTimerRef.current) {
+      window.clearTimeout(toyJumpResetTimerRef.current);
+      toyJumpResetTimerRef.current = null;
+    }
+    toyCatXRef.current = 50;
+    toyLastNearEffectRef.current = 0;
+    setToyCatState({
+      x: 50,
+      jumpY: 0,
+      facing: 1,
+      tilt: 0,
+      leanDeg: 0,
+      pounceSquash: false,
+      rollDeg: 0,
+      bounceTick: 0,
+    });
+
     const prevScore = getCatBodyScore(activeCat);
     if (onPlayWithCat) {
       onPlayWithCat(activeCat.id);
@@ -911,25 +993,28 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
     }
     const nextTick = Date.now();
     setFeedHeartBurst({ catId: activeCat.id, tick: nextTick });
+
+    const toyMeta = CAT_TOY_META[resolveCatToyType(activeCat)];
     const playSpeech = isEn
       ? prevScore > 75
-        ? 'Zoomies! So fun burning off those extra treats 🧶'
-        : 'Yay! Playing with toys is the best 🧶'
+        ? toyMeta.thanksChubbyEn
+        : toyMeta.thanksEn
       : prevScore > 75
-      ? 'เย้~ วิ่งไล่ไม้ตกแมวสนุกมาก พุงยุบลงเลย! 🧶'
-      : 'เย้~ เล่นของเล่นสนุกจัง! วิ่งออกกำลังกายกัน 🧶';
+      ? toyMeta.thanksChubbyTh
+      : toyMeta.thanksTh;
+
     setSpeechBubble({ catId: activeCat.id, text: playSpeech });
     setCardFeedBubble({ catId: activeCat.id, tick: nextTick, text: playSpeech });
     if (speechTimerRef.current) window.clearTimeout(speechTimerRef.current);
     speechTimerRef.current = window.setTimeout(() => {
       setSpeechBubble((prev) => (prev?.catId === activeCat.id ? null : prev));
       speechTimerRef.current = null;
-    }, 3200);
+    }, 3400);
     if (cardBubbleTimerRef.current) window.clearTimeout(cardBubbleTimerRef.current);
     cardBubbleTimerRef.current = window.setTimeout(() => {
       setCardFeedBubble((prev) => (prev?.tick === nextTick ? null : prev));
       cardBubbleTimerRef.current = null;
-    }, 3200);
+    }, 3400);
 
     const drop = activeCat.isSecret
       ? 0
@@ -941,21 +1026,24 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
       ? Math.min(3, prevScore - 30)
       : 0;
 
+    const toyLabel = isEn ? toyMeta.nameEn : toyMeta.nameTh;
     const msg = activeCat.isSecret
       ? isEn
-        ? `Sparkle play~ ${activeCat.name} had a blast! (+Bond)`
-        : `เล่นสนุกมาก~ ${activeCat.name} แฮปปี้สุดๆ (+แต้มความผูกพัน)`
+        ? `${toyMeta.emoji} ${activeCat.name} loved playing with ${toyLabel}! (+Bond)`
+        : `${toyMeta.emoji} ${activeCat.name} เล่น${toyLabel}อย่างมีความสุข (+แต้มความผูกพัน)`
       : drop > 0
       ? isEn
-        ? `Great exercise! ${activeCat.name} got fitter (-${drop} Body Score · +10 Happiness)`
-        : `ออกกำลังกายสนุกมาก! ${activeCat.name} หุ่นฟิตขึ้น (-${drop} คะแนนรูปร่าง · +10 ความสุข)`
+        ? `Great exercise with ${toyLabel}! (-${drop} Body Score · +10 Happiness)`
+        : `เล่น${toyLabel}สนุกมาก! ${activeCat.name} หุ่นฟิตขึ้น (-${drop} รูปร่าง · +10 ความสุข)`
       : isEn
-      ? `Fun playtime! ${activeCat.name} is super happy (+10 Happiness)`
-      : `เล่นของเล่นสนุกมาก! ${activeCat.name} อารมณ์ดีสุดๆ (+10 ความสุข)`;
+      ? `Fun playtime with ${toyLabel}! (+10 Happiness)`
+      : `เล่น${toyLabel}สนุกมาก! ${activeCat.name} อารมณ์ดีสุดๆ (+10 ความสุข)`;
 
-    triggerReaction('playing', msg);
+    triggerReaction('happy', msg);
     onActionToast?.(
-      isEn ? `Played with ${activeCat.name} 🧶` : `เล่นของเล่นกับ ${activeCat.name} แล้ว 🧶`,
+      isEn
+        ? `Played ${toyLabel} with ${activeCat.name} ${toyMeta.emoji}`
+        : `เล่น${toyLabel}กับ ${activeCat.name} แล้ว ${toyMeta.emoji}`,
       drop > 0
         ? isEn
           ? `Body Score -${drop} · Happiness +10`
@@ -964,6 +1052,208 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
         ? 'Happiness +10'
         : 'ความสุข +10'
     );
+  };
+
+  const handlePlayWithToy = () => {
+    if (!activeCat || !activeCat.unlocked || activeCatCare?.isRunaway) return;
+    if (catCardMode === 'compact') {
+      setCatCardMode('large');
+    }
+    toyCompletedRef.current = false;
+    toyScoreAccumRef.current = 0;
+    toyLastPointerRef.current = null;
+    setToyFunScore(0);
+    setToySparkles([]);
+    setCardFeedBubble(null);
+    setReactionText('');
+    setToyPointerPos(
+      activeCatToyType === 'yarn'
+        ? { x: 72, y: 84 }
+        : activeCatToyType === 'laser'
+        ? { x: 74, y: 74 }
+        : { x: 66, y: 34 }
+    );
+    toyCatXRef.current = 42;
+    toyLastNearEffectRef.current = 0;
+    setToyCatState({
+      x: 42,
+      jumpY: 0,
+      facing: 1,
+      tilt: 0,
+      leanDeg: 0,
+      pounceSquash: false,
+      rollDeg: 0,
+      bounceTick: 0,
+    });
+    setToyGameActive(true);
+  };
+
+  const spawnToySparkle = (xPct: number, yPct: number, emoji: string) => {
+    toySparkleSeqRef.current += 1;
+    const id = Date.now() * 1000 + (toySparkleSeqRef.current % 1000);
+    setToySparkles((prev) => [...prev.slice(-6), { id, x: xPct, y: yPct, emoji }]);
+    window.setTimeout(() => {
+      setToySparkles((prev) => prev.filter((s) => s.id !== id));
+    }, 900);
+  };
+
+  const updateToyFromPointer = (clientX: number, clientY: number, isInitialTap = false) => {
+    if (!toyGameActive || toyCompletedRef.current || !toyStageRef.current) return;
+    const rect = toyStageRef.current.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+
+    const rawX = ((clientX - rect.left) / rect.width) * 100;
+    const rawY = ((clientY - rect.top) / rect.height) * 100;
+    const xPct = Math.max(8, Math.min(92, rawX));
+    const yPct = Math.max(10, Math.min(90, rawY));
+
+    setToyPointerPos({ x: xPct, y: yPct });
+
+    const now = performance.now();
+    const prev = toyLastPointerRef.current;
+    toyLastPointerRef.current = { x: xPct, y: yPct, time: now };
+
+    const dx = prev ? xPct - prev.x : 0;
+    const dy = prev ? yPct - prev.y : 0;
+    const dist = isInitialTap ? 8 : Math.hypot(dx, dy);
+
+    const prevCatX = toyCatXRef.current;
+    const nearCatDist = Math.hypot(xPct - prevCatX, yPct - 58);
+    const isNearCat = nearCatDist < 28;
+
+    // Distinct cat animation & physics per personal toyType (expressive bounce + left-right lean for ALL body shapes)
+    setToyCatState((prevCat) => {
+      const catTargetX =
+        activeCatToyType === 'laser'
+          ? Math.max(14, Math.min(86, xPct))
+          : activeCatToyType === 'yarn'
+          ? Math.max(16, Math.min(84, xPct - Math.sign(dx || 1) * 6))
+          : Math.max(18, Math.min(82, xPct));
+
+      toyCatXRef.current = catTargetX;
+
+      const facing: 1 | -1 =
+        Math.abs(xPct - prevCat.x) > 1.5
+          ? xPct >= prevCat.x
+            ? 1
+            : -1
+          : prevCat.facing;
+
+      let nextJumpY = prevCat.jumpY;
+      let nextPounceSquash = false;
+      let nextBounceTick = prevCat.bounceTick;
+      const nextRollDeg =
+        activeCatToyType === 'yarn' ? prevCat.rollDeg + dx * 6.5 : prevCat.rollDeg;
+      const nextTilt = Math.max(-28, Math.min(28, dx * 3.2));
+      // Playful left-right body lean toward toy position (works in world space regardless of flip)
+      const rawLean = (xPct - prevCat.x) * 0.42 + dx * 1.1;
+      const nextLeanDeg = Math.max(-13, Math.min(13, rawLean || facing * 5));
+
+      if (activeCatToyType === 'wand') {
+        // Feather wand: joyful mid-air bounce/jump to swat dangling feather
+        if (dist > 1.8 || yPct < 58 || isNearCat) {
+          nextJumpY = -24 - Math.min(12, Math.round(dist * 0.9) + (isNearCat ? 4 : 0));
+          nextBounceTick += 1;
+        }
+      } else if (activeCatToyType === 'laser') {
+        // Red laser: rapid left-right sprint + excited hops chasing the dot
+        nextJumpY = dist > 3 || isNearCat ? -12 : -6;
+        if (dist > 4 || isNearCat) nextBounceTick += 1;
+      } else if (activeCatToyType === 'yarn') {
+        // Yarn ball: bouncy floor chase + playful floor pounce
+        nextJumpY = isNearCat ? -14 : dist > 3.5 ? -9 : -3;
+        nextPounceSquash = Math.abs(xPct - prevCat.x) < 18 && dist > 1.5;
+        if (nextPounceSquash || isNearCat) nextBounceTick += 1;
+      } else {
+        // Fish plush: bouncy jump-chomp + rising hearts
+        if (dist > 1.8 || isInitialTap || isNearCat) {
+          nextJumpY = -22 - Math.min(10, Math.round(dist * 0.8) + (isNearCat ? 4 : 0));
+          nextBounceTick += 1;
+        }
+      }
+
+      return {
+        x: catTargetX,
+        jumpY: nextJumpY,
+        facing,
+        tilt: nextTilt,
+        leanDeg: nextLeanDeg,
+        pounceSquash: nextPounceSquash,
+        rollDeg: nextRollDeg,
+        bounceTick: nextBounceTick,
+      };
+    });
+
+    if (toyJumpResetTimerRef.current) window.clearTimeout(toyJumpResetTimerRef.current);
+    toyJumpResetTimerRef.current = window.setTimeout(() => {
+      setToyCatState((prevCat) => ({
+        ...prevCat,
+        jumpY: 0,
+        tilt: 0,
+        leanDeg: 0,
+        pounceSquash: false,
+      }));
+    }, activeCatToyType === 'laser' ? 150 : 250);
+
+    // Accumulate Fun meter (0..100) — extra boost when toy approaches close to the cat
+    if (dist > 0.6 || isNearCat) {
+      const prevAccum = toyScoreAccumRef.current;
+      const baseGain = Math.min(5.5, Math.max(isNearCat ? 1.8 : 0, dist * 0.42));
+      const gain = isNearCat ? Math.min(6.8, baseGain * 1.35) : baseGain;
+      const nextAccum = Math.min(100, prevAccum + gain);
+      toyScoreAccumRef.current = nextAccum;
+      const rounded = Math.min(100, Math.round(nextAccum));
+      setToyFunScore(rounded);
+
+      // Spawn floating hearts (♡), sparkles (✨), or music notes (♪) around the cat when toy comes near
+      const nearPool =
+        activeCatToyType === 'fish'
+          ? ['♡', '❤️', '✨', '♪', '💛']
+          : ['♡', '✨', '♪'];
+
+      if (isNearCat && now - toyLastNearEffectRef.current > 220) {
+        toyLastNearEffectRef.current = now;
+        const idx = toySparkleSeqRef.current % nearPool.length;
+        const offsetX = ((toySparkleSeqRef.current % 3) - 1) * 12;
+        const spawnX = Math.max(12, Math.min(88, toyCatXRef.current + offsetX));
+        const spawnY = 24 + (toySparkleSeqRef.current % 3) * 10;
+        spawnToySparkle(spawnX, spawnY, nearPool[idx]);
+      } else {
+        const prevBucket = Math.floor(prevAccum / (activeCatToyType === 'fish' ? 12 : 18));
+        const nextBucket = Math.floor(nextAccum / (activeCatToyType === 'fish' ? 12 : 18));
+        if (nextBucket > prevBucket) {
+          const sparkleEmoji = nearPool[nextBucket % nearPool.length];
+          spawnToySparkle(
+            Math.max(12, Math.min(88, toyCatXRef.current)),
+            Math.max(16, Math.min(48, yPct - 10)),
+            sparkleEmoji
+          );
+        }
+      }
+
+      if (rounded >= 100) {
+        window.setTimeout(() => {
+          finishToyMiniGame();
+        }, 160);
+      }
+    }
+  };
+
+  const handleToyPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!toyGameActive) return;
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Ignore pointer capture errors on synthetic events
+    }
+    updateToyFromPointer(e.clientX, e.clientY, true);
+  };
+
+  const handleToyPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!toyGameActive) return;
+    // Allow mouse hover OR active touch/pointer drag
+    if (e.pointerType !== 'mouse' && e.buttons === 0) return;
+    updateToyFromPointer(e.clientX, e.clientY, false);
   };
 
   const buildCatSpeechLine = (cat: CompanionCat): string => {
@@ -5482,15 +5772,21 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                         <button
                           type="button"
                           onClick={handlePlayWithToy}
-                          aria-label={isEn ? `Play toy with ${activeCat.name}` : `เล่นของเล่นกับ ${activeCat.name}`}
+                          aria-label={
+                            isEn
+                              ? `${activeCatToyMeta.buttonEn} with ${activeCat.name}`
+                              : `${activeCatToyMeta.buttonTh}กับ ${activeCat.name}`
+                          }
                           className={`min-h-[38px] px-3 rounded-xl text-xs font-medium inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
                             activeCatChubby
                               ? 'bg-[#2F6B4F] hover:bg-[#25573F] text-white shadow-xs'
                               : 'bg-[#EEF6F1] dark:bg-[#1E3328] text-[#2F6B4F] dark:text-[#7AC49D] border border-[#2F6B4F]/25 hover:border-[#2F6B4F]'
                           }`}
                         >
-                          <span aria-hidden="true">🧶</span>
-                          <span>{isEn ? 'Play Toy' : 'เล่นของเล่น'}</span>
+                          <span aria-hidden="true">{activeCatToyMeta.emoji}</span>
+                          <span>
+                            {isEn ? activeCatToyMeta.buttonEn : activeCatToyMeta.buttonTh}
+                          </span>
                         </button>
                         <button
                           type="button"
@@ -5747,51 +6043,96 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
               )}
             </div>
 
-            {/* Compact Cat Stage + Fixed Reserved Message Zone Above Cat + Horizontal Feed & Pet Controls */}
+            {/* Compact Cat Stage + Fixed Reserved Message Zone Above Cat + Interactive Personal Toy Mini-Game */}
             <div
               data-cat-care-stage="true"
-              className="rounded-2xl bujo-dots bg-[#FAF6EC] dark:bg-[#111915] border border-black/6 dark:border-white/8 p-2.5 sm:p-3 relative overflow-hidden space-y-1.5"
+              className={`rounded-2xl bujo-dots bg-[#FAF6EC] dark:bg-[#111915] border p-2.5 sm:p-3 relative overflow-hidden space-y-1.5 transition-colors ${
+                toyGameActive
+                  ? 'border-[#2F6B4F]/45 dark:border-[#7AC49D]/45 ring-2 ring-[#2F6B4F]/15'
+                  : 'border-black/6 dark:border-white/8'
+              }`}
             >
-              {/* Row 1: Fixed single-row header — Fish/Treats badge on left + optional 1-line truncated status pill on right when speech bubble is also shown */}
+              {/* Row 1: Fixed header — Fish/Treats badge (or responsive Toy Name + Fun badge during mini-game without clipping) */}
               <div
-                data-no-elderly-wrap="true"
-                className="flex flex-nowrap items-center justify-between gap-2 h-[32px] relative z-10 min-w-0"
+                data-no-elderly-wrap={toyGameActive ? undefined : 'true'}
+                className={`flex items-center justify-between gap-1.5 relative z-10 min-w-0 ${
+                  toyGameActive ? 'flex-wrap min-h-[32px]' : 'flex-nowrap h-[32px]'
+                }`}
               >
-                <div
-                  aria-live="polite"
-                  data-no-elderly-wrap="true"
-                  className="inline-flex flex-nowrap items-center gap-1 px-2.5 py-1 rounded-xl bg-white/95 dark:bg-[#17211C]/95 border border-[#D9822B]/30 shadow-2xs shrink-0"
-                >
-                  <span aria-hidden="true" className="text-sm leading-none">
-                    {activeCat.isSecret ? '🍪' : '🐟'}
-                  </span>
-                  <span
-                    data-senior-keep-size="true"
-                    className="text-xs font-mono-num font-bold text-[#C26D27] leading-none"
-                  >
-                    {effectiveTreatBank.toLocaleString(locale)}
-                  </span>
-                  {foodDeltaBadge && (
-                    <span
-                      key={foodDeltaBadge.id}
-                      data-senior-keep-size="true"
-                      className="ml-0.5 text-[11px] font-mono-num font-bold text-rose-600 dark:text-rose-400 animate-bounce leading-none"
+                {toyGameActive ? (
+                  <>
+                    <div
+                      data-no-elderly-wrap="true"
+                      className="inline-flex flex-nowrap items-center gap-1.5 px-2 py-1 rounded-xl bg-white/95 dark:bg-[#17211C]/95 border border-[#2F6B4F]/30 shadow-2xs max-w-full min-w-0"
                     >
-                      -{foodDeltaBadge.amount}
-                    </span>
-                  )}
-                </div>
+                      <span aria-hidden="true" className="text-xs leading-none shrink-0">
+                        {activeCatToyMeta.emoji}
+                      </span>
+                      <span
+                        data-senior-keep-size="true"
+                        data-senior-allow-truncate="true"
+                        className="text-xs font-semibold text-[#2F6B4F] dark:text-[#7AC49D] leading-none truncate"
+                      >
+                        {isEn ? activeCatToyMeta.nameEn : activeCatToyMeta.nameTh}
+                      </span>
+                    </div>
+                    <div
+                      data-no-elderly-wrap="true"
+                      className="inline-flex flex-nowrap items-center gap-1 px-2 py-1 rounded-xl bg-white/95 dark:bg-[#17211C]/95 border border-amber-400/40 shadow-2xs shrink-0 max-w-full ml-auto"
+                    >
+                      <span
+                        data-senior-keep-size="true"
+                        className="text-xs font-semibold text-[#5E6B63] dark:text-[#98A69D] leading-none whitespace-nowrap"
+                      >
+                        {isEn ? 'Fun' : 'ความเพลิดเพลิน'}
+                      </span>
+                      <span
+                        data-senior-keep-size="true"
+                        className="text-xs font-mono-num tabular-nums font-bold text-[#2F6B4F] dark:text-[#7AC49D] leading-none whitespace-nowrap"
+                      >
+                        {toyFunScore}/100
+                      </span>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div
+                      aria-live="polite"
+                      data-no-elderly-wrap="true"
+                      className="inline-flex flex-nowrap items-center gap-1 px-2.5 py-1 rounded-xl bg-white/95 dark:bg-[#17211C]/95 border border-[#D9822B]/30 shadow-2xs shrink-0"
+                    >
+                      <span aria-hidden="true" className="text-sm leading-none">
+                        {activeCat.isSecret ? '🍪' : '🐟'}
+                      </span>
+                      <span
+                        data-senior-keep-size="true"
+                        className="text-xs font-mono-num font-bold text-[#C26D27] leading-none"
+                      >
+                        {effectiveTreatBank.toLocaleString(locale)}
+                      </span>
+                      {foodDeltaBadge && (
+                        <span
+                          key={foodDeltaBadge.id}
+                          data-senior-keep-size="true"
+                          className="ml-0.5 text-[11px] font-mono-num font-bold text-rose-600 dark:text-rose-400 animate-bounce leading-none"
+                        >
+                          -{foodDeltaBadge.amount}
+                        </span>
+                      )}
+                    </div>
 
-                {reactionText && cardFeedBubble?.catId === activeCat.id && (
-                  <div
-                    role="status"
-                    data-senior-keep-size="true"
-                    data-senior-allow-truncate="true"
-                    data-cat-care-status-pill="true"
-                    className="min-w-0 max-w-full px-2.5 py-1 rounded-xl bg-white/95 dark:bg-[#1D2822]/95 border border-black/10 dark:border-white/15 text-[11px] font-medium shadow-2xs text-right truncate"
-                  >
-                    {reactionText}
-                  </div>
+                    {reactionText && cardFeedBubble?.catId === activeCat.id && (
+                      <div
+                        role="status"
+                        data-senior-keep-size="true"
+                        data-senior-allow-truncate="true"
+                        data-cat-care-status-pill="true"
+                        className="min-w-0 max-w-full px-2.5 py-1 rounded-xl bg-white/95 dark:bg-[#1D2822]/95 border border-black/10 dark:border-white/15 text-[11px] font-medium shadow-2xs text-right truncate"
+                      >
+                        {reactionText}
+                      </div>
+                    )}
+                  </>
                 )}
               </div>
 
@@ -5801,7 +6142,23 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                 aria-live="polite"
                 className="h-[64px] w-full flex items-center justify-center px-1 pb-1.5 relative z-20 shrink-0"
               >
-                {cardFeedBubble?.catId === activeCat.id ? (
+                {toyGameActive ? (
+                  <div
+                    role="status"
+                    data-senior-keep-size="true"
+                    data-cat-care-reaction-banner="true"
+                    className="max-w-[94%] px-3 py-1.5 rounded-2xl bg-[#2F6B4F]/10 dark:bg-[#7AC49D]/15 border border-[#2F6B4F]/25 text-[11.5px] sm:text-xs font-semibold text-[#1F4B36] dark:text-[#C5E8D5] text-center"
+                  >
+                    <span
+                      data-senior-keep-size="true"
+                      data-cat-care-clamp="true"
+                      className="block whitespace-normal break-words leading-snug line-clamp-2"
+                    >
+                      {activeCatToyMeta.emoji}{' '}
+                      {isEn ? activeCatToyMeta.hintEn : activeCatToyMeta.hintTh}
+                    </span>
+                  </div>
+                ) : cardFeedBubble?.catId === activeCat.id ? (
                   <div
                     key={`card-bubble-${cardFeedBubble.tick}`}
                     role="status"
@@ -5843,14 +6200,70 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                 ) : null}
               </div>
 
-              {/* Row 3: Cat Illustration Canvas (strictly below the reserved message zone — never covered) */}
+              {/* Row 3: Cat Illustration Canvas (strictly below the reserved message zone; touch-none ONLY while mini-game is active) */}
               <div
+                ref={toyStageRef}
                 data-cat-care-canvas="true"
-                className="flex flex-col items-center justify-center relative h-[138px]"
+                onPointerDown={toyGameActive ? handleToyPointerDown : undefined}
+                onPointerMove={toyGameActive ? handleToyPointerMove : undefined}
+                className={`flex flex-col items-center justify-center relative h-[138px] rounded-xl ${
+                  toyGameActive
+                    ? 'touch-none select-none cursor-crosshair bg-white/35 dark:bg-white/[0.02]'
+                    : ''
+                }`}
               >
-                <div className="w-36 h-5 rounded-full bg-[#E8DEC8]/75 dark:bg-white/5 absolute bottom-1" />
+                <div
+                  style={
+                    toyGameActive
+                      ? {
+                          left: `${toyCatState.x}%`,
+                          transform: `translateX(-50%) scale(${
+                            toyCatState.jumpY < -10 ? 0.78 : 1
+                          })`,
+                        }
+                      : undefined
+                  }
+                  className={`w-36 h-5 rounded-full bg-[#E8DEC8]/75 dark:bg-white/5 absolute bottom-1 ${
+                    toyGameActive
+                      ? activeCatToyType === 'laser'
+                        ? 'transition-all duration-75 ease-out'
+                        : 'transition-all duration-150 ease-out'
+                      : ''
+                  }`}
+                />
 
-                {feedHeartBurst?.catId === activeCat.id && (
+                {/* Interactive Toy Visual (wand / laser / yarn / fish) */}
+                {toyGameActive && (
+                  <CatToyOverlay
+                    toyType={activeCatToyType}
+                    xPct={toyPointerPos.x}
+                    yPct={toyPointerPos.y}
+                    tiltDeg={toyCatState.tilt}
+                    rollDeg={toyCatState.rollDeg}
+                    bounceTick={toyCatState.bounceTick}
+                  />
+                )}
+
+                {/* Playtime Floating Effects (♡, ✨, ♪, hearts) around the cat */}
+                {toyGameActive &&
+                  toySparkles.map((s) => (
+                    <span
+                      key={s.id}
+                      aria-hidden="true"
+                      style={{ left: `${s.x}%`, top: `${s.y}%` }}
+                      className={`pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 z-40 text-base font-bold cat-heart-burst drop-shadow-xs ${
+                        s.emoji === '♡'
+                          ? 'text-rose-500'
+                          : s.emoji === '♪'
+                          ? 'text-[#2F6B4F] dark:text-[#7AC49D]'
+                          : ''
+                      }`}
+                    >
+                      {s.emoji}
+                    </span>
+                  ))}
+
+                {!toyGameActive && feedHeartBurst?.catId === activeCat.id && (
                   <div
                     key={`card-hearts-${feedHeartBurst.tick}`}
                     aria-hidden="true"
@@ -5877,46 +6290,31 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                   </div>
                 )}
 
-                <button
-                  type="button"
-                  data-elderly-compact="true"
-                  data-cat-care-sprite-btn="true"
-                  onClick={() =>
-                    activeCatCare?.isRunaway ? onNavigateGoals(activeCat.goalId) : handlePet()
-                  }
-                  title={
-                    activeCatCare?.isRunaway
-                      ? isEn
-                        ? 'Log goal progress to call your cat home'
-                        : 'ไปเพิ่มความคืบหน้าเป้าหมายเพื่อเรียกน้องกลับบ้าน'
-                      : isEn
-                      ? 'Tap to play with your cat'
-                      : 'แตะเพื่อเล่นและลูบหัวน้องแมว'
-                  }
-                  className="cursor-pointer transition-transform active:scale-95 focus:outline-none relative z-10 flex items-center justify-center"
-                >
-                  {activeCatCare?.isRunaway ? (
-                    <div className="flex flex-col items-center gap-1.5 py-2 px-3 text-center">
-                      <span className="text-4xl" aria-hidden="true">
-                        🐾
-                      </span>
-                      <div className="text-xs font-semibold text-rose-700 dark:text-rose-300">
-                        {isEn
-                          ? `${activeCat.name} wandered off`
-                          : `${activeCat.name} แอบหนีเที่ยว`}
-                      </div>
-                      <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] max-w-[210px]">
-                        {isEn
-                          ? 'Log progress on their goal to call them home!'
-                          : 'เพิ่มความคืบหน้าในเป้าหมายด้านล่างเพื่อเรียกน้องกลับบ้าน'}
-                      </p>
-                    </div>
-                  ) : (
+                {toyGameActive ? (
+                  <div
+                    style={{
+                      left: `${toyCatState.x}%`,
+                      transform: `translate(-50%, ${toyCatState.jumpY}px) rotate(${toyCatState.leanDeg}deg) scaleX(${
+                        toyCatState.facing
+                      }) scaleY(${toyCatState.pounceSquash ? 0.91 : 1})`,
+                    }}
+                    className={`pointer-events-none absolute bottom-1 z-20 flex items-center justify-center ${
+                      activeCatToyType === 'laser'
+                        ? 'transition-all duration-75 ease-out'
+                        : 'transition-all duration-150 ease-out'
+                    }`}
+                  >
                     <div data-cat-care-svg-wrap="true" className="flex items-center justify-center">
                       <CatSvg
                         coat={activeCat.coat}
                         stage={stageInfo.stage}
-                        animState={effectiveAnim}
+                        animState="playing"
+                        forcePose={
+                          activeCat.isSecret ||
+                          (activeCatBodyScore >= 30 && activeCatBodyScore <= 75)
+                            ? 'happy'
+                            : undefined
+                        }
                         chubby={activeCatChubby}
                         bodyScore={activeCatBodyScore}
                         progressPercent={activeCat.isSecret ? undefined : activeCatGoalPct}
@@ -5928,129 +6326,228 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                         size={134}
                       />
                     </div>
-                  )}
-                </button>
-              </div>
-
-              {/* Horizontal 1-Row Feeding (+12, +25, +50, +100) & Pet (❤️) Bar at Bottom of Stage */}
-              {!activeCatCare?.isRunaway && (
-                <div className="space-y-1.5 relative z-10">
-                  {highlightedFeedCatId === activeCat.id && (
-                    <div className="text-center">
-                      <span
-                        data-senior-keep-size="true"
-                        className="inline-block px-2.5 py-0.5 rounded-xl bg-amber-500 text-white text-[10px] font-semibold shadow-sm animate-bounce whitespace-nowrap"
-                      >
-                        {isEn ? '🎁 Tap to give a welcome treat!' : '🎁 แตะให้ขนมต้อนรับน้องเลย!'}
-                      </span>
-                    </div>
-                  )}
-                  <div
-                    role="group"
-                    data-cat-care-feed-grid="true"
-                    aria-label={isEn ? 'Feed snacks, meals, or play with cat' : 'ปุ่มให้อาหารและลูบหัวน้องแมว'}
-                    className={`grid grid-cols-5 gap-1.5 rounded-2xl transition-all ${
-                      highlightedFeedCatId === activeCat.id
-                        ? 'p-1 ring-2 ring-amber-400 bg-amber-50/85 dark:bg-amber-950/35'
-                        : ''
-                    }`}
-                  >
-                    {(
-                      [
-                        {
-                          key: 'snack' as FeedPortionType,
-                          icon: Cookie,
-                          tint: 'text-amber-700 dark:text-amber-300',
-                        },
-                        {
-                          key: 'treat' as FeedPortionType,
-                          icon: Fish,
-                          tint: 'text-[#C26D27] dark:text-[#F0B45A]',
-                        },
-                        {
-                          key: 'meal' as FeedPortionType,
-                          icon: Utensils,
-                          tint: 'text-[#2F6B4F] dark:text-[#7AC49D]',
-                        },
-                        {
-                          key: 'feast' as FeedPortionType,
-                          icon: Crown,
-                          tint: 'text-[#9A6012] dark:text-[#F4C462]',
-                        },
-                      ] as const
-                    ).map(({ key, icon: Icon, tint }) => {
-                      const portion = FOOD_PORTIONS[key];
-                      const affordable = effectiveTreatBank >= portion.cost;
-                      const label = isEn ? portion.labelEn : portion.labelTh;
-                      return (
-                        <button
-                          key={key}
-                          type="button"
-                          data-elderly-compact="true"
-                          data-cat-care-feed-btn="true"
-                          onClick={() => handleFeed(key)}
-                          aria-label={`${label} (+${portion.cost})`}
-                          title={
-                            activeCat.isSecret
-                              ? `${label} (-${portion.cost} ${isEn ? 'shared treats' : 'ขนมส่วนกลาง'} · +${portion.xpGain} ${isEn ? 'Bond' : 'แต้มความผูกพัน'})`
-                              : `${label} (-${portion.cost} ${isEn ? 'food' : 'ปลา'} · ${isEn ? 'Fullness' : 'อิ่ม'} +${portion.fullnessGain}%)`
-                          }
-                          className={`min-h-[42px] px-1 py-1 rounded-xl border flex flex-col items-center justify-center gap-0.5 transition-all active:scale-95 cursor-pointer ${
-                            affordable
-                              ? 'bg-white/95 dark:bg-[#17211C]/95 border-black/10 dark:border-white/15 hover:border-[#2F6B4F] shadow-2xs'
-                              : 'bg-white/50 dark:bg-[#17211C]/40 border-black/8 dark:border-white/8 opacity-45'
-                          }`}
-                        >
-                          <Icon className={`w-3.5 h-3.5 ${tint}`} />
-                          <span
-                            data-senior-keep-size="true"
-                            className="text-[10px] font-mono-num font-bold leading-none text-[#1A2620] dark:text-[#EDF2EE]"
-                          >
-                            +{portion.cost}
-                          </span>
-                        </button>
-                      );
-                    })}
-
-                    {/* Pet Cat Button (❤️) */}
-                    <button
-                      type="button"
-                      data-elderly-compact="true"
-                      data-cat-care-feed-btn="true"
-                      onClick={handlePet}
-                      aria-label={isEn ? `Pet ${activeCat.name}` : `ลูบหัว ${activeCat.name}`}
-                      title={isEn ? `Pet ${activeCat.name} (+8 Happiness)` : `ลูบหัว ${activeCat.name} (+8 ความสุข)`}
-                      className="min-h-[42px] px-1 py-1 rounded-xl bg-[#C44D6D] hover:bg-[#AD3E5C] text-white shadow-2xs flex items-center justify-center transition-all active:scale-95 cursor-pointer"
-                    >
-                      <Heart className="w-4 h-4 fill-current" />
-                    </button>
                   </div>
-
-                  {/* Dedicated Play with Toy Button (reduces bodyScore when chubby & boosts happiness) */}
+                ) : (
                   <button
                     type="button"
                     data-elderly-compact="true"
-                    data-cat-care-play-btn="true"
-                    onClick={handlePlayWithToy}
-                    className={`w-full min-h-[42px] px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 transition-all active:scale-[0.99] cursor-pointer whitespace-nowrap ${
-                      activeCatChubby
-                        ? 'bg-[#2F6B4F] hover:bg-[#25573F] text-white shadow-xs'
-                        : 'bg-white/95 dark:bg-[#17211C]/95 border border-[#2F6B4F]/30 text-[#2F6B4F] dark:text-[#7AC49D] hover:border-[#2F6B4F]'
-                    }`}
+                    data-cat-care-sprite-btn="true"
+                    onClick={() =>
+                      activeCatCare?.isRunaway ? onNavigateGoals(activeCat.goalId) : handlePet()
+                    }
+                    title={
+                      activeCatCare?.isRunaway
+                        ? isEn
+                          ? 'Log goal progress to call your cat home'
+                          : 'ไปเพิ่มความคืบหน้าเป้าหมายเพื่อเรียกน้องกลับบ้าน'
+                        : isEn
+                        ? 'Tap to play with your cat'
+                        : 'แตะเพื่อเล่นและลูบหัวน้องแมว'
+                    }
+                    className="cursor-pointer transition-transform active:scale-95 focus:outline-none relative z-10 flex items-center justify-center"
                   >
-                    <span aria-hidden="true" className="text-sm leading-none shrink-0">
-                      🧶
-                    </span>
-                    <span data-senior-keep-size="true">
-                      {isEn
-                        ? activeCatChubby
-                          ? 'Play Toy (Slim Down!)'
-                          : 'Play Toy'
-                        : activeCatChubby
-                        ? 'เล่นของเล่น (ลดหุ่น!)'
-                        : 'เล่นของเล่น'}
-                    </span>
+                    {activeCatCare?.isRunaway ? (
+                      <div className="flex flex-col items-center gap-1.5 py-2 px-3 text-center">
+                        <span className="text-4xl" aria-hidden="true">
+                          🐾
+                        </span>
+                        <div className="text-xs font-semibold text-rose-700 dark:text-rose-300">
+                          {isEn
+                            ? `${activeCat.name} wandered off`
+                            : `${activeCat.name} แอบหนีเที่ยว`}
+                        </div>
+                        <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] max-w-[210px]">
+                          {isEn
+                            ? 'Log progress on their goal to call them home!'
+                            : 'เพิ่มความคืบหน้าในเป้าหมายด้านล่างเพื่อเรียกน้องกลับบ้าน'}
+                        </p>
+                      </div>
+                    ) : (
+                      <div data-cat-care-svg-wrap="true" className="flex items-center justify-center">
+                        <CatSvg
+                          coat={activeCat.coat}
+                          stage={stageInfo.stage}
+                          animState={effectiveAnim}
+                          chubby={activeCatChubby}
+                          bodyScore={activeCatBodyScore}
+                          progressPercent={activeCat.isSecret ? undefined : activeCatGoalPct}
+                          plumpness={activeCatPlumpness}
+                          thin={Boolean(activeCatCare?.isThin)}
+                          fullness={activeCat.fullness}
+                          variantSeed={activeCat.id}
+                          secretId={activeCat.secretId}
+                          size={134}
+                        />
+                      </div>
+                    )}
                   </button>
+                )}
+              </div>
+
+              {/* Bottom Stage Controls: Live Fun Meter + Done button during mini-game, OR Feed & Personal Toy controls */}
+              {!activeCatCare?.isRunaway && (
+                <div className="space-y-1.5 relative z-10">
+                  {toyGameActive ? (
+                    <div className="space-y-2 py-1">
+                      <div className="space-y-1">
+                        <div
+                          data-no-elderly-wrap="true"
+                          className="flex items-center justify-between text-[11px] font-semibold"
+                        >
+                          <span
+                            data-senior-keep-size="true"
+                            className="text-[#5E6B63] dark:text-[#98A69D]"
+                          >
+                            {isEn ? 'Play Fun' : 'ความเพลิดเพลิน'}
+                          </span>
+                          <span
+                            data-senior-keep-size="true"
+                            className="font-mono-num text-[#2F6B4F] dark:text-[#7AC49D]"
+                          >
+                            {toyFunScore}/100
+                          </span>
+                        </div>
+                        <div className="h-2.5 w-full rounded-full bg-black/8 dark:bg-white/10 overflow-hidden">
+                          <div
+                            className="h-full rounded-full bg-gradient-to-r from-[#2F6B4F] to-[#4CA77B] transition-all duration-100 ease-out"
+                            style={{ width: `${toyFunScore}%` }}
+                          />
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        data-elderly-compact="true"
+                        data-cat-care-play-btn="true"
+                        onClick={finishToyMiniGame}
+                        className="w-full min-h-[42px] px-3 py-1.5 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs font-semibold flex items-center justify-center gap-1.5 shadow-xs transition-all active:scale-[0.99] cursor-pointer whitespace-nowrap"
+                      >
+                        <Check className="w-4 h-4 shrink-0" />
+                        <span data-senior-keep-size="true">
+                          {isEn ? 'Done Playing' : 'เสร็จสิ้น'}
+                        </span>
+                      </button>
+                    </div>
+                  ) : (
+                    <>
+                      {highlightedFeedCatId === activeCat.id && (
+                        <div className="text-center">
+                          <span
+                            data-senior-keep-size="true"
+                            className="inline-block px-2.5 py-0.5 rounded-xl bg-amber-500 text-white text-[10px] font-semibold shadow-sm animate-bounce whitespace-nowrap"
+                          >
+                            {isEn ? '🎁 Tap to give a welcome treat!' : '🎁 แตะให้ขนมต้อนรับน้องเลย!'}
+                          </span>
+                        </div>
+                      )}
+                      <div
+                        role="group"
+                        data-cat-care-feed-grid="true"
+                        aria-label={isEn ? 'Feed snacks, meals, or play with cat' : 'ปุ่มให้อาหารและลูบหัวน้องแมว'}
+                        className={`grid grid-cols-5 gap-1.5 rounded-2xl transition-all ${
+                          highlightedFeedCatId === activeCat.id
+                            ? 'p-1 ring-2 ring-amber-400 bg-amber-50/85 dark:bg-amber-950/35'
+                            : ''
+                        }`}
+                      >
+                        {(
+                          [
+                            {
+                              key: 'snack' as FeedPortionType,
+                              icon: Cookie,
+                              tint: 'text-amber-700 dark:text-amber-300',
+                            },
+                            {
+                              key: 'treat' as FeedPortionType,
+                              icon: Fish,
+                              tint: 'text-[#C26D27] dark:text-[#F0B45A]',
+                            },
+                            {
+                              key: 'meal' as FeedPortionType,
+                              icon: Utensils,
+                              tint: 'text-[#2F6B4F] dark:text-[#7AC49D]',
+                            },
+                            {
+                              key: 'feast' as FeedPortionType,
+                              icon: Crown,
+                              tint: 'text-[#9A6012] dark:text-[#F4C462]',
+                            },
+                          ] as const
+                        ).map(({ key, icon: Icon, tint }) => {
+                          const portion = FOOD_PORTIONS[key];
+                          const affordable = effectiveTreatBank >= portion.cost;
+                          const label = isEn ? portion.labelEn : portion.labelTh;
+                          return (
+                            <button
+                              key={key}
+                              type="button"
+                              data-elderly-compact="true"
+                              data-cat-care-feed-btn="true"
+                              onClick={() => handleFeed(key)}
+                              aria-label={`${label} (+${portion.cost})`}
+                              title={
+                                activeCat.isSecret
+                                  ? `${label} (-${portion.cost} ${isEn ? 'shared treats' : 'ขนมส่วนกลาง'} · +${portion.xpGain} ${isEn ? 'Bond' : 'แต้มความผูกพัน'})`
+                                  : `${label} (-${portion.cost} ${isEn ? 'food' : 'ปลา'} · ${isEn ? 'Fullness' : 'อิ่ม'} +${portion.fullnessGain}%)`
+                              }
+                              className={`min-h-[42px] px-1 py-1 rounded-xl border flex flex-col items-center justify-center gap-0.5 transition-all active:scale-95 cursor-pointer ${
+                                affordable
+                                  ? 'bg-white/95 dark:bg-[#17211C]/95 border-black/10 dark:border-white/15 hover:border-[#2F6B4F] shadow-2xs'
+                                  : 'bg-white/50 dark:bg-[#17211C]/40 border-black/8 dark:border-white/8 opacity-45'
+                              }`}
+                            >
+                              <Icon className={`w-3.5 h-3.5 ${tint}`} />
+                              <span
+                                data-senior-keep-size="true"
+                                className="text-[10px] font-mono-num font-bold leading-none text-[#1A2620] dark:text-[#EDF2EE]"
+                              >
+                                +{portion.cost}
+                              </span>
+                            </button>
+                          );
+                        })}
+
+                        {/* Pet Cat Button (❤️) */}
+                        <button
+                          type="button"
+                          data-elderly-compact="true"
+                          data-cat-care-feed-btn="true"
+                          onClick={handlePet}
+                          aria-label={isEn ? `Pet ${activeCat.name}` : `ลูบหัว ${activeCat.name}`}
+                          title={isEn ? `Pet ${activeCat.name} (+8 Happiness)` : `ลูบหัว ${activeCat.name} (+8 ความสุข)`}
+                          className="min-h-[42px] px-1 py-1 rounded-xl bg-[#C44D6D] hover:bg-[#AD3E5C] text-white shadow-2xs flex items-center justify-center transition-all active:scale-95 cursor-pointer"
+                        >
+                          <Heart className="w-4 h-4 fill-current" />
+                        </button>
+                      </div>
+
+                      {/* Dedicated Personal Play Toy Button (displays cat's own toyType & launches interactive mini-game) */}
+                      <button
+                        type="button"
+                        data-elderly-compact="true"
+                        data-cat-care-play-btn="true"
+                        onClick={handlePlayWithToy}
+                        className={`w-full min-h-[42px] px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 transition-all active:scale-[0.99] cursor-pointer whitespace-nowrap ${
+                          activeCatChubby
+                            ? 'bg-[#2F6B4F] hover:bg-[#25573F] text-white shadow-xs'
+                            : 'bg-white/95 dark:bg-[#17211C]/95 border border-[#2F6B4F]/30 text-[#2F6B4F] dark:text-[#7AC49D] hover:border-[#2F6B4F]'
+                        }`}
+                      >
+                        <span aria-hidden="true" className="text-sm leading-none shrink-0">
+                          {activeCatToyMeta.emoji}
+                        </span>
+                        <span data-senior-keep-size="true">
+                          {isEn
+                            ? activeCatChubby
+                              ? activeCatToyMeta.buttonChubbyEn
+                              : activeCatToyMeta.buttonEn
+                            : activeCatChubby
+                            ? activeCatToyMeta.buttonChubbyTh
+                            : activeCatToyMeta.buttonTh}
+                        </span>
+                      </button>
+                    </>
+                  )}
                 </div>
               )}
             </div>

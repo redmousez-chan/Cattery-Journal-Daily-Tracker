@@ -118,10 +118,13 @@ export interface CustomActivityItem {
   category: ActivityCategory;
 }
 
+export type CatToyType = 'wand' | 'laser' | 'yarn' | 'fish';
+
 export interface CompanionCat {
   id: string;
   name: string;
   coat: CatCoat;
+  toyType?: CatToyType;
   dimension: LifeDimension;
   goalId: string;
   goalTitle: string;

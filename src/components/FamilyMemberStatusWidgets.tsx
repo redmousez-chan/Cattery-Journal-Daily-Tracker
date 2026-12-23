@@ -226,10 +226,20 @@ export const FamilyMembersStatusModal: React.FC<{
               <h3 className="text-sm sm:text-base font-bold text-[#1A2620] dark:text-white leading-snug break-words">
                 {familyRoom.roomName}
               </h3>
-              <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
-                {isEn
-                  ? `${membersStatus.length} members · Today's mood & Rest Day`
-                  : `สมาชิก ${membersStatus.length} คน · อารมณ์และวันพักใจวันนี้`}
+              <p
+                data-senior-keep-size="true"
+                className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] flex flex-wrap items-center gap-x-1.5 gap-y-0.5 mt-0.5 leading-snug"
+              >
+                <span>
+                  {isEn ? `${membersStatus.length} members` : `สมาชิก ${membersStatus.length} คน`}
+                </span>
+                <span aria-hidden="true">·</span>
+                <span className="inline-flex items-center gap-1 font-medium text-emerald-700 dark:text-emerald-300">
+                  <span aria-hidden="true" className="font-bold">
+                    ✓
+                  </span>
+                  <span>{isEn ? 'Active today' : 'เข้ามาวันนี้แล้ว'}</span>
+                </span>
               </p>
             </div>
           </div>
@@ -271,8 +281,15 @@ export const FamilyMembersStatusModal: React.FC<{
 
           <div className="space-y-2.5">
             {membersStatus.map((status) => {
-              const { member, isSelf, canShowMood, moodEmoji, moodShortLabel, isRestingToday } =
-                status;
+              const {
+                member,
+                isSelf,
+                hasCheckedInToday,
+                canShowMood,
+                moodEmoji,
+                moodShortLabel,
+                isRestingToday,
+              } = status;
               const hugsToday = countMemberHugsReceivedToday(familyRoom, member.uid, todayKey);
               const wasSent = Boolean(sentMap[member.uid]);
               const memberColor = getFamilyMemberColor(member.uid, familyRoom);
@@ -285,7 +302,7 @@ export const FamilyMembersStatusModal: React.FC<{
                       : 'bg-[#FAF8F4] dark:bg-white/[0.04] border-black/6 dark:border-white/10'
                   }`}
                 >
-                  <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                  <div className="flex items-center gap-2.5 min-w-0 flex-1">
                     <div
                       className="relative w-10 h-10 rounded-2xl bg-white dark:bg-[#101714] border-2 text-xl flex items-center justify-center shrink-0"
                       style={{ borderColor: memberColor }}
@@ -307,13 +324,51 @@ export const FamilyMembersStatusModal: React.FC<{
                         <span className="text-sm font-semibold text-[#1A2620] dark:text-white leading-snug break-words">
                           {member.displayName}
                         </span>
+                        {hasCheckedInToday ? (
+                          <span
+                            title={isEn ? 'Active today' : 'เข้ามาวันนี้แล้ว'}
+                            aria-label={isEn ? 'Active today' : 'เข้ามาวันนี้แล้ว'}
+                            data-senior-keep-size="true"
+                            className="inline-flex items-center justify-center w-4 h-4 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[11px] font-bold leading-none shrink-0"
+                          >
+                            ✓
+                          </span>
+                        ) : (
+                          <span
+                            title={isEn ? 'Not active yet today' : 'ยังไม่เข้ามาวันนี้'}
+                            aria-label={isEn ? 'Not active yet today' : 'ยังไม่เข้ามาวันนี้'}
+                            className="inline-block w-2 h-2 rounded-full bg-black/15 dark:bg-white/20 shrink-0"
+                          />
+                        )}
+                        {canShowMood && moodEmoji && (
+                          <span
+                            title={moodShortLabel || (isEn ? "Today's mood" : 'อารมณ์วันนี้')}
+                            aria-label={moodShortLabel || (isEn ? "Today's mood" : 'อารมณ์วันนี้')}
+                            className="text-sm leading-none shrink-0"
+                          >
+                            {moodEmoji}
+                          </span>
+                        )}
+                        {isRestingToday && (
+                          <span
+                            title={isEn ? 'Rest Day' : 'วันพักใจ'}
+                            aria-label={isEn ? 'Rest Day' : 'วันพักใจ'}
+                            className="text-sm leading-none shrink-0"
+                          >
+                            🍃
+                          </span>
+                        )}
                         {isSelf && (
-                          <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0">
+                          <span
+                            data-senior-keep-size="true"
+                            className="text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0"
+                          >
                             {isEn ? 'You' : 'คุณ'}
                           </span>
                         )}
                         {hugsToday > 0 && (
                           <span
+                            data-senior-keep-size="true"
                             title={
                               isEn
                                 ? `Received ${hugsToday} hugs/cheers today`
@@ -322,31 +377,6 @@ export const FamilyMembersStatusModal: React.FC<{
                             className="text-[10px] font-mono-num font-semibold px-1.5 py-0.5 rounded-md bg-rose-500/12 text-rose-700 dark:text-rose-300 whitespace-nowrap shrink-0"
                           >
                             🤍 {hugsToday}
-                          </span>
-                        )}
-                      </div>
-
-                      <div className="flex flex-wrap items-center gap-1.5 mt-1 text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
-                        {isRestingToday && (
-                          <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 font-semibold whitespace-nowrap">
-                            🍃 {isEn ? 'Rest Day' : 'พักใจ'}
-                          </span>
-                        )}
-                        {canShowMood && (moodEmoji || moodShortLabel) && (
-                          <span className="inline-flex items-center gap-1 font-medium text-[#2E3C34] dark:text-[#D5E1DA] break-words">
-                            {moodEmoji && <span>{moodEmoji}</span>}
-                            {moodShortLabel && <span>{moodShortLabel}</span>}
-                          </span>
-                        )}
-                        {!isRestingToday && !canShowMood && (
-                          <span className="opacity-75">
-                            {member.privacy?.shareMood
-                              ? isEn
-                                ? 'No check-in yet today'
-                                : 'ยังไม่เช็กอินวันนี้'
-                              : isEn
-                              ? 'Status kept private'
-                              : 'เก็บสถานะไว้ส่วนตัว'}
                           </span>
                         )}
                       </div>

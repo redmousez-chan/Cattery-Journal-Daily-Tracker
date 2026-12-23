@@ -922,6 +922,49 @@
   will-change: transform;
 }
 
+@keyframes guideSlideInRight {
+  0% {
+    opacity: 0.55;
+    transform: translateX(22px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes guideSlideInLeft {
+  0% {
+    opacity: 0.55;
+    transform: translateX(-22px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.guide-slide-in-right {
+  animation: guideSlideInRight 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.guide-slide-in-left {
+  animation: guideSlideInLeft 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes toyFishBounce {
+  0%, 100% {
+    scale: 1 1;
+  }
+  50% {
+    scale: 1.07 0.94;
+  }
+}
+
+.toy-fish-bounce {
+  animation: toyFishBounce 420ms ease-in-out infinite;
+}
+
 /* Top header & full-screen modal safe-area clearance for Android/iOS notched & edge-to-edge WebViews */
 .pt-safe-header {
   padding-top: max(env(safe-area-inset-top, 0px), 6px);

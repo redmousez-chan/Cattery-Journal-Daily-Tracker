@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { resolveCatToyType } from '../data/catToys';
 import { applyRootFontSizeToDocument } from '../components/FirstTimeFontSizeModal';
 import { isRecurringEntry } from '../utils/recurrence';
 import {
@@ -299,6 +300,7 @@ function migrateState(rawInput: Partial<AppState> | null | undefined): AppState 
               ? c.name
               : CAT_COATS[coat].defaultNameTh,
           coat,
+          toyType: resolveCatToyType({ ...(c as CompanionCat), coat, dimension }),
           dimension,
           xp: Number.isFinite(Number(c.xp)) ? Math.max(0, Number(c.xp)) : 0,
           fullness: Number.isFinite(Number(c.fullness))
@@ -354,6 +356,11 @@ function migrateState(rawInput: Partial<AppState> | null | undefined): AppState 
           id: `cat-${g.id}-${idx}`,
           name: shouldUnlock ? CAT_COATS[resolvedCoat].defaultNameTh : 'น้องแมวปริศนา',
           coat: resolvedCoat,
+          toyType: resolveCatToyType({
+            id: `cat-${g.id}-${idx}`,
+            coat: resolvedCoat,
+            dimension: CAT_COATS[resolvedCoat].dimension,
+          }),
           dimension: CAT_COATS[resolvedCoat].dimension,
           goalId: g.id,
           goalTitle: g.title,

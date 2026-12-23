@@ -46,6 +46,8 @@ interface CatSvgProps {
   locked?: boolean;
   /** Optional Secret Cat archetype for bespoke golden-card secret breeds */
   secretId?: SecretCatId;
+  /** Optional explicit sprite pose override (e.g. 'happy' during interactive toy play) */
+  forcePose?: CatSpritePose;
   /** Unique seed (kept for prop compatibility across views) */
   variantSeed?: string;
   size?: number;
@@ -117,6 +119,7 @@ export const CatSvg: React.FC<CatSvgProps> = ({
   thin = false,
   locked = false,
   secretId,
+  forcePose,
   size = 120,
   fillHeight = false,
   className = '',
@@ -131,8 +134,10 @@ export const CatSvg: React.FC<CatSvgProps> = ({
   const isEn =
     typeof document !== 'undefined' && document.documentElement.lang === 'en';
 
-  const targetPose = resolveCatSpritePose({
-    animState,
+  const targetPose =
+    forcePose ??
+    resolveCatSpritePose({
+      animState,
     bodyScore,
     fullness,
     chubby,

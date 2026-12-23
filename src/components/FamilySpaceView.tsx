@@ -56,7 +56,10 @@ import { UnifiedCatAvatar } from './UnifiedCatAvatar';
 import { FamilyStackedProgressBar } from './FamilyStackedProgressBar';
 import { getFamilyGoalPeriodStatus } from '../utils/goalPeriod';
 import { getLogicalTodayKey } from '../utils/logicalDate';
-import { countMemberHugsReceivedToday } from '../utils/familyMemberStatus';
+import {
+  countMemberHugsReceivedToday,
+  resolveFamilyMemberTodayStatus,
+} from '../utils/familyMemberStatus';
 import { buildFamilyGoalStackedProgress } from '../utils/familyMemberColors';
 
 interface FamilySpaceViewProps {
@@ -1059,18 +1062,31 @@ export const FamilySpaceView: React.FC<FamilySpaceViewProps> = ({
 
       {/* 2. FAMILY MEMBERS TODAY (MOOD + REST DAY + ONE-TAP HUG) */}
       <section className="rounded-3xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 p-4 sm:p-5 space-y-3.5">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <Users className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D]" />
-            <h2 className="text-sm sm:text-base font-semibold">
-              {isEn ? 'Home Members Today' : 'สมาชิกในบ้านวันนี้'}
-            </h2>
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <Users className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
+              <h2 className="text-sm sm:text-base font-semibold">
+                {isEn ? 'Home Members Today' : 'สมาชิกในบ้านวันนี้'}
+              </h2>
+            </div>
+            <p
+              data-senior-keep-size="true"
+              className="mt-0.5 text-[11px] text-[#5E6B63] dark:text-[#98A69D] flex flex-wrap items-center gap-x-2 gap-y-0.5 leading-snug"
+            >
+              <span className="inline-flex items-center gap-1 font-medium text-emerald-700 dark:text-emerald-300">
+                <span aria-hidden="true" className="font-bold">
+                  ✓
+                </span>
+                <span>{isEn ? 'Active today' : 'เข้ามาวันนี้แล้ว'}</span>
+              </span>
+            </p>
           </div>
           {!isCloudMode && onAddLocalMember && (
             <button
               type="button"
               onClick={() => setAddingLocalMember((v) => !v)}
-              className="min-h-[34px] px-3 rounded-xl bg-[#FAF8F4] dark:bg-white/5 border border-black/10 dark:border-white/15 hover:border-[#2F6B4F] text-xs font-medium flex items-center gap-1.5"
+              className="min-h-[34px] px-3 rounded-xl bg-[#FAF8F4] dark:bg-white/5 border border-black/10 dark:border-white/15 hover:border-[#2F6B4F] text-xs font-medium flex items-center gap-1.5 shrink-0"
             >
               <UserPlus className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D]" />
               <span>{isEn ? 'Add Member' : 'เพิ่มคนในบ้าน'}</span>
@@ -1128,18 +1144,21 @@ export const FamilySpaceView: React.FC<FamilySpaceViewProps> = ({
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
           {membersList.map((member) => {
-            const isSelf = member.uid === currentUid;
             const todayKey = getLogicalTodayKey(customDayStart);
-            const isTodayFresh = member.todayDate
-              ? member.todayDate === todayKey
-              : Boolean(member.lastActiveAt && member.lastActiveAt.slice(0, 10) === todayKey);
-            const moodMeta =
-              member.privacy?.shareMood && isTodayFresh && member.todayMoodScore
-                ? MOOD_DISPLAY[member.todayMoodScore]
-                : null;
-            const isResting = Boolean(
-              member.privacy?.shareRestDay && isTodayFresh && member.todayRestDay
+            const resolved = resolveFamilyMemberTodayStatus(
+              member,
+              todayKey,
+              currentUid,
+              language
             );
+            const {
+              isSelf,
+              hasCheckedInToday,
+              canShowMood,
+              moodEmoji,
+              moodShortLabel,
+              isRestingToday: isResting,
+            } = resolved;
             const hugsToday = countMemberHugsReceivedToday(room, member.uid, todayKey);
             return (
               <div
@@ -1150,7 +1169,7 @@ export const FamilySpaceView: React.FC<FamilySpaceViewProps> = ({
                     : 'bg-[#FAF8F4] dark:bg-white/[0.04] border-black/6 dark:border-white/10'
                 }`}
               >
-                <div className="flex items-start justify-between gap-2">
+                <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2.5 min-w-0">
                     <div className="w-10 h-10 rounded-2xl bg-white dark:bg-[#141D18] border border-black/8 dark:border-white/10 text-xl flex items-center justify-center shrink-0">
                       {member.avatarEmoji || '🐱'}
@@ -1158,13 +1177,51 @@ export const FamilySpaceView: React.FC<FamilySpaceViewProps> = ({
                     <div className="min-w-0">
                       <div className="text-sm font-semibold flex flex-wrap items-center gap-1.5">
                         <span className="leading-snug break-words">{member.displayName}</span>
+                        {hasCheckedInToday ? (
+                          <span
+                            title={isEn ? 'Active today' : 'เข้ามาวันนี้แล้ว'}
+                            aria-label={isEn ? 'Active today' : 'เข้ามาวันนี้แล้ว'}
+                            data-senior-keep-size="true"
+                            className="inline-flex items-center justify-center w-4 h-4 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[11px] font-bold leading-none shrink-0"
+                          >
+                            ✓
+                          </span>
+                        ) : (
+                          <span
+                            title={isEn ? 'Not active yet today' : 'ยังไม่เข้ามาวันนี้'}
+                            aria-label={isEn ? 'Not active yet today' : 'ยังไม่เข้ามาวันนี้'}
+                            className="inline-block w-2 h-2 rounded-full bg-black/15 dark:bg-white/20 shrink-0"
+                          />
+                        )}
+                        {canShowMood && moodEmoji && (
+                          <span
+                            title={moodShortLabel || (isEn ? "Today's mood" : 'อารมณ์วันนี้')}
+                            aria-label={moodShortLabel || (isEn ? "Today's mood" : 'อารมณ์วันนี้')}
+                            className="text-sm leading-none shrink-0"
+                          >
+                            {moodEmoji}
+                          </span>
+                        )}
+                        {isResting && (
+                          <span
+                            title={isEn ? 'Rest Day' : 'วันพักใจ'}
+                            aria-label={isEn ? 'Rest Day' : 'วันพักใจ'}
+                            className="text-sm leading-none shrink-0"
+                          >
+                            🍃
+                          </span>
+                        )}
                         {isSelf && (
-                          <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-md bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0">
+                          <span
+                            data-senior-keep-size="true"
+                            className="text-[10px] font-medium px-1.5 py-0.5 rounded-md bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0"
+                          >
                             {isEn ? 'You' : 'คุณ'}
                           </span>
                         )}
                         {hugsToday > 0 && (
                           <span
+                            data-senior-keep-size="true"
                             title={
                               isEn
                                 ? `Received ${hugsToday} hugs/cheers today`
@@ -1176,30 +1233,14 @@ export const FamilySpaceView: React.FC<FamilySpaceViewProps> = ({
                           </span>
                         )}
                       </div>
-                      <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[#5E6B63] dark:text-[#98A69D] mt-1">
-                        {isResting && (
-                          <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 font-semibold whitespace-nowrap">
-                            🍃 {isEn ? 'Rest Day' : 'พักใจ'}
-                          </span>
-                        )}
-                        {moodMeta ? (
-                          <span className="whitespace-nowrap">
-                            {moodMeta.emoji}{' '}
-                            {member.todayMoodLabel || (isEn ? moodMeta.en : moodMeta.th)}
-                          </span>
-                        ) : !isResting ? (
-                          member.privacy?.shareMood ? (
-                            <span>{isEn ? 'No mood check-in yet today' : 'ยังไม่ได้เช็กอินอารมณ์วันนี้'}</span>
-                          ) : (
-                            <span>{isEn ? 'Mood kept private' : 'เก็บอารมณ์ไว้ส่วนตัว'}</span>
-                          )
-                        ) : null}
-                      </div>
                     </div>
                   </div>
                   {member.privacy?.shareCatsHighlight &&
                     typeof member.activeCatsCount === 'number' && (
-                      <span className="text-[11px] font-mono-num text-[#5E6B63] dark:text-[#98A69D] shrink-0">
+                      <span
+                        data-senior-keep-size="true"
+                        className="text-[11px] font-mono-num text-[#5E6B63] dark:text-[#98A69D] shrink-0"
+                      >
                         🐾 {member.activeCatsCount}
                       </span>
                     )}
