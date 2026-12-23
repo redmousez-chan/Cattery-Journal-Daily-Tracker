@@ -5,6 +5,12 @@
   --font-sans: "Anuphan", -apple-system, BlinkMacSystemFont, sans-serif;
   --font-display: "Mali", "Anuphan", sans-serif;
   --font-mono: "Anuphan", ui-monospace, SFMono-Regular, monospace;
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.6;
+  --text-sm: 0.9167rem;
+  --text-sm--line-height: 1.6;
+  --text-base: 1.0278rem;
+  --text-base--line-height: 1.6;
 }
 
 @layer base {
@@ -23,6 +29,7 @@
 
   .font-brand {
     font-family: var(--font-brand);
+    font-size-adjust: none;
   }
 
   :root[data-accent="ocean"] {
@@ -69,6 +76,7 @@
     scroll-behavior: smooth;
     width: 100%;
     max-width: 100%;
+    overflow-x: hidden;
     overflow-x: clip;
     -webkit-text-size-adjust: 100%;
   }
@@ -90,17 +98,24 @@
   #root {
     font-family: var(--font-sans);
     font-weight: 400;
+    font-size-adjust: 0.545;
     letter-spacing: 0.005em;
-    line-height: 1.55;
+    line-height: 1.6;
     width: 100%;
     max-width: 100%;
+    overflow-x: hidden;
     overflow-x: clip;
     overflow-wrap: break-word;
   }
 
+  :root[data-ui-mode="senior"] body,
+  :root[data-ui-mode="senior"] #root {
+    font-size-adjust: none;
+  }
+
   p {
     font-family: var(--font-sans);
-    line-height: 1.55;
+    line-height: 1.6;
   }
 
   button,
@@ -115,13 +130,17 @@
   h3 {
     font-family: var(--font-display);
     font-weight: 700;
+    font-size-adjust: none;
+    letter-spacing: -0.01em;
     line-height: 1.45;
+    text-wrap: balance;
   }
 
   /* Prevent horizontal overflow across all font scales & narrow (<=360px) viewports */
   main,
   [role="dialog"] {
     max-width: 100%;
+    overflow-x: hidden;
     overflow-x: clip;
   }
 
@@ -170,6 +189,7 @@
 .font-display,
 .font-cat {
   font-family: var(--font-display);
+  font-size-adjust: none;
 }
 
 .font-mono-num {
@@ -1266,13 +1286,13 @@
 :root[data-ui-mode="senior"] [role="dialog"] .text-\[12px\]:not([data-senior-keep-size]),
 :root[data-ui-mode="senior"] [role="dialog"] .text-xs:not([data-senior-keep-size]) {
   font-size: 17.5px !important;
-  line-height: 1.5;
+  line-height: 1.6;
 }
 
 :root[data-ui-mode="senior"] main .text-\[13px\]:not([data-senior-keep-size]),
 :root[data-ui-mode="senior"] [role="dialog"] .text-\[13px\]:not([data-senior-keep-size]) {
   font-size: 18.5px !important;
-  line-height: 1.5;
+  line-height: 1.6;
 }
 
 :root[data-ui-mode="senior"] main .text-\[14px\]:not([data-senior-keep-size]),
@@ -1280,7 +1300,7 @@
 :root[data-ui-mode="senior"] [role="dialog"] .text-\[14px\]:not([data-senior-keep-size]),
 :root[data-ui-mode="senior"] [role="dialog"] .text-sm:not([data-senior-keep-size]) {
   font-size: 19px !important;
-  line-height: 1.55;
+  line-height: 1.6;
 }
 
 :root[data-ui-mode="senior"] main .text-\[15px\]:not([data-senior-keep-size]),
@@ -1288,7 +1308,7 @@
 :root[data-ui-mode="senior"] [role="dialog"] .text-\[15px\]:not([data-senior-keep-size]),
 :root[data-ui-mode="senior"] [role="dialog"] .text-\[15\.5px\]:not([data-senior-keep-size]) {
   font-size: 20px !important;
-  line-height: 1.55;
+  line-height: 1.6;
 }
 
 :root[data-ui-mode="senior"] main .text-\[16px\]:not([data-senior-keep-size]),

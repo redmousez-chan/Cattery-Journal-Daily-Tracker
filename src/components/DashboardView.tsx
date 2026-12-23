@@ -1338,8 +1338,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             ref={restMoodSectionRef}
             className="rounded-3xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 p-4 sm:p-5 space-y-3 scroll-mt-20"
           >
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="text-sm font-semibold text-[#1A2620] dark:text-white">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-sm font-semibold text-[#1A2620] dark:text-white text-balance">
                 {isEn ? '3-Second Gentle Mood Check-In' : 'เช็กอินความรู้สึก 3 วินาที'}
               </h3>
               <DismissibleHint
@@ -1993,12 +1993,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             idx,
             widget.visible,
             <section className="rounded-3xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 p-4 sm:p-5 space-y-3 shadow-2xs">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2 min-w-0">
+              <div className="flex flex-wrap items-center justify-between gap-x-1.5 gap-y-1.5">
+                <div className="flex items-center gap-2 min-w-0 flex-1">
                   <span className="w-8 h-8 rounded-xl bg-[var(--accent-soft)] text-[var(--accent)] dark:text-[var(--accent-dark-text)] flex items-center justify-center shrink-0">
                     <BookOpen className="w-4 h-4" />
                   </span>
-                  <h2 className="text-[20px] sm:text-[22px] font-bold text-[#1A1A1A] dark:text-white leading-snug">
+                  <h2 className="text-[19px] sm:text-[22px] font-bold text-[#1A1A1A] dark:text-white leading-snug text-balance">
                     {isEn
                       ? `Today's Journal (${todayJournalEntries.length})`
                       : `บันทึกวันนี้ (${todayJournalEntries.length} รายการ)`}
@@ -2158,18 +2158,26 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             idx,
             widget.visible,
             <section className="rounded-3xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 p-4 sm:p-5 space-y-3 shadow-2xs">
-              <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-x-1.5 gap-y-2">
                 <button
                   type="button"
                   onClick={defaultCardAction}
-                  className="flex items-center gap-2.5 min-w-0 flex-1 text-left group cursor-pointer"
+                  className="flex items-center gap-2 min-w-0 flex-1 text-left group cursor-pointer"
                 >
-                  <span className="w-10 h-10 rounded-2xl bg-emerald-500/12 text-[#2F6B4F] dark:text-[#7AC49D] flex items-center justify-center shrink-0">
+                  <span className="w-9 h-9 sm:w-10 sm:h-10 rounded-2xl bg-emerald-500/12 text-[#2F6B4F] dark:text-[#7AC49D] flex items-center justify-center shrink-0">
                     <CheckSquare className="w-5 h-5" strokeWidth={2.1} />
                   </span>
                   <div className="min-w-0 flex-1">
-                    <h2 className="text-[19px] sm:text-[21px] font-bold text-[#1A1A1A] dark:text-white leading-snug break-words group-hover:text-[var(--accent)] transition-colors">
-                      {isEn ? 'Schedule & To-Do' : 'นัดหมาย & To-Do'}
+                    <h2 className="text-[18.5px] sm:text-[21px] font-bold text-[#1A1A1A] dark:text-white leading-snug text-balance break-words group-hover:text-[var(--accent)] transition-colors">
+                      {isEn ? (
+                        <>
+                          Schedule &amp; <span className="whitespace-nowrap">To-Do</span>
+                        </>
+                      ) : (
+                        <>
+                          นัดหมาย &amp; <span className="whitespace-nowrap">To-Do</span>
+                        </>
+                      )}
                     </h2>
                     {todayScheduleSummary.tier === 'upcoming_3h' && (
                       <div className="text-[14px] font-semibold text-[#C26D27] dark:text-[#F0B47A] leading-snug">
@@ -2189,7 +2197,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 <button
                   type="button"
                   onClick={openCalendarDirect}
-                  className="min-h-[40px] px-3 rounded-xl bg-[#FAF8F4] dark:bg-[#111915] border border-black/10 dark:border-white/12 hover:border-[var(--accent)] text-[14px] font-semibold text-[#1A1A1A] dark:text-[#EDF2EE] inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+                  className="min-h-[40px] py-1.5 px-2.5 sm:px-3 rounded-xl bg-[#FAF8F4] dark:bg-[#111915] border border-black/10 dark:border-white/12 hover:border-[var(--accent)] text-[14px] font-semibold text-[#1A1A1A] dark:text-[#EDF2EE] inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
                 >
                   <CalendarDays className="w-4 h-4 text-[var(--accent)] dark:text-[var(--accent-dark-text)] shrink-0" />
                   <span className="whitespace-nowrap">{isEn ? 'Calendar' : 'ปฏิทิน'}</span>
@@ -2699,9 +2707,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 {/* Left Paired Card (7 cols): Companion Cat Sanctuary Status */}
                 <section className="md:col-span-7 min-w-0 overflow-hidden rounded-3xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 p-4 flex flex-col justify-between gap-3 shadow-2xs">
                   <div className="space-y-3 min-w-0 w-full">
-                    <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 px-0.5">
-                      <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 min-w-0">
-                        <h2 className="text-[20px] sm:text-[22px] font-bold text-[#1A1A1A] dark:text-white leading-snug break-words">
+                    <div className="flex flex-wrap items-center justify-between gap-x-1.5 gap-y-1.5 px-0.5">
+                      <div className="flex flex-wrap items-center gap-1 sm:gap-2 min-w-0">
+                        <h2 className="text-[19px] sm:text-[22px] font-bold text-[#1A1A1A] dark:text-white leading-snug text-balance break-words">
                           {isEn ? 'Cat House' : 'บ้านแมว'}
                         </h2>
                         <button
@@ -2727,7 +2735,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       <button
                         type="button"
                         onClick={() => onNavigateTab('garden')}
-                        className="min-h-[40px] px-2.5 sm:px-3 rounded-xl text-[14px] sm:text-[15px] font-semibold text-[var(--accent)] dark:text-[var(--accent-dark-text)] inline-flex items-center gap-1 hover:bg-[var(--accent-soft)] whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+                        className="min-h-[40px] py-1 px-2 sm:px-3 rounded-xl text-[14px] sm:text-[15px] font-semibold text-[var(--accent)] dark:text-[var(--accent-dark-text)] inline-flex items-center gap-1 hover:bg-[var(--accent-soft)] whitespace-nowrap shrink-0 transition-colors cursor-pointer"
                       >
                         <span className="whitespace-nowrap">{isEn ? 'Open' : 'เข้าบ้านแมว'}</span>
                         <ChevronRight className="w-4 h-4 shrink-0" />
@@ -2981,14 +2989,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       {/* Compact Feature Shortcuts Hub (Top 5 Auto/Manual + Fixed Slot 6 "More") */}
       {!customizeMode && !isRestDayToday && (
         <section className="pt-1">
-          <div className="flex items-center justify-between px-1 mb-2.5">
-            <h3 className="text-[18px] font-bold text-[#1A1A1A] dark:text-white">
+          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 px-1 mb-2.5">
+            <h3 className="text-[18px] font-bold text-[#1A1A1A] dark:text-white text-balance">
               {isEn ? 'Quick Shortcuts' : 'ศูนย์รวมฟีเจอร์'}
             </h3>
             <button
               type="button"
               onClick={() => onNavigateTab('more')}
-              className="text-[14px] font-semibold text-[var(--accent)] dark:text-[var(--accent-dark-text)] hover:underline whitespace-nowrap"
+              className="text-[14px] font-semibold text-[var(--accent)] dark:text-[var(--accent-dark-text)] hover:underline whitespace-nowrap shrink-0"
             >
               {isEn ? 'All menus →' : 'เมนูทั้งหมด →'}
             </button>
