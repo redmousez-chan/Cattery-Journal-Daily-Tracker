@@ -1041,7 +1041,7 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
                 {speechBubble?.catId === cat.id && (
                   <div
                     role="status"
-                    className="pointer-events-none absolute -top-11 left-1/2 -translate-x-1/2 z-30 px-2.5 py-1 rounded-xl bg-white/95 dark:bg-[#1D2822]/95 border border-[#2F6B4F]/35 font-cat text-[11px] font-semibold leading-relaxed text-[#1A2620] dark:text-[#EDF2EE] shadow-md whitespace-nowrap max-w-[230px] truncate"
+                    className="pointer-events-none absolute -top-11 left-1/2 -translate-x-1/2 z-30 px-2.5 py-1 rounded-xl bg-white/95 dark:bg-[#1D2822]/95 border border-[#2F6B4F]/35 text-[11px] font-semibold leading-relaxed text-[#1A2620] dark:text-[#EDF2EE] shadow-md whitespace-nowrap max-w-[230px] truncate"
                   >
                     {speechBubble.text}
                     <span

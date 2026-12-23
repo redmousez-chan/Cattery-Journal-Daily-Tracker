@@ -3112,11 +3112,11 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                       <div className="inline-flex items-center text-xs font-mono-num font-semibold px-2.5 py-0.5 rounded-full bg-[#2F6B4F]/10 text-[#2F6B4F] dark:text-[#7AC49D]">
                         {currentFontSize === 'elderly'
                           ? isEn
-                            ? 'Extra Large • 22px'
-                            : 'ขนาดใหญ่พิเศษ • 22px'
+                            ? 'Extra Large • 21px'
+                            : 'ขนาดใหญ่พิเศษ • 21px'
                           : isEn
-                          ? 'Standard • 18px'
-                          : 'ขนาดปกติ • 18px'}
+                          ? 'Standard • 16px'
+                          : 'ขนาดปกติ • 16px'}
                       </div>
                     </div>
 

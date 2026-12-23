@@ -5123,10 +5123,10 @@ export default function App() {
             onClick={() => handleSetActiveTab('dashboard')}
             className="flex flex-col items-start justify-center shrink-0 text-left py-0.5"
           >
-            <span className="font-brand text-[16px] sm:text-[18px] font-extrabold tracking-tight leading-tight whitespace-nowrap text-[#1A2620] dark:text-white">
+            <span className="font-brand text-[15px] sm:text-[17px] font-bold tracking-tight leading-tight whitespace-nowrap text-[#1A2620] dark:text-white">
               Cattery Journal
             </span>
-            <span className="font-brand text-[11px] sm:text-[12px] font-semibold tracking-wide leading-tight whitespace-nowrap text-[#6A7870] dark:text-[#98A69D]">
+            <span className="font-brand text-[10.5px] sm:text-[11.5px] font-semibold tracking-wide leading-tight whitespace-nowrap text-[#6A7870] dark:text-[#98A69D]">
               Daily Tracker
             </span>
           </button>

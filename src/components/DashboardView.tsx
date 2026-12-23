@@ -1835,7 +1835,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       onClick={() => !customizeMode && onOpenTimeAssistant()}
                       className="w-full text-left focus:outline-none space-y-1"
                     >
-                      <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-[#FAF8F4] dark:bg-white/8 border border-black/8 dark:border-white/10 text-sm font-bold text-[#1A2620] dark:text-[#EDF2EE]">
+                      <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-[#FAF8F4] dark:bg-white/8 border border-black/8 dark:border-white/10 font-display text-[13px] font-bold text-[#1A2620] dark:text-[#EDF2EE]">
                         <CalendarDays className="w-4 h-4 text-[var(--accent)] dark:text-[var(--accent-dark-text)] shrink-0" />
                         <span>{heroTodayDateLabel}</span>
                       </div>
@@ -2801,7 +2801,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                           }}
                           className="text-left space-y-0.5 group cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--accent)] rounded-xl"
                         >
-                          <div className="text-base font-bold text-[#1A1A1A] dark:text-[#EDF2EE] group-hover:text-[var(--accent)] transition-colors leading-snug break-words">
+                          <div className="font-cat text-[15px] font-bold text-[#1A1A1A] dark:text-[#EDF2EE] group-hover:text-[var(--accent)] transition-colors leading-snug break-words">
                             {isEn ? focusedMiniCat.name : `น้อง${focusedMiniCat.name}`}
                           </div>
                           <div className="text-sm font-mono-num tabular-nums text-[#4B5A52] dark:text-[#A4B3AA]">
@@ -3408,7 +3408,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     <div
                       role="status"
                       aria-live="polite"
-                      className={`font-cat text-[14px] font-bold leading-relaxed text-center px-3 py-1 rounded-xl ${
+                      className={`text-[14px] font-bold leading-relaxed text-center px-3 py-1 rounded-xl ${
                         activeReaction.kind === 'info'
                           ? 'bg-amber-500/15 text-amber-900 dark:text-amber-200'
                           : 'bg-[var(--accent-soft)] text-[var(--accent)] dark:text-[var(--accent-dark-text)]'

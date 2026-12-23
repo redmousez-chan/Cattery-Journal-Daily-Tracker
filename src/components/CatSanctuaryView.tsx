@@ -5736,7 +5736,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                             key={`compact-bubble-${cardFeedBubble.tick}`}
                             role="status"
                             data-no-elderly-wrap="true"
-                            className="w-full max-w-full flex flex-nowrap items-center justify-between gap-2 font-cat text-xs font-semibold text-[#1A2620] dark:text-[#EDF2EE] bg-amber-50 dark:bg-amber-950/35 border border-amber-300/60 dark:border-amber-700/50 rounded-xl px-3 py-1"
+                            className="w-full max-w-full flex flex-nowrap items-center justify-between gap-2 text-xs font-semibold text-[#1A2620] dark:text-[#EDF2EE] bg-amber-50 dark:bg-amber-950/35 border border-amber-300/60 dark:border-amber-700/50 rounded-xl px-3 py-1"
                           >
                             <span
                               data-senior-keep-size="true"
@@ -5754,7 +5754,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                             role="status"
                             data-senior-keep-size="true"
                             data-cat-care-clamp="true"
-                            className="w-full max-w-full font-cat text-xs font-medium text-center text-[#2F6B4F] dark:text-[#86CEA6] bg-[#2F6B4F]/10 rounded-xl px-3 py-1 whitespace-normal break-words leading-relaxed line-clamp-2"
+                            className="w-full max-w-full text-xs font-medium text-center text-[#2F6B4F] dark:text-[#86CEA6] bg-[#2F6B4F]/10 rounded-xl px-3 py-1 whitespace-normal break-words leading-relaxed line-clamp-2"
                           >
                             {reactionText}
                           </div>
@@ -6169,7 +6169,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                     <div
                       data-senior-keep-size="true"
                       data-cat-care-bubble="true"
-                      className="relative max-w-[92%] px-3 py-1.5 rounded-2xl bg-white dark:bg-[#1D2822] border border-amber-400/50 dark:border-amber-400/40 font-cat text-[11px] sm:text-xs font-semibold text-[#1A2620] dark:text-[#EDF2EE] shadow-md text-center"
+                      className="relative max-w-[92%] px-3 py-1.5 rounded-2xl bg-white dark:bg-[#1D2822] border border-amber-400/50 dark:border-amber-400/40 text-[11px] sm:text-xs font-semibold text-[#1A2620] dark:text-[#EDF2EE] shadow-md text-center"
                     >
                       <span
                         data-senior-keep-size="true"
@@ -6189,7 +6189,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                     role="status"
                     data-senior-keep-size="true"
                     data-cat-care-reaction-banner="true"
-                    className="max-w-[94%] px-3 py-1.5 rounded-2xl bg-white/95 dark:bg-[#1D2822]/95 border border-black/10 dark:border-white/15 font-cat text-[11.5px] sm:text-xs font-medium text-[#1A2620] dark:text-[#EDF2EE] shadow-2xs text-center"
+                    className="max-w-[94%] px-3 py-1.5 rounded-2xl bg-white/95 dark:bg-[#1D2822]/95 border border-black/10 dark:border-white/15 text-[11.5px] sm:text-xs font-medium text-[#1A2620] dark:text-[#EDF2EE] shadow-2xs text-center"
                   >
                     <span
                       data-senior-keep-size="true"
