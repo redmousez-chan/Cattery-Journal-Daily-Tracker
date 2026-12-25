@@ -11,6 +11,7 @@ import {
   getCatPlumpness,
   getCatStageInfo,
   getEffectiveCatGoalProgressPercent,
+  getSecretCatGrowthProgressPercent,
   type CatAgeStageInfo,
   type CatBodyCondition,
 } from '../data/dimensions';
@@ -56,9 +57,9 @@ export interface CatDisplayProfile {
   healthPct: number;
   plumpness: number;
   /**
-   * Canonical goal progress (0–100) controlling cat growth scale (0.70x / 0.85x / 1.00x + 👑).
-   * - ALWAYS `undefined` for secret cats (stays 1.00x) and locked cats.
-   * - For personal cats, computed exclusively via `getEffectiveCatGoalProgressPercent(cat, goals, allCats)`.
+   * Canonical growth progress (0–100) controlling cat growth scale (0.70x / 0.85x / 1.00x + 👑).
+   * - `undefined` only for locked cats.
+   * - Computed via `getEffectiveCatGoalProgressPercent(cat, goals, allCats)` for both regular & secret cats.
    */
   progressPercent?: number;
   ageStage: CatAgeStageInfo;
@@ -125,10 +126,11 @@ export function resolveCatDisplayProfile(
     : undefined;
 
   const safeXp = Number.isFinite(Number(cat?.xp)) ? Math.max(0, Number(cat?.xp)) : 0;
-  const stageInfo = getCatStageInfo(safeXp);
-  const bondingInfo = isSecret ? getBondingInfo(cat?.bondingXp ?? 0) : undefined;
+  const safeBondXp = Number.isFinite(Number(cat?.bondingXp)) ? Math.max(0, Number(cat?.bondingXp)) : 0;
+  const stageInfo = getCatStageInfo(isSecret ? safeBondXp : safeXp);
+  const bondingInfo = isSecret ? getBondingInfo(safeBondXp) : undefined;
 
-  const stage: CatStage = locked ? 1 : isSecret ? 4 : stageInfo.stage;
+  const stage: CatStage = locked ? 1 : stageInfo.stage;
   const level = isSecret
     ? bondingInfo?.level ?? Math.max(1, cat?.bondingLevel ?? 1)
     : stage;
@@ -138,7 +140,7 @@ export function resolveCatDisplayProfile(
     : isEn
     ? stageInfo.labelEn
     : stageInfo.labelTh;
-  const bondXp = isSecret ? Math.max(0, Number(cat?.bondingXp) || 0) : safeXp;
+  const bondXp = isSecret ? safeBondXp : safeXp;
 
   // Secret cats stay balanced (bodyScore = 50, healthy & cheerful) matching CatSanctuaryView.
   // Regular & runaway cats always use their real fullness and happiness values (matching the Cat Modal).
@@ -182,9 +184,9 @@ export function resolveCatDisplayProfile(
       ? 0
       : getCatPlumpness(cat, thin);
 
-  // Strictly compute growth progress via getEffectiveCatGoalProgressPercent (never XP stage or raw totalPct).
+  // Compute growth progress uniformly via getEffectiveCatGoalProgressPercent for all unlocked cats.
   let progressPercent: number | undefined;
-  if (locked || isSecret) {
+  if (locked) {
     progressPercent = undefined;
   } else if (cat) {
     const effectiveGoals =
@@ -321,7 +323,11 @@ export function resolveSecretCatDisplayProfile(options: {
   const { secretId, isEn = false, locked = false, bondingXp = 0, name } = options;
   const meta = SECRET_CAT_MAP[secretId];
   const coatMeta = getCatCoatMeta(meta?.baseCoat);
-  const bondingInfo = getBondingInfo(bondingXp);
+  const safeBondingXp = Math.max(0, Number(bondingXp) || 0);
+  const bondingInfo = getBondingInfo(safeBondingXp);
+  const secretStageInfo = getCatStageInfo(safeBondingXp);
+  const progressPercent = locked ? undefined : getSecretCatGrowthProgressPercent(safeBondingXp);
+  const ageStage = getCatAgeStageFromProgress(progressPercent ?? 0);
 
   return {
     id: secretId,
@@ -347,11 +353,11 @@ export function resolveSecretCatDisplayProfile(options: {
       ? coatMeta.nameEn
       : coatMeta.nameTh,
     specialBadgeLabel: isEn ? '✨ Special' : '✨ พิเศษ',
-    stage: locked ? 1 : 4,
+    stage: locked ? 1 : secretStageInfo.stage,
     stageLabel: `Lv.${bondingInfo.level}`,
     level: bondingInfo.level,
     levelLabel: `Lv.${bondingInfo.level}`,
-    bondXp: Math.max(0, Number(bondingXp) || 0),
+    bondXp: safeBondingXp,
     bondingInfo,
     bodyScore: DEFAULT_CAT_BODY_SCORE,
     bodyCondition: 'healthy',
@@ -362,8 +368,8 @@ export function resolveSecretCatDisplayProfile(options: {
     happiness: 100,
     healthPct: 100,
     plumpness: 0,
-    progressPercent: undefined,
-    ageStage: getCatAgeStageFromProgress(100),
+    progressPercent,
+    ageStage,
     variantSeed: secretId,
   };
 }

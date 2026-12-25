@@ -2313,6 +2313,19 @@ export function getBondingInfo(bondingXp = 0): {
   };
 }
 
+/** Total bonding XP required to reach Bonding Lv.10 (MAX) for Secret Cats (9 * 60 XP). */
+export const SECRET_CAT_MAX_BONDING_XP = 540;
+
+/**
+ * Maps a Secret Cat's bondingXp (0..540) onto the exact same 0..100 growth percentage
+ * used by `getCatAgeStageFromProgress` so Secret Cats start as kittens (0% -> 0.70x)
+ * and grow smoothly into Junior (0.85x) and Adult (1.00x + crown at 100%).
+ */
+export function getSecretCatGrowthProgressPercent(bondingXp = 0): number {
+  const safeXp = Number.isFinite(Number(bondingXp)) ? Math.max(0, Number(bondingXp)) : 0;
+  return Math.min(100, Math.max(0, Math.round((safeXp / SECRET_CAT_MAX_BONDING_XP) * 100)));
+}
+
 export interface CatCoatMeta {
   id: CatCoat;
   dimension: LifeDimension;
@@ -3043,8 +3056,8 @@ export function resolveValidLinkedGoalForCat(
 }
 
 /**
- * Returns the canonical goal progress percentage (0..100) that determines a cat's age stage & sprite scale.
- * - Secret cats return `undefined`.
+ * Returns the canonical growth progress percentage (0..100) that determines a cat's age stage & sprite scale.
+ * - Secret cats grow via their bonding XP (`0%` Kitten -> `34%` Junior -> `80%` Adult -> `100%` Crown).
  * - Hall of Fame / retired cats keep their final completion percentage.
  * - Unlinked active cats (or newly adopted Stage 1 cats unbound from old 100% goals) ALWAYS return `0` (วัยลูกแมว).
  */
@@ -3053,7 +3066,10 @@ export function getEffectiveCatGoalProgressPercent(
   goals: Goal[],
   allCats?: CompanionCat[]
 ): number | undefined {
-  if (!cat || cat.isSecret) return undefined;
+  if (!cat) return undefined;
+  if (cat.isSecret) {
+    return getSecretCatGrowthProgressPercent(cat.bondingXp ?? 0);
+  }
   if (cat.inHallOfFame || cat.archivedRetired) {
     if (typeof cat.hallOfFameFinalPct === 'number' && Number.isFinite(cat.hallOfFameFinalPct)) {
       return Math.min(100, Math.max(0, Math.round(cat.hallOfFameFinalPct)));
@@ -3863,6 +3879,7 @@ export function createEmptyAppState(options?: {
     dailyLogs: {},
     transactions: [],
     calendarEvents: [],
+    hiddenGoogleEventIds: [],
     emailAccounts: [],
     shoppingList: [],
     todoList: [],

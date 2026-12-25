@@ -377,6 +377,7 @@ export interface CalendarEventItem {
   description?: string;
   googleEventId?: string;
   googleCalendarId?: string;
+  eventType?: string;
 }
 
 export interface WeatherSnapshot {
@@ -399,6 +400,7 @@ export interface PrivacySettings {
   pinEnabled: boolean;
   appPin?: string;
   pinHash?: string;
+  autoLockMinutes?: number;
   biometricEnabled: boolean;
   biometricCredentialId?: string;
   hideFinancialAmounts: boolean;
@@ -725,6 +727,7 @@ export interface AppState {
   points: number;
   emailAccounts: ConnectedEmailAccount[];
   calendarEvents: CalendarEventItem[];
+  hiddenGoogleEventIds?: string[];
   privacy: PrivacySettings;
   theme: 'light' | 'dark';
   accentTheme: AccentTheme;

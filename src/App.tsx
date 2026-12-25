@@ -33,6 +33,7 @@ import {
   SISTER_AVATAR_URL,
   formatGoalActionLabel,
   formatLocalDateKey,
+  getCatAgeStageFromProgress,
   getCatBodyScore,
   getCatCareStatus,
   getCatCoatMeta,
@@ -73,6 +74,7 @@ import {
   shouldRemindGoal,
 } from './utils/goalPeriod';
 import { doesExpenseMatchShoppingItem } from './utils/shoppingMatcher';
+import { validateAndSummarizeBackupPayload } from './utils/backupSerializer';
 import { detectAdaptiveEmotionalTone } from './utils/sisterPsychology';
 import { ENABLE_GOOGLE_FIT_UI } from './utils/featureFlags';
 import {
@@ -84,6 +86,7 @@ import {
   getAnyActiveWorkspaceToken,
   getMissingGoogleClientIdMessage,
   initGoogleWorkspaceAuth,
+  isGoogleCalendarEventHidden,
   isGoogleOAuthClientConfigured,
 } from './services/googleWorkspace';
 import {
@@ -176,7 +179,15 @@ import { PrivacySettingsModal, type SettingsTab } from './components/PrivacySett
 import { ManualHealthEntryModal } from './components/ManualHealthEntryModal';
 import { HealthSyncConflictModal } from './components/HealthSyncConflictModal';
 import { AppLockScreen } from './components/AppLockScreen';
-import { isValidPinHash, readStoredAppPinHash } from './services/appPinStorage';
+import {
+  clearLastActiveTimestamp,
+  isValidPinHash,
+  normalizeAutoLockMinutes,
+  readLastActiveTimestamp,
+  readStoredAppPinHash,
+  shouldAutoLockFromTimestamp,
+  writeLastActiveTimestamp,
+} from './services/appPinStorage';
 import { CatSvg } from './components/CatSvg';
 import { NewCatRevealModal, type NewCatRevealTarget } from './components/NewCatRevealModal';
 import {
@@ -360,6 +371,8 @@ export default function App() {
     mergeCalendarEvents,
     addLocalCalendarEvent,
     deleteCalendarEvent,
+    hideGoogleCalendarEvent,
+    restoreHiddenGoogleCalendarEvents,
     setDriveSyncMeta,
     updatePrivacy,
     restoreState,
@@ -433,10 +446,241 @@ export default function App() {
     ? state.privacy.pinHash
     : readStoredAppPinHash();
   const hasPinLock = Boolean(state?.privacy?.pinEnabled && isValidPinHash(resolvedPinHash));
+  const hasAppLock = hasBiometricLock || hasPinLock;
+  const autoLockMinutes = normalizeAutoLockMinutes(state?.privacy?.autoLockMinutes);
 
-  const [isUnlocked, setIsUnlocked] = useState<boolean>(
-    () => !(hasBiometricLock || hasPinLock)
-  );
+  // Start strictly locked (isUnlocked = false) on mount whenever PIN or Biometric lock is active
+  // so main content never flashes before the Lock Screen renders.
+  const [isUnlocked, setIsUnlocked] = useState<boolean>(() => !hasAppLock);
+  const lockStateRef = useRef({
+    hasAppLock,
+    isUnlocked: !hasAppLock,
+    autoLockMinutes,
+  });
+  lockStateRef.current = { hasAppLock, isUnlocked, autoLockMinutes };
+  const backgroundSinceRef = useRef<number | null>(null);
+  const blurSinceRef = useRef<number | null>(null);
+  const backgroundLockTimerRef = useRef<number | null>(null);
+
+  const lockAppImmediately = useCallback(() => {
+    if (backgroundLockTimerRef.current !== null) {
+      window.clearTimeout(backgroundLockTimerRef.current);
+      backgroundLockTimerRef.current = null;
+    }
+    backgroundSinceRef.current = null;
+    blurSinceRef.current = null;
+    clearLastActiveTimestamp();
+    setIsUnlocked(false);
+  }, []);
+
+  // Auto-lock lifecycle: record `cattery_last_active` when backgrounded/closed and re-lock
+  // automatically on mount/return once the configured auto-lock duration has elapsed.
+  useEffect(() => {
+    const clearBgTimer = () => {
+      if (backgroundLockTimerRef.current !== null) {
+        window.clearTimeout(backgroundLockTimerRef.current);
+        backgroundLockTimerRef.current = null;
+      }
+    };
+
+    const recordLeave = (source: 'hidden' | 'pagehide' | 'capacitor' | 'blur') => {
+      const { hasAppLock: lockOn, isUnlocked: unlockedNow, autoLockMinutes: minutes } =
+        lockStateRef.current;
+      if (!lockOn) return;
+      const now = Date.now();
+
+      if (source === 'blur') {
+        if (unlockedNow && blurSinceRef.current === null) {
+          blurSinceRef.current = now;
+        }
+        if (backgroundSinceRef.current === null) {
+          writeLastActiveTimestamp(blurSinceRef.current ?? now);
+        }
+        return;
+      }
+
+      // Preserve the earliest timestamp of this background session so later OS freeze/pagehide
+      // events cannot overwrite the original leave time.
+      if (backgroundSinceRef.current === null) {
+        backgroundSinceRef.current = now;
+      }
+      writeLastActiveTimestamp(backgroundSinceRef.current);
+
+      if (!unlockedNow) return;
+
+      if (minutes <= 0) {
+        clearBgTimer();
+        setIsUnlocked(false);
+        return;
+      }
+
+      clearBgTimer();
+      const elapsed = Math.max(0, now - backgroundSinceRef.current);
+      const remainingMs = Math.max(0, minutes * 60_000 - elapsed);
+      backgroundLockTimerRef.current = window.setTimeout(() => {
+        backgroundLockTimerRef.current = null;
+        if (
+          lockStateRef.current.hasAppLock &&
+          lockStateRef.current.isUnlocked &&
+          (document.hidden || backgroundSinceRef.current !== null)
+        ) {
+          setIsUnlocked(false);
+        }
+      }, remainingMs);
+    };
+
+    const checkLockOnReturn = (source: 'visible' | 'pageshow' | 'capacitor' | 'focus') => {
+      clearBgTimer();
+      const { hasAppLock: lockOn, isUnlocked: unlockedNow, autoLockMinutes: minutes } =
+        lockStateRef.current;
+      if (!lockOn) {
+        backgroundSinceRef.current = null;
+        blurSinceRef.current = null;
+        return;
+      }
+      if (!unlockedNow) {
+        backgroundSinceRef.current = null;
+        blurSinceRef.current = null;
+        return;
+      }
+
+      const now = Date.now();
+      if (source === 'focus' && backgroundSinceRef.current === null) {
+        const blurredAt = blurSinceRef.current;
+        blurSinceRef.current = null;
+        if (
+          blurredAt !== null &&
+          minutes > 0 &&
+          shouldAutoLockFromTimestamp(blurredAt, minutes, now)
+        ) {
+          setIsUnlocked(false);
+          return;
+        }
+        writeLastActiveTimestamp(now);
+        return;
+      }
+
+      const storedTs = readLastActiveTimestamp();
+      const inMemTs = backgroundSinceRef.current;
+      let effectiveTs: number | null = null;
+      if (inMemTs !== null && storedTs !== null) {
+        effectiveTs = Math.min(inMemTs, storedTs);
+      } else {
+        effectiveTs = inMemTs ?? storedTs;
+      }
+
+      const wasBackgrounded = inMemTs !== null || source !== 'focus';
+      backgroundSinceRef.current = null;
+      blurSinceRef.current = null;
+
+      if (wasBackgrounded && shouldAutoLockFromTimestamp(effectiveTs, minutes, now)) {
+        setIsUnlocked(false);
+        return;
+      }
+
+      writeLastActiveTimestamp(now);
+    };
+
+    // Defensive check on mount in case lock was enabled while timestamp is already expired
+    if (
+      lockStateRef.current.hasAppLock &&
+      lockStateRef.current.isUnlocked &&
+      shouldAutoLockFromTimestamp(
+        readLastActiveTimestamp(),
+        lockStateRef.current.autoLockMinutes
+      )
+    ) {
+      setIsUnlocked(false);
+    }
+
+    const onVisibilityChange = () => {
+      if (document.hidden) {
+        recordLeave('hidden');
+      } else {
+        checkLockOnReturn('visible');
+      }
+    };
+    const onPageHide = () => recordLeave('pagehide');
+    const onPageShow = () => {
+      if (!document.hidden) {
+        checkLockOnReturn('pageshow');
+      }
+    };
+    const onBlur = () => recordLeave('blur');
+    const onFocus = () => checkLockOnReturn('focus');
+
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    window.addEventListener('pagehide', onPageHide);
+    window.addEventListener('beforeunload', onPageHide);
+    window.addEventListener('pageshow', onPageShow);
+    window.addEventListener('blur', onBlur);
+    window.addEventListener('focus', onFocus);
+
+    let cancelled = false;
+    const nativeRemovers: Array<() => void> = [];
+    try {
+      void CapacitorApp.addListener('appStateChange', ({ isActive }) => {
+        if (cancelled) return;
+        if (isActive) {
+          checkLockOnReturn('capacitor');
+        } else {
+          recordLeave('capacitor');
+        }
+      })
+        .then((handle) => {
+          if (cancelled) {
+            void handle.remove();
+          } else {
+            nativeRemovers.push(() => {
+              void handle.remove();
+            });
+          }
+        })
+        .catch(() => {});
+
+      void CapacitorApp.addListener('pause', () => {
+        if (!cancelled) recordLeave('capacitor');
+      })
+        .then((handle) => {
+          if (cancelled) {
+            void handle.remove();
+          } else {
+            nativeRemovers.push(() => {
+              void handle.remove();
+            });
+          }
+        })
+        .catch(() => {});
+
+      void CapacitorApp.addListener('resume', () => {
+        if (!cancelled) checkLockOnReturn('capacitor');
+      })
+        .then((handle) => {
+          if (cancelled) {
+            void handle.remove();
+          } else {
+            nativeRemovers.push(() => {
+              void handle.remove();
+            });
+          }
+        })
+        .catch(() => {});
+    } catch {
+      // Safe fallback when running purely in web browser without Capacitor App plugin
+    }
+
+    return () => {
+      cancelled = true;
+      clearBgTimer();
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.removeEventListener('pagehide', onPageHide);
+      window.removeEventListener('beforeunload', onPageHide);
+      window.removeEventListener('pageshow', onPageShow);
+      window.removeEventListener('blur', onBlur);
+      window.removeEventListener('focus', onFocus);
+      nativeRemovers.forEach((fn) => fn());
+    };
+  }, []);
   const [onboardingOpen, setOnboardingOpen] = useState(false);
   const [onboardingDim, setOnboardingDim] = useState<LifeDimension | undefined>(undefined);
   const [onboardingTemplate, setOnboardingTemplate] = useState<SampleGoalTemplate | null>(null);
@@ -3413,8 +3657,13 @@ export default function App() {
                 driveFile.id,
                 cur.language
               );
-              const parsed = JSON.parse(rawText) as AppState;
-              if (parsed && typeof parsed === 'object' && Array.isArray(parsed.goals)) {
+              const parsedRaw = JSON.parse(rawText) as unknown;
+              const validation = validateAndSummarizeBackupPayload(parsedRaw, {
+                fileName: driveFile.name,
+                modifiedTime: driveFile.modifiedTime,
+              });
+              if (validation.valid) {
+                const parsed = validation.payload;
                 restoreState({
                   ...parsed,
                   cloudSyncEnabled: true,
@@ -4417,6 +4666,14 @@ export default function App() {
     };
   }, [closeTopmostLayer, handleSetActiveTab, showActionToast]);
 
+  const visibleCalendarEvents = useMemo(
+    () =>
+      state.calendarEvents.filter(
+        (ev) => !isGoogleCalendarEventHidden(ev, state.hiddenGoogleEventIds)
+      ),
+    [state.calendarEvents, state.hiddenGoogleEventIds]
+  );
+
   // Synchronize Android/iOS Capacitor Local Notifications queue whenever reminders or settings change
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -4425,7 +4682,7 @@ export default function App() {
         pwaReminderSettings: state.pwaReminderSettings,
         goals: state.goals,
         bujoEntries: state.bujoEntries,
-        calendarEvents: state.calendarEvents,
+        calendarEvents: visibleCalendarEvents,
         language: state.language,
       });
     }, 350);
@@ -4435,7 +4692,7 @@ export default function App() {
     state.pwaReminderSettings,
     state.goals,
     state.bujoEntries,
-    state.calendarEvents,
+    visibleCalendarEvents,
     state.language,
   ]);
 
@@ -5094,6 +5351,9 @@ export default function App() {
         pinEnabled={hasPinLock}
         expectedPinHash={resolvedPinHash}
         onUnlock={() => {
+          backgroundSinceRef.current = null;
+          blurSinceRef.current = null;
+          writeLastActiveTimestamp(Date.now());
           setIsUnlocked(true);
           if (!hasPinLock) {
             setPrivacyInitialTab('data');
@@ -5492,6 +5752,7 @@ export default function App() {
             onMergeCalendarEvents={mergeCalendarEvents}
             onAddLocalCalendarEvent={addLocalCalendarEvent}
             onDeleteCalendarEvent={deleteCalendarEvent}
+            onHideGoogleCalendarEvent={hideGoogleCalendarEvent}
             onAddCustomActivity={addCustomActivity}
             onDeleteCustomActivity={deleteCustomActivity}
             onAddShoppingItem={handleUnifiedAddShoppingItem}
@@ -6882,7 +7143,7 @@ export default function App() {
         dailyLogs={state.dailyLogs}
         todayEntries={todayEntries}
         allEntries={state.bujoEntries}
-        calendarEvents={state.calendarEvents}
+        calendarEvents={visibleCalendarEvents}
         todayTransactionsCount={todayTransactionsCount}
         goals={state.goals}
         cats={state.cats}
@@ -7017,6 +7278,7 @@ export default function App() {
         onUpsertEmailAccount={upsertEmailAccount}
         onRemoveEmailAccount={removeEmailAccount}
         onMergeCalendarEvents={mergeCalendarEvents}
+        onRestoreHiddenGoogleEvents={restoreHiddenGoogleCalendarEvents}
         onAddBuJoEntry={addBuJoEntry}
         onUpdateDailyLog={updateDailyLog}
         onLogGoalProgress={(goalId, amount) => logGoalProgress(goalId, amount)}
@@ -7057,7 +7319,7 @@ export default function App() {
         onExitDemoMode={handleExitDemoMode}
         onRestoreState={restoreState}
         onResetAll={handleResetAllData}
-        onLockNow={() => setIsUnlocked(false)}
+        onLockNow={lockAppImmediately}
         onOpenTutorial={() => openOnboardingGuide('tour', 'replay')}
         onOpenFirstTimeOnboarding={(stage) => openOnboardingGuide(stage || 'tour', 'replay')}
         onOpenPageTipsWalkthrough={() => setPageTipsWalkthroughOpen(true)}
@@ -7313,6 +7575,13 @@ export default function App() {
       {/* Secret Cat Special Unlock Celebration Modal */}
       {recentlyUnlockedSecretCat && recentlyUnlockedSecretCat.secretId && (() => {
         const secretMeta = SECRET_CAT_MAP[recentlyUnlockedSecretCat.secretId];
+        const secretProgressPct =
+          getEffectiveCatGoalProgressPercent(recentlyUnlockedSecretCat, state.goals, state.cats) ??
+          0;
+        const secretStage = getCatStageInfo(
+          recentlyUnlockedSecretCat.bondingXp ?? recentlyUnlockedSecretCat.xp ?? 0
+        ).stage;
+        const secretAgeStage = getCatAgeStageFromProgress(secretProgressPct);
         return (
           <div
             className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4"
@@ -7335,7 +7604,8 @@ export default function App() {
                 <CatSvg
                   coat={recentlyUnlockedSecretCat.coat}
                   secretId={recentlyUnlockedSecretCat.secretId}
-                  stage={4}
+                  stage={secretStage}
+                  progressPercent={secretProgressPct}
                   animState="happy"
                   variantSeed={recentlyUnlockedSecretCat.id}
                   size={148}
@@ -7349,7 +7619,16 @@ export default function App() {
                 {secretMeta && (
                   <>
                     <p className="text-xs font-semibold text-amber-700 dark:text-amber-300">
-                      {isEn ? secretMeta.breedEn : secretMeta.breedTh}
+                      {isEn ? secretMeta.breedEn : secretMeta.breedTh} ·{' '}
+                      <span className="text-[#2F6B4F] dark:text-[#7AC49D]">
+                        {isEn ? secretAgeStage.labelEn : secretAgeStage.labelTh}
+                        {secretAgeStage.hasCrown ? ' 👑' : ''}
+                      </span>
+                    </p>
+                    <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
+                      {isEn
+                        ? 'Starts as a little kitten and grows up as your bond increases!'
+                        : 'น้องเริ่มต้นจากวัยลูกแมวตัวจิ๋ว และจะค่อยๆ โตขึ้นเมื่อดูแลเพิ่มความสนิท'}
                     </p>
                     <div className="rounded-2xl bg-white/90 dark:bg-white/[0.06] border border-amber-400/35 p-3 text-xs text-[#1A2620] dark:text-[#EDF2EE] leading-relaxed">
                       <div className="text-[10px] font-semibold uppercase tracking-wide text-amber-700 dark:text-amber-300 mb-0.5">
@@ -7493,18 +7772,20 @@ export default function App() {
             <div className="rounded-2xl overflow-hidden bujo-dots bg-[#FAF6EC] dark:bg-[#111A15] py-5 flex items-center justify-center border border-black/6 dark:border-white/8">
               <CatSvg
                 coat={recentlyReturnedCat.coat}
-                stage={getCatStageInfo(recentlyReturnedCat.xp).stage}
+                stage={
+                  getCatStageInfo(
+                    recentlyReturnedCat.isSecret
+                      ? recentlyReturnedCat.bondingXp ?? 0
+                      : recentlyReturnedCat.xp
+                  ).stage
+                }
                 bodyScore={getCatBodyScore(recentlyReturnedCat)}
                 fullness={recentlyReturnedCat.fullness}
-                progressPercent={
-                  !recentlyReturnedCat.isSecret
-                    ? getEffectiveCatGoalProgressPercent(
-                        recentlyReturnedCat,
-                        state.goals,
-                        state.cats
-                      )
-                    : undefined
-                }
+                progressPercent={getEffectiveCatGoalProgressPercent(
+                  recentlyReturnedCat,
+                  state.goals,
+                  state.cats
+                )}
                 secretId={recentlyReturnedCat.secretId}
                 animState="happy"
                 variantSeed={recentlyReturnedCat.id}

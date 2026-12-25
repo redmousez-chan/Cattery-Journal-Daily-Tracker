@@ -877,7 +877,7 @@ export async function fetchGoogleCalendarEvents(
       if (seenIds.has(eventId)) continue;
       seenIds.add(eventId);
 
-      collected.push({
+      const candidateEvent: CalendarEventItem = {
         id: eventId,
         title: ev.summary || (isEn ? '(Untitled event)' : '(ไม่มีชื่อกิจกรรม)'),
         date: datePart,
@@ -889,7 +889,13 @@ export async function fetchGoogleCalendarEvents(
         description: ev.description,
         googleEventId: String(ev.id || ''),
         googleCalendarId: calId,
-      });
+        eventType: typeof ev.eventType === 'string' ? ev.eventType : undefined,
+      };
+      if (isGoogleCalendarEventHidden(candidateEvent, readHiddenGoogleEventIds())) {
+        continue;
+      }
+
+      collected.push(candidateEvent);
     }
   }
 
@@ -903,6 +909,81 @@ export async function fetchGoogleCalendarEvents(
   }
 
   return collected;
+}
+
+export const HIDDEN_GOOGLE_EVENTS_STORAGE_KEY = 'cattery_hidden_google_event_ids_v1';
+
+export function readHiddenGoogleEventIds(): string[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(HIDDEN_GOOGLE_EVENTS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return Array.from(
+      new Set(
+        parsed
+          .filter((id): id is string => typeof id === 'string')
+          .map((id) => id.trim())
+          .filter(Boolean)
+      )
+    );
+  } catch {
+    return [];
+  }
+}
+
+export function writeHiddenGoogleEventIds(ids: readonly string[]): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const normalized = Array.from(
+      new Set(
+        (ids || [])
+          .filter((id): id is string => typeof id === 'string')
+          .map((id) => id.trim())
+          .filter(Boolean)
+      )
+    );
+    if (normalized.length === 0) {
+      window.localStorage.removeItem(HIDDEN_GOOGLE_EVENTS_STORAGE_KEY);
+    } else {
+      window.localStorage.setItem(
+        HIDDEN_GOOGLE_EVENTS_STORAGE_KEY,
+        JSON.stringify(normalized)
+      );
+    }
+  } catch {
+    // Ignore localStorage quota/private-mode failures
+  }
+}
+
+export function isGoogleCalendarEventHidden(
+  ev: Pick<CalendarEventItem, 'id' | 'googleEventId' | 'source'>,
+  hiddenIds?: readonly string[]
+): boolean {
+  if (!ev || ev.source !== 'google') return false;
+  const list = hiddenIds && hiddenIds.length > 0 ? hiddenIds : [];
+  if (list.length === 0) return false;
+  const hiddenSet = new Set(list);
+  if (ev.id && hiddenSet.has(ev.id)) return true;
+  const rawId = ev.googleEventId?.trim();
+  if (rawId) {
+    if (hiddenSet.has(rawId) || hiddenSet.has(`gcal-${rawId}`)) return true;
+    for (const hiddenId of list) {
+      if (hiddenId.endsWith(`-${rawId}`)) return true;
+    }
+  }
+  return false;
+}
+
+export function isNonDeletableGoogleEvent(
+  ev?: Pick<CalendarEventItem, 'source' | 'eventType' | 'googleCalendarId'> | null
+): boolean {
+  if (!ev || ev.source !== 'google') return false;
+  if (ev.eventType === 'birthday') return true;
+  const calId = (ev.googleCalendarId || '').toLowerCase();
+  if (calId.includes('contacts@group.v.calendar.google.com')) return true;
+  return false;
 }
 
 export async function createGoogleCalendarEvent(
@@ -1173,18 +1254,21 @@ export async function deleteGoogleCalendarEvent(
   });
 
   if (res.status === 401 || res.status === 403) {
-    const scopeErr = new Error('INSUFFICIENT_CALENDAR_SCOPE');
+    const scopeErr = new Error('INSUFFICIENT_CALENDAR_SCOPE') as Error & { status?: number };
     scopeErr.name = 'INSUFFICIENT_CALENDAR_SCOPE';
+    scopeErr.status = res.status;
     throw scopeErr;
   }
 
   // Google Calendar returns 204 No Content on success; 410 Gone means already deleted
   if (!res.ok && res.status !== 410) {
-    throw new Error(
+    const delErr = new Error(
       isEn
         ? `Could not delete event on Google Calendar (HTTP ${res.status})`
         : `ไม่สามารถลบนัดหมายบน Google Calendar ได้ (HTTP ${res.status})`
-    );
+    ) as Error & { status?: number };
+    delErr.status = res.status;
+    throw delErr;
   }
 }
 

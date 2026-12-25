@@ -878,7 +878,7 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
           : customPos
           ? resolveCustomBottomPercent(customPos)
           : pose.bottomPercent;
-        const stage = getCatStageInfo(cat.xp).stage;
+        const stage = getCatStageInfo(cat.isSecret ? cat.bondingXp ?? 0 : cat.xp).stage;
         const care = getCatCareStatus(cat, todayKey, { isRestDay, dailyLogs });
         const chubby = isCatChubby(cat);
         const isSelected = cat.id === selectedCatId;

@@ -23,7 +23,11 @@ import {
   inferDimensionFromFolder,
   type MealPeriodId,
 } from '../data/dimensions';
-import { compressImageFiles } from '../utils/imageAttachment';
+import {
+  BUJO_IMAGE_MAX_WIDTH,
+  BUJO_IMAGE_QUALITY,
+  compressImageFiles,
+} from '../utils/imageAttachment';
 import { addDaysYmd, getWeekdayOfYmd } from '../utils/recurrence';
 import { TimePickerInput } from './TimePickerInput';
 import {
@@ -568,7 +572,13 @@ export const EntryEditModal: React.FC<EntryEditModalProps> = ({
                 className="hidden"
                 onChange={async (e) => {
                   if (!e.target.files) return;
-                  const imgs = await compressImageFiles(e.target.files, 4, 800, 0.78, language);
+                  const imgs = await compressImageFiles(
+                    e.target.files,
+                    4,
+                    BUJO_IMAGE_MAX_WIDTH,
+                    BUJO_IMAGE_QUALITY,
+                    language
+                  );
                   setImages((prev) => [...prev, ...imgs].slice(0, 4));
                   e.target.value = '';
                 }}

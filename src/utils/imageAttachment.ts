@@ -1,12 +1,16 @@
 import type { AppLanguage } from '../types/journal';
 
+export const BUJO_IMAGE_MAX_WIDTH = 700;
+export const BUJO_IMAGE_QUALITY = 0.65;
+
 export async function compressImageFile(
   file: File,
-  maxDim = 960,
-  quality = 0.72,
+  maxWidth = BUJO_IMAGE_MAX_WIDTH,
+  quality = BUJO_IMAGE_QUALITY,
   language: AppLanguage = 'th'
 ): Promise<string> {
   const isEn = language === 'en';
+  const maxHeight = Math.round(maxWidth * 1.5);
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onerror = () =>
@@ -20,15 +24,17 @@ export async function compressImageFile(
         );
       img.onload = () => {
         let { width, height } = img;
-        if (width > maxDim || height > maxDim) {
-          if (width >= height) {
-            height = Math.round((height * maxDim) / width);
-            width = maxDim;
-          } else {
-            width = Math.round((width * maxDim) / height);
-            height = maxDim;
-          }
+        if (width > maxWidth) {
+          height = Math.round((height * maxWidth) / width);
+          width = maxWidth;
         }
+        if (height > maxHeight) {
+          width = Math.round((width * maxHeight) / height);
+          height = maxHeight;
+        }
+        width = Math.max(1, width);
+        height = Math.max(1, height);
+
         const canvas = document.createElement('canvas');
         canvas.width = width;
         canvas.height = height;
@@ -37,6 +43,8 @@ export async function compressImageFile(
           resolve(dataUrl);
           return;
         }
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(0, 0, width, height);
         ctx.drawImage(img, 0, 0, width, height);
         try {
           resolve(canvas.toDataURL('image/jpeg', quality));
@@ -53,8 +61,8 @@ export async function compressImageFile(
 export async function compressImageFiles(
   files: FileList | File[],
   maxCount = 4,
-  maxDim = 960,
-  quality = 0.72,
+  maxWidth = BUJO_IMAGE_MAX_WIDTH,
+  quality = BUJO_IMAGE_QUALITY,
   language: AppLanguage = 'th'
 ): Promise<string[]> {
   const arr = Array.from(files).slice(0, maxCount);
@@ -62,7 +70,7 @@ export async function compressImageFiles(
   for (const file of arr) {
     if (!file.type.startsWith('image/')) continue;
     try {
-      const compressed = await compressImageFile(file, maxDim, quality, language);
+      const compressed = await compressImageFile(file, maxWidth, quality, language);
       results.push(compressed);
     } catch {
       // skip invalid file

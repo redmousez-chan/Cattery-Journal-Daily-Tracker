@@ -64,6 +64,7 @@ import {
   resolveValidLinkedGoalForCat,
   sortGoalsByPriorityAndDimension,
 } from '../data/dimensions';
+import { isGoogleCalendarEventHidden } from '../services/googleWorkspace';
 import { SATURDAY_SISTER_CARDS } from '../data/tarotDeckData';
 import { getCrystalForTarotCard } from '../data/tarotCrystalPairing';
 import { getTarotBackSvg, getTarotCardSvg } from '../data/saturdaySisterArt';
@@ -656,14 +657,24 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const todayScheduleSummary = useMemo(
     () =>
       getTodayPendingScheduleSummary({
-        calendarEvents: state.calendarEvents,
+        calendarEvents: state.calendarEvents.filter(
+          (ev) => !isGoogleCalendarEventHidden(ev, state.hiddenGoogleEventIds)
+        ),
         familyCalendarItems: familyRoom?.sharedCalendarItems,
         bujoEntries: state.bujoEntries,
         todoList: state.todoList,
         todayKey,
         nowDate,
       }),
-    [state.calendarEvents, state.bujoEntries, state.todoList, familyRoom?.sharedCalendarItems, todayKey, nowDate]
+    [
+      state.calendarEvents,
+      state.hiddenGoogleEventIds,
+      state.bujoEntries,
+      state.todoList,
+      familyRoom?.sharedCalendarItems,
+      todayKey,
+      nowDate,
+    ]
   );
 
   // Today's Journal entries (Single Source of Truth matching PlannerView & DailyDiaryView)

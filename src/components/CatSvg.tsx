@@ -309,7 +309,7 @@ export const CatSvg: React.FC<CatSvgProps> = ({
   const effectiveProgressPercent =
     typeof progressPercent === 'number'
       ? progressPercent
-      : !secretId && typeof stage === 'number'
+      : typeof stage === 'number'
       ? stage <= 1
         ? 15
         : stage === 2
@@ -318,7 +318,7 @@ export const CatSvg: React.FC<CatSvgProps> = ({
       : undefined;
 
   const ageStage =
-    !secretId && typeof effectiveProgressPercent === 'number'
+    typeof effectiveProgressPercent === 'number'
       ? getCatAgeStageFromProgress(effectiveProgressPercent)
       : null;
   const ageScale = ageStage ? ageStage.scale : 1;

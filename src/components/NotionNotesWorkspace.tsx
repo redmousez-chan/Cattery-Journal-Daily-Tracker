@@ -44,7 +44,11 @@ import {
   normalizeVaultFolderName,
 } from '../data/dimensions';
 import { getLogicalTodayKey } from '../utils/logicalDate';
-import { compressImageFiles } from '../utils/imageAttachment';
+import {
+  BUJO_IMAGE_MAX_WIDTH,
+  BUJO_IMAGE_QUALITY,
+  compressImageFiles,
+} from '../utils/imageAttachment';
 import {
   deduplicateShoppingItems,
   mapLocalShoppingItem,
@@ -2055,8 +2059,14 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
     if (remaining <= 0) return;
     setIsCompressingPhotos(true);
     try {
-      // Auto-compress cover/collection photos to max 800px width/dimension at 0.75 JPEG quality
-      const compressed = await compressImageFiles(files, remaining, 800, 0.75, language);
+      // Auto-compress cover/collection photos to max 700px width at 0.65 JPEG quality
+      const compressed = await compressImageFiles(
+        files,
+        remaining,
+        BUJO_IMAGE_MAX_WIDTH,
+        BUJO_IMAGE_QUALITY,
+        language
+      );
       if (compressed.length > 0) {
         setItemImages((prev) => [...prev, ...compressed].slice(0, 4));
       }

@@ -37,7 +37,13 @@ import type {
   LifeDimension,
   SecretCatId,
 } from '../types/journal';
-import { DIMENSION_MAP, DIMENSIONS, SECRET_CAT_MAP } from '../data/dimensions';
+import {
+  DIMENSION_MAP,
+  DIMENSIONS,
+  SECRET_CAT_MAP,
+  getCatStageInfo,
+  getSecretCatGrowthProgressPercent,
+} from '../data/dimensions';
 import type { ProPaywallReason } from '../services/proEntitlement';
 import {
   DEFAULT_FAMILY_PRIVACY,
@@ -754,6 +760,8 @@ export const FamilySpaceView: React.FC<FamilySpaceViewProps> = ({
                     <CatSvg
                       coat={meta.baseCoat}
                       secretId={sid}
+                      stage={1}
+                      progressPercent={isUnlocked ? 0 : undefined}
                       locked={!isUnlocked}
                       size={52}
                       animState={isUnlocked ? 'happy' : 'idle'}
@@ -2096,6 +2104,16 @@ export const FamilySpaceView: React.FC<FamilySpaceViewProps> = ({
                     <CatSvg
                       coat={meta.baseCoat}
                       secretId={sid}
+                      stage={
+                        isUnlocked
+                          ? getCatStageInfo(careState?.bondingXp ?? 0).stage
+                          : 1
+                      }
+                      progressPercent={
+                        isUnlocked
+                          ? getSecretCatGrowthProgressPercent(careState?.bondingXp ?? 0)
+                          : undefined
+                      }
                       locked={!isUnlocked}
                       size={58}
                       animState={isUnlocked ? 'happy' : 'idle'}

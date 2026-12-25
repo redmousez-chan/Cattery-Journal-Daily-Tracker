@@ -222,8 +222,8 @@ export const NewCatRevealModal: React.FC<NewCatRevealModalProps> = ({
                 <CatSvg
                   coat={cat.coat}
                   secretId={cat.secretId}
-                  stage={secretMeta ? 4 : 1}
-                  progressPercent={secretMeta ? undefined : 0}
+                  stage={1}
+                  progressPercent={0}
                   animState="happy"
                   variantSeed={cat.id}
                   size={146}

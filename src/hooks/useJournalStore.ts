@@ -7,6 +7,7 @@ import {
   hashAppPinSync,
   isValidFourDigitPin,
   isValidPinHash,
+  normalizeAutoLockMinutes,
   readStoredAppPinHash,
   writeStoredAppPinHash,
 } from '../services/appPinStorage';
@@ -14,6 +15,11 @@ import {
   canUnlockMoreStarterCats,
   readIsProStored,
 } from '../services/proEntitlement';
+import {
+  isGoogleCalendarEventHidden,
+  readHiddenGoogleEventIds,
+  writeHiddenGoogleEventIds,
+} from '../services/googleWorkspace';
 import {
   ACCENT_THEMES,
   CAT_BEDROOM_UNLOCK_THRESHOLD,
@@ -532,16 +538,21 @@ function migrateState(rawInput: Partial<AppState> | null | undefined): AppState 
   );
   const normalizedCats: CompanionCat[] = migratedCats.map((c) => {
     // Secret Cats never get hungry, thin, or run away — always cheerful!
+    // Sync xp with bondingXp so newly unlocked & existing secret cats grow from Kitten -> Junior -> Adult uniformly.
     if (c.isSecret) {
+      const safeBondXp = Number.isFinite(Number(c.bondingXp))
+        ? Math.max(0, Number(c.bondingXp))
+        : 0;
       return {
         ...c,
         unlocked: true,
+        xp: safeBondXp,
         fullness: 100,
         happiness: 100,
         bodyScore: DEFAULT_CAT_BODY_SCORE,
         isRunaway: false,
-        bondingXp: c.bondingXp ?? 0,
-        bondingLevel: getBondingInfo(c.bondingXp ?? 0).level,
+        bondingXp: safeBondXp,
+        bondingLevel: getBondingInfo(safeBondXp).level,
       };
     }
     if (!c.unlocked || c.inHallOfFame || c.archivedRetired) return c;
@@ -952,9 +963,27 @@ function migrateState(rawInput: Partial<AppState> | null | undefined): AppState 
           isPlainObject(acc)
         )
       : [],
-    calendarEvents: Array.isArray(parsed.calendarEvents)
-      ? parsed.calendarEvents.filter((ev: unknown): ev is CalendarEventItem => isPlainObject(ev))
-      : [],
+    ...(() => {
+      const hasStateHidden = Array.isArray(parsed.hiddenGoogleEventIds);
+      const fromState = hasStateHidden
+        ? (parsed.hiddenGoogleEventIds as unknown[])
+            .filter((id): id is string => typeof id === 'string')
+            .map((id) => id.trim())
+            .filter(Boolean)
+        : [];
+      const mergedHiddenIds = Array.from(
+        new Set(hasStateHidden ? fromState : readHiddenGoogleEventIds())
+      );
+      const rawEvents = Array.isArray(parsed.calendarEvents)
+        ? parsed.calendarEvents.filter((ev: unknown): ev is CalendarEventItem => isPlainObject(ev))
+        : [];
+      return {
+        hiddenGoogleEventIds: mergedHiddenIds,
+        calendarEvents: rawEvents.filter(
+          (ev) => !isGoogleCalendarEventHidden(ev, mergedHiddenIds)
+        ),
+      };
+    })(),
     foodUnits: totalFoodUnits,
     weeklyBonusKeys: Array.isArray(parsed.weeklyBonusKeys)
       ? parsed.weeklyBonusKeys.filter((k: unknown): k is string => typeof k === 'string')
@@ -987,6 +1016,7 @@ function migrateState(rawInput: Partial<AppState> | null | undefined): AppState 
         appPin: undefined,
         pinHash: pinEnabled ? effectivePinHash : undefined,
         pinEnabled,
+        autoLockMinutes: normalizeAutoLockMinutes((rawPrivacy as any).autoLockMinutes),
         biometricEnabled: Boolean(
           (rawPrivacy as any).biometricEnabled && (rawPrivacy as any).biometricCredentialId
         ),
@@ -1447,9 +1477,10 @@ function evaluateSecretCatUnlocks(nextState: AppState): {
         goalTitle: meta.titleTh,
         unlocked: true,
         unlockedAt: today,
-        xp: 500,
+        xp: 0,
         fullness: 100,
         happiness: 100,
+        bodyScore: DEFAULT_CAT_BODY_SCORE,
         mealsEaten: 0,
         foodUnits: 0,
         isSecret: true,
@@ -2466,6 +2497,7 @@ export function useJournalStore() {
           c.id === catId
             ? {
                 ...c,
+                xp: nextBondXp,
                 bondingXp: nextBondXp,
                 bondingLevel: nextBondLevel,
                 fullness: 100,
@@ -2849,6 +2881,7 @@ export function useJournalStore() {
             const nextBondXp = (c.bondingXp ?? 0) + bondGain;
             return {
               ...c,
+              xp: nextBondXp,
               fullness: 100,
               happiness: 100,
               bondingXp: nextBondXp,
@@ -2886,6 +2919,7 @@ export function useJournalStore() {
               const nextBondXp = (c.bondingXp ?? 0) + bondGain;
               return {
                 ...c,
+                xp: nextBondXp,
                 fullness: 100,
                 happiness: 100,
                 bodyScore: DEFAULT_CAT_BODY_SCORE,
@@ -4496,14 +4530,20 @@ export function useJournalStore() {
   const mergeCalendarEvents = useCallback(
     (incoming: CalendarEventItem[], replaceSource?: 'google' | 'ics') => {
       setState((prev) => {
+        const hiddenIds = prev.hiddenGoogleEventIds || readHiddenGoogleEventIds();
+        const visibleIncoming = incoming.filter(
+          (e) => !isGoogleCalendarEventHidden(e, hiddenIds)
+        );
         const base = replaceSource
           ? prev.calendarEvents.filter((e) => e.source !== replaceSource)
           : prev.calendarEvents;
-        const incomingById = new Map(incoming.map((e) => [e.id, e]));
-        const preserved = base.filter((e) => !incomingById.has(e.id));
+        const incomingById = new Map(visibleIncoming.map((e) => [e.id, e]));
+        const preserved = base.filter(
+          (e) => !incomingById.has(e.id) && !isGoogleCalendarEventHidden(e, hiddenIds)
+        );
         return {
           ...prev,
-          calendarEvents: [...preserved, ...incoming],
+          calendarEvents: [...preserved, ...visibleIncoming],
         };
       });
     },
@@ -4529,6 +4569,31 @@ export function useJournalStore() {
     }));
   }, []);
 
+  const hideGoogleCalendarEvent = useCallback((event: CalendarEventItem) => {
+    const targetId = (event?.id || '').trim();
+    if (!targetId) return;
+    setState((prev) => {
+      const existingHidden = prev.hiddenGoogleEventIds || readHiddenGoogleEventIds();
+      const nextHidden = Array.from(new Set([...existingHidden, targetId]));
+      writeHiddenGoogleEventIds(nextHidden);
+      return {
+        ...prev,
+        hiddenGoogleEventIds: nextHidden,
+        calendarEvents: prev.calendarEvents.filter(
+          (e) => e.id !== targetId && !isGoogleCalendarEventHidden(e, nextHidden)
+        ),
+      };
+    });
+  }, []);
+
+  const restoreHiddenGoogleCalendarEvents = useCallback(() => {
+    writeHiddenGoogleEventIds([]);
+    setState((prev) => ({
+      ...prev,
+      hiddenGoogleEventIds: [],
+    }));
+  }, []);
+
   const updatePrivacy = useCallback((patch: Partial<AppState['privacy']>) => {
     setState((prev) => {
       const prevPriv: Partial<AppState['privacy']> = prev?.privacy || {};
@@ -4536,6 +4601,7 @@ export function useJournalStore() {
         pinEnabled: Boolean(prevPriv.pinEnabled),
         appPin: undefined,
         pinHash: isValidPinHash(prevPriv.pinHash) ? prevPriv.pinHash : undefined,
+        autoLockMinutes: normalizeAutoLockMinutes(prevPriv.autoLockMinutes),
         biometricEnabled: Boolean(prevPriv.biometricEnabled),
         biometricCredentialId: prevPriv.biometricCredentialId,
         hideFinancialAmounts: Boolean(prevPriv.hideFinancialAmounts),
@@ -4544,6 +4610,10 @@ export function useJournalStore() {
       const mergedPrivacy: AppState['privacy'] = {
         ...safePrevPrivacy,
         ...patch,
+        autoLockMinutes:
+          'autoLockMinutes' in patch
+            ? normalizeAutoLockMinutes(patch.autoLockMinutes)
+            : safePrevPrivacy.autoLockMinutes,
         appPin: undefined,
       };
       if ('pinEnabled' in patch || 'pinHash' in patch || 'appPin' in patch) {
@@ -4999,6 +5069,7 @@ export function useJournalStore() {
         } else if (!localExistingPinHash) {
           clearStoredAppPin();
         }
+        writeHiddenGoogleEventIds(migrated.hiddenGoogleEventIds || []);
         // Preserve device-local Health Connect records (both healthData and raw dailyLogs telemetry) & WebAuthn biometrics
         return {
           ...migrated,
@@ -5008,6 +5079,9 @@ export function useJournalStore() {
             pinEnabled,
             appPin: undefined,
             pinHash: pinEnabled ? resolvedPinHash : undefined,
+            autoLockMinutes: normalizeAutoLockMinutes(
+              prev?.privacy?.autoLockMinutes ?? migratedPriv.autoLockMinutes
+            ),
             hideFinancialAmounts: Boolean(migratedPriv.hideFinancialAmounts),
             localOnlyMode: migratedPriv.localOnlyMode ?? true,
             biometricEnabled: Boolean(prev?.privacy?.biometricEnabled),
@@ -6907,9 +6981,10 @@ export function useJournalStore() {
           goalTitle: meta.titleTh,
           unlocked: true,
           unlockedAt: today,
-          xp: 500,
+          xp: 0,
           fullness: 100,
           happiness: 100,
+          bodyScore: DEFAULT_CAT_BODY_SCORE,
           mealsEaten: 0,
           foodUnits: 0,
           isSecret: true,
@@ -6977,9 +7052,10 @@ export function useJournalStore() {
           goalTitle: meta.titleTh,
           unlocked: true,
           unlockedAt: today,
-          xp: 500,
+          xp: 0,
           fullness: 100,
           happiness: 100,
+          bodyScore: DEFAULT_CAT_BODY_SCORE,
           mealsEaten: 0,
           foodUnits: 0,
           isSecret: true,
@@ -7080,6 +7156,8 @@ export function useJournalStore() {
     mergeCalendarEvents,
     addLocalCalendarEvent,
     deleteCalendarEvent,
+    hideGoogleCalendarEvent,
+    restoreHiddenGoogleCalendarEvents,
     updatePrivacy,
     markFirstGoalDone,
     markTutorialSeen,

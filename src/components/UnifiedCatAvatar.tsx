@@ -83,7 +83,6 @@ export const UnifiedCatAvatar: React.FC<UnifiedCatAvatarProps> = ({
 
   const hasCrown =
     !profile.locked &&
-    !profile.isSecret &&
     typeof profile.progressPercent === 'number' &&
     profile.progressPercent >= 100;
 
@@ -108,9 +107,7 @@ export const UnifiedCatAvatar: React.FC<UnifiedCatAvatarProps> = ({
         coat={profile.coat}
         secretId={profile.secretId}
         stage={profile.stage}
-        progressPercent={
-          profile.locked || profile.isSecret ? undefined : profile.progressPercent
-        }
+        progressPercent={profile.locked ? undefined : profile.progressPercent}
         bodyScore={profile.bodyScore}
         chubby={profile.chubby}
         thin={profile.thin}

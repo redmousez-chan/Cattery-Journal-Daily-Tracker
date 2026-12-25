@@ -50,7 +50,11 @@ import {
 } from './ReminderRecurrencePanel';
 import type { DirectFeatureHeaderConfig, PlannerLaunchTarget } from './DashboardView';
 import type { ProPaywallReason } from '../services/proEntitlement';
-import { compressImageFiles } from '../utils/imageAttachment';
+import {
+  BUJO_IMAGE_MAX_WIDTH,
+  BUJO_IMAGE_QUALITY,
+  compressImageFiles,
+} from '../utils/imageAttachment';
 import {
   addDaysYmd,
   doesEntryOccurOnDate,
@@ -98,6 +102,8 @@ import {
   deleteGoogleCalendarEvent,
   ensureGoogleCalendarWriteToken,
   getTokenForEmail,
+  isGoogleCalendarEventHidden,
+  isNonDeletableGoogleEvent,
   updateGoogleCalendarEvent,
 } from '../services/googleWorkspace';
 import { TimePickerInput } from './TimePickerInput';
@@ -206,6 +212,7 @@ interface PlannerViewProps {
   onMergeCalendarEvents: (events: CalendarEventItem[], replaceSource?: 'google' | 'ics') => void;
   onAddLocalCalendarEvent: (ev: Omit<CalendarEventItem, 'id'>) => void;
   onDeleteCalendarEvent?: (eventId: string) => void;
+  onHideGoogleCalendarEvent?: (event: CalendarEventItem) => void;
   onAddCustomActivity?: (item: {
     labelTh: string;
     emoji: string;
@@ -414,6 +421,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
   onMergeCalendarEvents,
   onAddLocalCalendarEvent,
   onDeleteCalendarEvent,
+  onHideGoogleCalendarEvent,
   onAddCustomActivity,
   onDeleteCustomActivity,
   onAddTodoItem,
@@ -665,10 +673,17 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
   const [editCalDesc, setEditCalDesc] = useState('');
   const [editCalConfirmOpen, setEditCalConfirmOpen] = useState(false);
   const [editCalDeleteConfirmOpen, setEditCalDeleteConfirmOpen] = useState(false);
+  const [editCalForceHideMode, setEditCalForceHideMode] = useState(false);
   const [editCalSaving, setEditCalSaving] = useState(false);
   const [editCalDeleting, setEditCalDeleting] = useState(false);
   const [editCalError, setEditCalError] = useState('');
   const [recentlySyncedEventId, setRecentlySyncedEventId] = useState<string | null>(null);
+
+  const isEditCalHideMode = Boolean(
+    editingCalendarEvent &&
+      editingCalendarEvent.source === 'google' &&
+      (editCalForceHideMode || isNonDeletableGoogleEvent(editingCalendarEvent))
+  );
 
   const selectedDateObj = useMemo(() => new Date(`${selectedDate}T00:00:00`), [selectedDate]);
   const todayKey = getLogicalTodayKey(state.customDayStart);
@@ -753,9 +768,17 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
     [state.bujoEntries, selectedDate]
   );
 
+  const visibleCalendarEvents = useMemo(
+    () =>
+      state.calendarEvents.filter(
+        (e) => !isGoogleCalendarEventHidden(e, state.hiddenGoogleEventIds)
+      ),
+    [state.calendarEvents, state.hiddenGoogleEventIds]
+  );
+
   const dayEvents = useMemo(
-    () => state.calendarEvents.filter((e) => e.date === selectedDate),
-    [state.calendarEvents, selectedDate]
+    () => visibleCalendarEvents.filter((e) => e.date === selectedDate),
+    [visibleCalendarEvents, selectedDate]
   );
 
   const dayLog = state.dailyLogs[selectedDate] || {
@@ -925,7 +948,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
       if (slice.length === 0) continue;
       const sliceSet = new Set(slice);
       const weekEntries = state.bujoEntries.filter((e) => sliceSet.has(e.date));
-      const weekEvents = state.calendarEvents.filter((e) => sliceSet.has(e.date));
+      const weekEvents = visibleCalendarEvents.filter((e) => sliceSet.has(e.date));
       const weekEventEntries = weekEntries.filter((e) => e.type === 'event');
       const weekTasks = weekEntries.filter((e) => e.type === 'task' || e.type === 'priority');
 
@@ -950,7 +973,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
       });
     }
     return weeks;
-  }, [monthCells, state.bujoEntries, state.calendarEvents, selectedDateObj, isEn]);
+  }, [monthCells, state.bujoEntries, visibleCalendarEvents, selectedDateObj, isEn]);
 
   const showNotice = (msg: string) => {
     setSyncMessage(msg);
@@ -1231,6 +1254,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
     setEditCalDesc(ev.description || '');
     setEditCalConfirmOpen(false);
     setEditCalDeleteConfirmOpen(false);
+    setEditCalForceHideMode(false);
     setEditCalError('');
   };
 
@@ -1352,17 +1376,52 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
       setEditingCalendarEvent(null);
       setEditCalDeleteConfirmOpen(false);
       setEditCalConfirmOpen(false);
+      setEditCalForceHideMode(false);
     } catch (err: any) {
       setEditCalDeleteConfirmOpen(false);
-      setEditCalError(
-        err?.message ||
-          (isEn
-            ? 'Failed to delete event on Google Calendar. Please grant calendar edit permission and try again.'
-            : 'ไม่สามารถลบนัดหมายบน Google Calendar ได้ กรุณาอนุญาตสิทธิ์แก้ไขปฏิทิน (calendar.events) แล้วลองอีกครั้ง')
-      );
+      const httpStatus = Number(err?.status || 0);
+      const isUndeletableGoogleError =
+        target.source === 'google' &&
+        (httpStatus === 400 ||
+          httpStatus === 403 ||
+          err?.name === 'INSUFFICIENT_CALENDAR_SCOPE');
+      if (isUndeletableGoogleError && onHideGoogleCalendarEvent) {
+        setEditCalForceHideMode(true);
+        setEditCalError(
+          isEn
+            ? 'This Google Calendar event cannot be deleted via API (e.g., birthday or read-only calendar). Tap "Hide" below to hide it in this app only.'
+            : 'กิจกรรมนี้ไม่สามารถลบผ่าน Google Calendar API ได้ (เช่น กิจกรรมวันเกิดหรือปฏิทินแบบอ่านอย่างเดียว) สามารถกดปุ่ม "ซ่อน" ด้านล่างเพื่อซ่อนเฉพาะในแอปนี้ได้'
+        );
+      } else {
+        setEditCalError(
+          err?.message ||
+            (isEn
+              ? 'Failed to delete event on Google Calendar. Please grant calendar edit permission and try again.'
+              : 'ไม่สามารถลบนัดหมายบน Google Calendar ได้ กรุณาอนุญาตสิทธิ์แก้ไขปฏิทิน (calendar.events) แล้วลองอีกครั้ง')
+        );
+      }
     } finally {
       setEditCalDeleting(false);
     }
+  };
+
+  const handleHideEditingCalendarEvent = () => {
+    if (!editingCalendarEvent || !onHideGoogleCalendarEvent) return;
+    const target = editingCalendarEvent;
+    onHideGoogleCalendarEvent(target);
+    const msg = isEn
+      ? `Hidden "${target.title}" in this app only`
+      : `ซ่อนนัดหมาย "${target.title}" เฉพาะในแอปนี้แล้ว`;
+    showNotice(msg);
+    onActionToast?.(
+      isEn ? 'Event hidden in app' : 'ซ่อนนัดหมายเฉพาะในแอปนี้แล้ว',
+      target.title
+    );
+    setEditingCalendarEvent(null);
+    setEditCalDeleteConfirmOpen(false);
+    setEditCalConfirmOpen(false);
+    setEditCalForceHideMode(false);
+    setEditCalError('');
   };
 
   const shiftDate = (days: number) => {
@@ -1987,7 +2046,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-3">
             {weekDates.map((wd) => {
               const entries = state.bujoEntries.filter((e) => doesEntryOccurOnDate(e, wd.key));
-              const events = state.calendarEvents.filter((e) => e.date === wd.key);
+              const events = visibleCalendarEvents.filter((e) => e.date === wd.key);
               const eventEntries = entries.filter((e) => e.type === 'event');
               const taskEntries = entries
                 .filter((e) => e.type === 'priority' || e.type === 'task')
@@ -2233,12 +2292,12 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                     ? (familyRoom.sharedCalendarItems || []).filter((e) => e.date === cell).length
                     : 0;
                 const eventsCount =
-                  state.calendarEvents.filter((e) => e.date === cell).length +
+                  visibleCalendarEvents.filter((e) => e.date === cell).length +
                   cellEntries.filter((e) => e.type === 'event').length +
                   familyCellEventsCount;
                 const count =
                   cellEntries.length +
-                  state.calendarEvents.filter((e) => e.date === cell).length +
+                  visibleCalendarEvents.filter((e) => e.date === cell).length +
                   familyCellEventsCount;
                 const cellMood = state.dailyLogs[cell]?.moodScore;
                 const moodMeta = cellMood ? MOOD_META[cellMood] : null;
@@ -2567,7 +2626,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
             const mGoals = state.goals.filter((g) => g.targetDate.startsWith(monthKey));
             const mEntries = state.bujoEntries.filter((e) => e.date.startsWith(monthKey));
             const mEventsCount =
-              state.calendarEvents.filter((e) => e.date.startsWith(monthKey)).length +
+              visibleCalendarEvents.filter((e) => e.date.startsWith(monthKey)).length +
               mEntries.filter((e) => e.type === 'event').length;
             const mTasks = mEntries.filter((e) => e.type === 'task' || e.type === 'priority');
             const mTasksDone = mTasks.filter((e) => e.status === 'done').length;
@@ -2700,7 +2759,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
         <div className="space-y-4">
           <AppointmentsView
             entries={state.bujoEntries}
-            calendarEvents={state.calendarEvents}
+            calendarEvents={visibleCalendarEvents}
             familyCalendarItems={shareFamilyCalList ? (familyRoom?.sharedCalendarItems || []) : []}
             todayKey={todayKey}
             language={state.language}
@@ -4604,8 +4663,8 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                     const compressed = await compressImageFiles(
                       files,
                       4 - entryImages.length,
-                      960,
-                      0.72,
+                      BUJO_IMAGE_MAX_WIDTH,
+                      BUJO_IMAGE_QUALITY,
                       state.language
                     );
                     if (compressed.length > 0) {
@@ -5065,9 +5124,11 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
           aria-modal="true"
           aria-label={isEn ? 'Edit schedule event' : 'แก้ไขรายการนัดหมาย'}
           onClick={() => {
-            if (!editCalSaving) {
+            if (!editCalSaving && !editCalDeleting) {
               setEditingCalendarEvent(null);
               setEditCalConfirmOpen(false);
+              setEditCalDeleteConfirmOpen(false);
+              setEditCalForceHideMode(false);
             }
           }}
         >
@@ -5098,10 +5159,12 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
               </div>
               <button
                 type="button"
-                disabled={editCalSaving}
+                disabled={editCalSaving || editCalDeleting}
                 onClick={() => {
                   setEditingCalendarEvent(null);
                   setEditCalConfirmOpen(false);
+                  setEditCalDeleteConfirmOpen(false);
+                  setEditCalForceHideMode(false);
                 }}
                 aria-label={isEn ? 'Close' : 'ปิด'}
                 className="w-9 h-9 rounded-xl bg-[#F3F0E9] dark:bg-white/10 text-[#1A2620] dark:text-[#EDF2EE] flex items-center justify-center shrink-0"
@@ -5283,68 +5346,81 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                 </div>
               </div>
             ) : (
-              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                {onDeleteCalendarEvent ? (
-                  <button
-                    type="button"
-                    disabled={editCalSaving || editCalDeleting}
-                    onClick={() => {
-                      setEditCalError('');
-                      setEditCalConfirmOpen(false);
-                      setEditCalDeleteConfirmOpen(true);
-                    }}
-                    className="min-h-[42px] px-3.5 rounded-xl bg-rose-50 hover:bg-rose-100 dark:bg-rose-500/12 dark:hover:bg-rose-500/20 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-500/30 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
-                  >
-                    <Trash2 className="w-3.5 h-3.5 shrink-0" />
-                    <span>{isEn ? 'Delete Event' : 'ลบนัดหมายนี้'}</span>
-                  </button>
-                ) : (
-                  <span />
-                )}
+              <div className="space-y-2 pt-1">
+                <div className="flex items-center justify-between gap-2">
+                  {isEditCalHideMode && onHideGoogleCalendarEvent ? (
+                    <button
+                      type="button"
+                      disabled={editCalSaving || editCalDeleting}
+                      onClick={handleHideEditingCalendarEvent}
+                      className="min-h-[42px] px-3.5 rounded-xl bg-amber-50 hover:bg-amber-100 dark:bg-amber-500/12 dark:hover:bg-amber-500/20 text-amber-800 dark:text-amber-200 border border-amber-200 dark:border-amber-500/30 text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+                    >
+                      <EyeOff className="w-3.5 h-3.5 shrink-0" />
+                      <span>{isEn ? 'Hide' : 'ซ่อน'}</span>
+                    </button>
+                  ) : onDeleteCalendarEvent ? (
+                    <button
+                      type="button"
+                      disabled={editCalSaving || editCalDeleting}
+                      onClick={() => {
+                        setEditCalError('');
+                        setEditCalConfirmOpen(false);
+                        setEditCalDeleteConfirmOpen(true);
+                      }}
+                      className="min-h-[42px] px-3.5 rounded-xl bg-rose-50 hover:bg-rose-100 dark:bg-rose-500/12 dark:hover:bg-rose-500/20 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-500/30 text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+                    >
+                      <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                      <span>{isEn ? 'Delete' : 'ลบ'}</span>
+                    </button>
+                  ) : (
+                    <span />
+                  )}
 
-                <div className="flex flex-wrap items-center justify-end gap-2">
-                  <button
-                    type="button"
-                    disabled={editCalSaving || editCalDeleting}
-                    onClick={() => {
-                      setEditingCalendarEvent(null);
-                      setEditCalConfirmOpen(false);
-                      setEditCalDeleteConfirmOpen(false);
-                    }}
-                    className="min-h-[42px] px-4 rounded-xl border border-black/12 dark:border-white/15 text-xs font-medium"
-                  >
-                    {isEn ? 'Cancel' : 'ยกเลิก'}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={editCalSaving || editCalDeleting}
-                    onClick={() => {
-                      if (!editCalTitle.trim()) {
-                        setEditCalError(isEn ? 'Please enter an event title.' : 'กรุณากรอกชื่อนัดหมาย');
-                        return;
-                      }
-                      setEditCalError('');
-                      setEditCalDeleteConfirmOpen(false);
-                      if (editingCalendarEvent.source === 'google') {
-                        setEditCalConfirmOpen(true);
-                      } else {
-                        void executeSaveCalendarEvent();
-                      }
-                    }}
-                    className="min-h-[42px] px-4 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs font-semibold inline-flex items-center gap-1.5"
-                  >
-                    <Check className="w-4 h-4 shrink-0" />
-                    <span>
-                      {editingCalendarEvent.source === 'google'
-                        ? isEn
-                          ? 'Save & Sync to Google Calendar'
-                          : 'บันทึก & ซิงก์กลับ Google Calendar'
-                        : isEn
-                        ? 'Save Changes'
-                        : 'บันทึกการแก้ไข'}
-                    </span>
-                  </button>
+                  <div className="flex items-center justify-end gap-2 shrink-0">
+                    <button
+                      type="button"
+                      disabled={editCalSaving || editCalDeleting}
+                      onClick={() => {
+                        setEditingCalendarEvent(null);
+                        setEditCalConfirmOpen(false);
+                        setEditCalDeleteConfirmOpen(false);
+                        setEditCalForceHideMode(false);
+                      }}
+                      className="min-h-[42px] px-3.5 rounded-xl border border-black/12 dark:border-white/15 text-xs font-medium whitespace-nowrap"
+                    >
+                      {isEn ? 'Cancel' : 'ยกเลิก'}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={editCalSaving || editCalDeleting}
+                      onClick={() => {
+                        if (!editCalTitle.trim()) {
+                          setEditCalError(isEn ? 'Please enter an event title.' : 'กรุณากรอกชื่อนัดหมาย');
+                          return;
+                        }
+                        setEditCalError('');
+                        setEditCalDeleteConfirmOpen(false);
+                        if (editingCalendarEvent.source === 'google') {
+                          setEditCalConfirmOpen(true);
+                        } else {
+                          void executeSaveCalendarEvent();
+                        }
+                      }}
+                      className="min-h-[42px] px-4 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
+                    >
+                      <Check className="w-4 h-4 shrink-0" />
+                      <span>{isEn ? 'Save' : 'บันทึก'}</span>
+                    </button>
+                  </div>
                 </div>
+
+                {isEditCalHideMode && onHideGoogleCalendarEvent && (
+                  <p className="text-[11px] leading-relaxed text-[#7A877F] dark:text-[#8A9990]">
+                    {isEn
+                      ? 'Hidden in this app only · Your Google Calendar event will not be deleted.'
+                      : 'ซ่อนเฉพาะในแอปนี้ · ข้อมูลใน Google Calendar จริงจะไม่ถูกลบ'}
+                  </p>
+                )}
               </div>
             )}
           </div>

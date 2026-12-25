@@ -15,6 +15,10 @@ import { hashPin as legacyHashPin, sha256HexSync } from './privacyCrypto';
 export const APP_PIN_HASH_STORAGE_KEY = 'cattery_app_pin_hash_v2';
 export const LEGACY_APP_PIN_STORAGE_KEY = 'cattery_app_pin';
 export const APP_PIN_RATELIMIT_STORAGE_KEY = 'cattery_app_pin_ratelimit_v1';
+export const APP_LAST_ACTIVE_STORAGE_KEY = 'cattery_last_active';
+
+export const DEFAULT_AUTO_LOCK_MINUTES = 1;
+export const AUTO_LOCK_MINUTE_OPTIONS = [0, 1, 5, 15] as const;
 
 export const MAX_PIN_FAILED_ATTEMPTS = 5;
 export const PIN_LOCKOUT_DURATION_MS = 60_000;
@@ -197,9 +201,66 @@ export function clearStoredAppPin(): void {
     window.localStorage.removeItem(APP_PIN_HASH_STORAGE_KEY);
     window.localStorage.removeItem(LEGACY_APP_PIN_STORAGE_KEY);
     window.localStorage.removeItem(APP_PIN_RATELIMIT_STORAGE_KEY);
+    window.localStorage.removeItem(APP_LAST_ACTIVE_STORAGE_KEY);
   } catch {
     // ignore storage errors
   }
+}
+
+export function normalizeAutoLockMinutes(value: unknown): number {
+  const num = Number(value);
+  if (Number.isFinite(num) && num >= 0 && num <= 120) {
+    return Math.floor(num);
+  }
+  return DEFAULT_AUTO_LOCK_MINUTES;
+}
+
+export function readLastActiveTimestamp(): number | null {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return null;
+    const raw = window.localStorage.getItem(APP_LAST_ACTIVE_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = Number(raw);
+    if (!Number.isFinite(parsed) || parsed <= 0) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+export function writeLastActiveTimestamp(ts: number = Date.now()): void {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return;
+    if (!Number.isFinite(ts) || ts <= 0) return;
+    window.localStorage.setItem(APP_LAST_ACTIVE_STORAGE_KEY, String(Math.floor(ts)));
+  } catch {
+    // ignore storage quota/privacy mode errors
+  }
+}
+
+export function clearLastActiveTimestamp(): void {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return;
+    window.localStorage.removeItem(APP_LAST_ACTIVE_STORAGE_KEY);
+  } catch {
+    // ignore storage errors
+  }
+}
+
+/**
+ * Returns true if the elapsed time since `lastActiveMs` meets or exceeds the configured
+ * auto-lock timeout. Strictly fail-closed when timestamp is absent or clock rolled back.
+ */
+export function shouldAutoLockFromTimestamp(
+  lastActiveMs: number | null,
+  autoLockMinutes: number,
+  now: number = Date.now()
+): boolean {
+  if (lastActiveMs === null || !Number.isFinite(lastActiveMs)) return true;
+  const safeMinutes = normalizeAutoLockMinutes(autoLockMinutes);
+  if (safeMinutes <= 0) return true;
+  if (now < lastActiveMs) return true;
+  return now - lastActiveMs >= safeMinutes * 60_000;
 }
 
 /**

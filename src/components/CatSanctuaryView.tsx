@@ -75,6 +75,7 @@ import {
   getEffectiveCatGoalProgressPercent,
   getGoalProgressPercent,
   getHallOfFameEligibility,
+  getSecretCatGrowthProgressPercent,
   isCatChubby,
   pickUniqueCatName,
   resolveValidLinkedGoalForCat,
@@ -829,7 +830,9 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
     };
   }, [activeCat?.id, activeCat?.unlocked, activeCatCare?.isRunaway]);
 
-  const stageInfo = activeCat ? getCatStageInfo(activeCat.xp) : null;
+  const stageInfo = activeCat
+    ? getCatStageInfo(activeCat.isSecret ? activeCat.bondingXp ?? 0 : activeCat.xp)
+    : null;
   const effectiveAnim: CatAnimState =
     animAction !== 'idle'
       ? animAction
@@ -1606,6 +1609,8 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
         coat: CompanionCat['coat'];
         catName: string;
         label: string;
+        stage: 1 | 2 | 3 | 4;
+        growthProgress: number;
         pose: ParkPoseSpot;
       };
 
@@ -1676,6 +1681,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
       const meta = SECRET_CAT_MAP[sid];
       const pose = parkBasePoses[(sharedGoals.length + idx) % parkBasePoses.length];
       const name = isEn ? meta.nameEn : meta.nameTh;
+      const secretCareXp = familyCoopStats.sharedCatCare?.[sid]?.bondingXp ?? 0;
       items.push({
         kind: 'secret',
         key: `secret-${sid}`,
@@ -1683,6 +1689,8 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
         coat: meta.baseCoat,
         catName: name,
         label: `✨ ${name}`,
+        stage: getCatStageInfo(secretCareXp).stage,
+        growthProgress: getSecretCatGrowthProgressPercent(secretCareXp),
         pose,
       });
     });
@@ -2462,11 +2470,13 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                               <CatSvg
                                 coat={pc.coat}
                                 secretId={pc.kind === 'secret' ? pc.secretId : undefined}
-                                stage={pc.kind === 'goal' ? pc.stats.stage : 3}
+                                stage={pc.kind === 'goal' ? pc.stats.stage : pc.stage}
                                 progressPercent={
-                                  pc.kind === 'goal' && !isPendingGoalCat
-                                    ? pc.stats.growthProgress
-                                    : undefined
+                                  pc.kind === 'goal'
+                                    ? !isPendingGoalCat
+                                      ? pc.stats.growthProgress
+                                      : undefined
+                                    : pc.growthProgress
                                 }
                                 bodyScore={pc.kind === 'goal' ? pc.stats.bodyScore : undefined}
                                 fullness={pc.kind === 'goal' ? pc.stats.fullness : undefined}
@@ -2644,11 +2654,13 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                             <CatSvg
                               coat={pc.coat}
                               secretId={pc.kind === 'secret' ? pc.secretId : undefined}
-                              stage={pc.kind === 'goal' ? pc.stats.stage : 4}
+                              stage={pc.kind === 'goal' ? pc.stats.stage : pc.stage}
                               progressPercent={
-                                pc.kind === 'goal' && !isPending
-                                  ? pc.stats.growthProgress
-                                  : undefined
+                                pc.kind === 'goal'
+                                  ? !isPending
+                                    ? pc.stats.growthProgress
+                                    : undefined
+                                  : pc.growthProgress
                               }
                               bodyScore={pc.kind === 'goal' ? pc.stats.bodyScore : undefined}
                               fullness={pc.kind === 'goal' ? pc.stats.fullness : undefined}
@@ -2804,6 +2816,14 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                           <CatSvg
                             coat={meta.baseCoat}
                             secretId={sid}
+                            stage={
+                              isUnlocked ? getCatStageInfo(care?.bondingXp ?? 0).stage : 1
+                            }
+                            progressPercent={
+                              isUnlocked
+                                ? getSecretCatGrowthProgressPercent(care?.bondingXp ?? 0)
+                                : undefined
+                            }
                             locked={!isUnlocked}
                             size={86}
                             animState={isUnlocked ? 'happy' : 'idle'}
@@ -3943,14 +3963,28 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
 
                             {/* Cat Sticker Avatar */}
                             <div className="relative flex-1 flex items-center justify-center pt-1">
-                              <CatSvg
-                                coat={meta.baseCoat}
-                                secretId={meta.id}
-                                stage={4}
-                                locked={!isUnlocked}
-                                animState={isUnlocked ? 'happy' : 'idle'}
-                                size={56}
-                              />
+                              {(() => {
+                                const secretBondXp = ownedPersonalSecret
+                                  ? ownedPersonalSecret.bondingXp ?? 0
+                                  : familyCoopStats.sharedCatCare?.[meta.id]?.bondingXp ?? 0;
+                                return (
+                                  <CatSvg
+                                    coat={meta.baseCoat}
+                                    secretId={meta.id}
+                                    stage={
+                                      isUnlocked ? getCatStageInfo(secretBondXp).stage : 1
+                                    }
+                                    progressPercent={
+                                      isUnlocked
+                                        ? getSecretCatGrowthProgressPercent(secretBondXp)
+                                        : undefined
+                                    }
+                                    locked={!isUnlocked}
+                                    animState={isUnlocked ? 'happy' : 'idle'}
+                                    size={56}
+                                  />
+                                );
+                              })()}
                               {!isUnlocked ? (
                                 <span className="absolute bottom-0 right-0 w-4 h-4 rounded-full bg-[#1A2620] text-amber-300 text-[10px] font-extrabold flex items-center justify-center shadow">
                                   {isSecretProLocked ? '🔒' : '?'}
@@ -4363,14 +4397,28 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                             }`}
                           >
                             <div className="scale-110 flex items-center justify-center">
-                              <CatSvg
-                                coat={meta.baseCoat}
-                                secretId={meta.id}
-                                stage={4}
-                                locked={!isUnlocked}
-                                animState={isUnlocked ? 'happy' : 'idle'}
-                                size={136}
-                              />
+                              {(() => {
+                                const secretBondXp = ownedPersonalSecret
+                                  ? ownedPersonalSecret.bondingXp ?? 0
+                                  : familyCare?.bondingXp ?? 0;
+                                return (
+                                  <CatSvg
+                                    coat={meta.baseCoat}
+                                    secretId={meta.id}
+                                    stage={
+                                      isUnlocked ? getCatStageInfo(secretBondXp).stage : 1
+                                    }
+                                    progressPercent={
+                                      isUnlocked
+                                        ? getSecretCatGrowthProgressPercent(secretBondXp)
+                                        : undefined
+                                    }
+                                    locked={!isUnlocked}
+                                    animState={isUnlocked ? 'happy' : 'idle'}
+                                    size={136}
+                                  />
+                                );
+                              })()}
                             </div>
                             {!isUnlocked ? (
                               <span className="absolute bottom-1.5 right-1.5 w-7 h-7 rounded-full bg-[#1A2620] text-amber-300 border border-white/25 text-sm font-extrabold flex items-center justify-center shadow">
@@ -5144,7 +5192,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                 isThinCare: catCare.isThin,
                 isRunaway: catCare.isRunaway,
               });
-              const catStage = getCatStageInfo(cat.xp);
+              const catStage = getCatStageInfo(cat.isSecret ? cat.bondingXp ?? 0 : cat.xp);
               const catBreed = getCatCoatMeta(cat.coat);
               const catChubby = catProfile.chubby;
               const catPlump = catProfile.plumpness;
@@ -5246,7 +5294,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                     ) : (
                       <CatSvg
                         coat={cat.coat}
-                        stage={cat.isSecret ? 4 : catStage.stage}
+                        stage={catProfile.stage}
                         size={48}
                         animState="idle"
                         chubby={catChubby}
@@ -5527,6 +5575,11 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                             <span aria-hidden="true">·</span>
                             <span className="whitespace-nowrap">
                               {isEn ? activeSecretMeta.breedEn : activeSecretMeta.breedTh}
+                            </span>
+                            <span aria-hidden="true">·</span>
+                            <span className="font-medium text-[#2F6B4F] dark:text-[#7AC49D] whitespace-nowrap">
+                              {isEn ? activeCatAgeStage.labelEn : activeCatAgeStage.labelTh}
+                              {activeCatAgeStage.hasCrown ? ' 👑' : ''}
                             </span>
                           </>
                         ) : (
@@ -6008,6 +6061,11 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                           {isEn ? activeSecretMeta.breedEn : activeSecretMeta.breedTh}
                         </span>
                         <span aria-hidden="true">·</span>
+                        <span className="font-medium text-[#2F6B4F] dark:text-[#7AC49D] whitespace-nowrap">
+                          {isEn ? activeCatAgeStage.labelEn : activeCatAgeStage.labelTh}
+                          {activeCatAgeStage.hasCrown ? ' 👑' : ''}
+                        </span>
+                        <span aria-hidden="true">·</span>
                         <span className="whitespace-nowrap">
                           {isEn ? 'Always cheerful' : 'อารมณ์ดีเสมอ'}
                         </span>
@@ -6317,7 +6375,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                         }
                         chubby={activeCatChubby}
                         bodyScore={activeCatBodyScore}
-                        progressPercent={activeCat.isSecret ? undefined : activeCatGoalPct}
+                        progressPercent={activeCatGoalPct}
                         plumpness={activeCatPlumpness}
                         thin={Boolean(activeCatCare?.isThin)}
                         fullness={activeCat.fullness}
@@ -6370,7 +6428,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                           animState={effectiveAnim}
                           chubby={activeCatChubby}
                           bodyScore={activeCatBodyScore}
-                          progressPercent={activeCat.isSecret ? undefined : activeCatGoalPct}
+                          progressPercent={activeCatGoalPct}
                           plumpness={activeCatPlumpness}
                           thin={Boolean(activeCatCare?.isThin)}
                           fullness={activeCat.fullness}

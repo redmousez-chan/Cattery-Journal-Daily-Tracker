@@ -151,6 +151,11 @@ export async function encryptBackupPayload(
     return btoa(binary);
   };
   const payload = {
+    backupMetadata: {
+      appName: 'Cattery Journal',
+      schemaVersion: 1,
+      exportedAt: new Date().toISOString(),
+    },
     v: 1,
     alg: 'AES-GCM',
     salt: bytesToBase64(salt),

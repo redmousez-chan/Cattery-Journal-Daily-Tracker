@@ -122,8 +122,10 @@ import {
   getFamilyMemberColor,
 } from '../utils/familyMemberColors';
 import {
+  AUTO_LOCK_MINUTE_OPTIONS,
   clearStoredAppPin,
   isValidPinHash,
+  normalizeAutoLockMinutes,
   readStoredAppPinHash,
   sanitizeFourDigitPin,
   saveStoredAppPin,
@@ -156,8 +158,13 @@ import {
   parseHealthExportFile,
   playGentleAlertChime,
   resolveSleepMinutes,
-  stripRawHealthFieldsFromDailyLogs,
 } from '../services/weatherAndHealth';
+import {
+  buildSafeBackupPayload,
+  formatBackupDateLabel,
+  validateAndSummarizeBackupPayload,
+  type BackupPreviewSummary,
+} from '../utils/backupSerializer';
 import {
   openNativeHealthConnectSettings,
   type NativeHealthConnectSyncResult,
@@ -177,8 +184,10 @@ import {
   getMissingGoogleClientIdMessage,
   getTokenForEmail,
   isDriveAuthError,
+  isGoogleCalendarEventHidden,
   isGoogleOAuthClientConfigured,
   parseIcsEvents,
+  readHiddenGoogleEventIds,
   requestGoogleCalendarTokenGIS,
   uploadBackupToGoogleDrive,
 } from '../services/googleWorkspace';
@@ -272,6 +281,7 @@ interface PrivacySettingsModalProps {
   onUpsertEmailAccount?: (account: ConnectedEmailAccount) => void;
   onRemoveEmailAccount?: (accountId: string) => void;
   onMergeCalendarEvents?: (events: CalendarEventItem[], replaceSource?: 'google' | 'ics') => void;
+  onRestoreHiddenGoogleEvents?: () => void;
   onAddBuJoEntry?: (entry: Omit<BuJoEntry, 'id' | 'createdAt' | 'status'>) => void;
   onUpdateDailyLog?: (
     dateKey: string,
@@ -433,6 +443,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
   onUpsertEmailAccount,
   onRemoveEmailAccount,
   onMergeCalendarEvents,
+  onRestoreHiddenGoogleEvents,
   onAddBuJoEntry,
   onUpdateDailyLog,
   onLogGoalProgress,
@@ -653,7 +664,12 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
   } | null>(null);
   const [driveConfirmDialog, setDriveConfirmDialog] = useState<
     | { mode: 'upload'; existingModifiedTime?: string }
-    | { mode: 'restore'; payload: AppState; modifiedTime?: string }
+    | {
+        mode: 'restore';
+        payload: AppState;
+        summary: BackupPreviewSummary;
+        modifiedTime?: string;
+      }
     | null
   >(null);
 
@@ -668,6 +684,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
   const safePrivacy = {
     pinEnabled: Boolean(state?.privacy?.pinEnabled && isValidPinHash(resolvedPinHash)),
     pinHash: resolvedPinHash || undefined,
+    autoLockMinutes: normalizeAutoLockMinutes(state?.privacy?.autoLockMinutes),
     biometricEnabled: Boolean(state?.privacy?.biometricEnabled),
     biometricCredentialId:
       typeof state?.privacy?.biometricCredentialId === 'string'
@@ -1182,7 +1199,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
       const eventId = `gcal-${ev.id}`;
       if (seenIds.has(eventId)) continue;
       seenIds.add(eventId);
-      collected.push({
+      const candidateEvent: CalendarEventItem = {
         id: eventId,
         title: ev.summary || (isEn ? '(Untitled Event)' : '(ไม่มีชื่อกิจกรรม)'),
         date: datePart,
@@ -1194,7 +1211,17 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
         description: ev.description,
         googleEventId: String(ev.id || ''),
         googleCalendarId: 'primary',
-      });
+        eventType: typeof ev.eventType === 'string' ? ev.eventType : undefined,
+      };
+      if (
+        isGoogleCalendarEventHidden(
+          candidateEvent,
+          state.hiddenGoogleEventIds || readHiddenGoogleEventIds()
+        )
+      ) {
+        continue;
+      }
+      collected.push(candidateEvent);
     }
 
     return collected;
@@ -1954,22 +1981,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
     }
   };
 
-  const buildSanitizedBackupPayload = () => {
-    const { healthData: _omittedHealthData, ...restState } = state;
-    void _omittedHealthData;
-    return {
-      ...restState,
-      dailyLogs: stripRawHealthFieldsFromDailyLogs(restState.dailyLogs),
-      privacy: {
-        ...state.privacy,
-        pinEnabled: false,
-        appPin: undefined,
-        pinHash: undefined,
-        biometricEnabled: false,
-        biometricCredentialId: undefined,
-      },
-    };
-  };
+  const buildSanitizedBackupPayload = () => buildSafeBackupPayload(state);
 
   const saveOrShareBackupFile = async (options: {
     content: string;
@@ -2292,52 +2304,91 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
     if (!file) return;
     try {
       const content = await file.text();
-      const rawJson = JSON.parse(content);
+      let rawJson: unknown;
+      try {
+        rawJson = JSON.parse(content);
+      } catch {
+        const parseErrMsg = isEn
+          ? 'Could not read this JSON file (file may be corrupted or not valid JSON). Import cancelled; your existing data was not changed.'
+          : 'ไม่สามารถเปิดอ่านไฟล์ .json นี้ได้ (ไฟล์อาจเสียหายหรือไม่ใช่ไฟล์ JSON ที่ถูกต้อง) — ยกเลิกการนำเข้าแล้ว ข้อมูลเดิมในแอปยังอยู่ครบค่ะ';
+        notify(parseErrMsg);
+        onActionToast?.(
+          isEn ? 'Backup File Unreadable' : 'อ่านไฟล์สำรองไม่สำเร็จ',
+          parseErrMsg
+        );
+        return;
+      }
+
+      const rawObj =
+        rawJson && typeof rawJson === 'object' && !Array.isArray(rawJson)
+          ? (rawJson as Record<string, unknown>)
+          : null;
       const isEncryptedEnvelope = Boolean(
-        rawJson &&
-          typeof rawJson === 'object' &&
-          !Array.isArray(rawJson) &&
-          rawJson.v === 1 &&
-          rawJson.alg === 'AES-GCM' &&
-          typeof rawJson.salt === 'string' &&
-          typeof rawJson.iv === 'string' &&
-          typeof rawJson.data === 'string'
+        rawObj &&
+          rawObj.v === 1 &&
+          rawObj.alg === 'AES-GCM' &&
+          typeof rawObj.salt === 'string' &&
+          typeof rawObj.iv === 'string' &&
+          typeof rawObj.data === 'string'
       );
 
-      if (!isEncryptedEnvelope && rawJson && typeof rawJson === 'object' && Array.isArray(rawJson.goals)) {
-        setDriveConfirmDialog({ mode: 'restore', payload: rawJson as AppState });
-        return;
+      let candidatePayload: unknown = rawJson;
+      if (isEncryptedEnvelope) {
+        const cleanPass = backupPass.trim();
+        if (cleanPass.length < 4) {
+          const passMsg = isEn
+            ? 'This backup is AES-GCM encrypted. Please enter your password above first. Your existing data was not changed.'
+            : 'ไฟล์นี้ถูกเข้ารหัส AES-GCM กรุณากรอกรหัสผ่านด้านบนก่อนกู้คืน (ข้อมูลเดิมในแอปยังไม่ได้ถูกแก้ไข)';
+          notify(passMsg);
+          onActionToast?.(
+            isEn ? 'Passphrase Required' : 'ต้องกรอกรหัสผ่านไฟล์สำรอง',
+            passMsg
+          );
+          return;
+        }
+        try {
+          const plain = await decryptBackupPayload(content, cleanPass, state.language);
+          candidatePayload = JSON.parse(plain);
+        } catch {
+          const decryptErrMsg = isEn
+            ? 'Incorrect password or corrupted encrypted backup file. Import cancelled; your existing data was not changed.'
+            : 'รหัสผ่านไม่ถูกต้องหรือไฟล์สำรองเสียหาย — ยกเลิกการนำเข้าแล้ว ข้อมูลเดิมในแอปยังอยู่ครบค่ะ';
+          notify(decryptErrMsg);
+          onActionToast?.(
+            isEn ? 'Could Not Decrypt Backup' : 'ถอดรหัสไฟล์สำรองไม่สำเร็จ',
+            decryptErrMsg
+          );
+          return;
+        }
       }
 
-      if (!isEncryptedEnvelope) {
-        notify(
-          isEn
-            ? 'Invalid backup file format.'
-            : 'รูปแบบไฟล์สำรองข้อมูลไม่ถูกต้อง'
+      const validation = validateAndSummarizeBackupPayload(candidatePayload, {
+        fileName: file.name,
+      });
+      if (!validation.valid) {
+        const invalidMsg = isEn ? validation.errorEn : validation.errorTh;
+        notify(invalidMsg);
+        onActionToast?.(
+          isEn ? 'Invalid Backup File' : 'โครงสร้างไฟล์สำรองไม่ถูกต้อง',
+          invalidMsg
         );
         return;
       }
 
-      const cleanPass = backupPass.trim();
-      if (cleanPass.length < 4) {
-        notify(
-          isEn
-            ? 'This backup is AES-GCM encrypted. Please enter your password above first.'
-            : 'ไฟล์นี้ถูกเข้ารหัส AES-GCM กรุณากรอกรหัสผ่านด้านบนก่อนกู้คืน'
-        );
-        return;
-      }
-      const plain = await decryptBackupPayload(content, cleanPass, state.language);
-      const parsed = JSON.parse(plain) as AppState;
-      if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.goals)) {
-        throw new Error('Invalid decrypted backup payload');
-      }
-      setDriveConfirmDialog({ mode: 'restore', payload: parsed });
+      setDriveConfirmDialog({
+        mode: 'restore',
+        payload: validation.payload,
+        summary: validation.summary,
+        modifiedTime: validation.summary.exportedAt,
+      });
     } catch {
-      notify(
-        isEn
-          ? 'Incorrect password or corrupted backup file.'
-          : 'รหัสผ่านไม่ถูกต้องหรือไฟล์สำรองเสียหาย'
+      const genericErrMsg = isEn
+        ? 'Could not read the selected backup file. Import cancelled; your existing data was not changed.'
+        : 'ไม่สามารถอ่านไฟล์สำรองที่เลือกได้ — ยกเลิกการนำเข้าแล้ว ข้อมูลเดิมในแอปยังอยู่ครบค่ะ';
+      notify(genericErrMsg);
+      onActionToast?.(
+        isEn ? 'Backup Import Cancelled' : 'ยกเลิกการนำเข้าไฟล์สำรอง',
+        genericErrMsg
       );
     } finally {
       e.target.value = '';
@@ -2574,19 +2625,20 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
         }
         jsonText = await decryptBackupPayload(rawText, cleanPass, state.language);
       }
-      const payload = JSON.parse(jsonText) as AppState;
-      if (!payload || typeof payload !== 'object' || !Array.isArray(payload.goals)) {
-        throw new Error(
-          isEn
-            ? 'Backup file on Google Drive is invalid or corrupted.'
-            : 'ไฟล์สำรองบน Google Drive ไม่ถูกต้องหรือเสียหาย'
-        );
+      const parsedDriveJson = JSON.parse(jsonText) as unknown;
+      const validation = validateAndSummarizeBackupPayload(parsedDriveJson, {
+        fileName: file.name,
+        modifiedTime: file.modifiedTime,
+      });
+      if (!validation.valid) {
+        throw new Error(isEn ? validation.errorEn : validation.errorTh);
       }
       setDriveRemoteInfo(file);
       setDriveConfirmDialog({
         mode: 'restore',
-        payload,
-        modifiedTime: file.modifiedTime,
+        payload: validation.payload,
+        summary: validation.summary,
+        modifiedTime: validation.summary.exportedAt || file.modifiedTime,
       });
     } catch (err: any) {
       console.error('[CatteryDrive] Restore from Drive failed:', err);
@@ -2608,8 +2660,8 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
     onRestoreState(driveConfirmDialog.payload);
     setDriveConfirmDialog(null);
     const msg = isEn
-      ? 'Restored your journal data successfully.'
-      : 'กู้คืนข้อมูลสมุดบันทึกเรียบร้อยแล้ว';
+      ? 'Restored your journal data successfully. You can reconnect Google Calendar anytime if needed.'
+      : 'กู้คืนข้อมูลสมุดบันทึกเรียบร้อยแล้ว · หากใช้งาน Google Calendar สามารถกดเชื่อมต่อใหม่ได้ทุกเมื่อหากต้องการค่ะ';
     notify(msg);
     onActionToast?.(isEn ? 'Data Restored' : 'กู้คืนข้อมูลสำเร็จ', msg);
   };
@@ -5391,7 +5443,11 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                     </div>
 
                     {(() => {
-                      const googleEvents = state.calendarEvents.filter((e) => e.source === 'google');
+                      const googleEvents = state.calendarEvents.filter(
+                        (e) =>
+                          e.source === 'google' &&
+                          !isGoogleCalendarEventHidden(e, state.hiddenGoogleEventIds)
+                      );
                       const todayGoogleCount = googleEvents.filter((e) => e.date === todayKey).length;
                       const weekEndKey = formatLocalDateKey(
                         new Date(Date.now() + 7 * 24 * 3600 * 1000)
@@ -5399,29 +5455,69 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                       const weekGoogleCount = googleEvents.filter(
                         (e) => e.date >= todayKey && e.date <= weekEndKey
                       ).length;
+                      const hiddenGoogleCount = (state.hiddenGoogleEventIds || []).length;
 
                       return (
-                        <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 px-3.5 py-2.5 text-xs flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
-                          <span className="text-[#5E6B63] dark:text-[#98A69D] whitespace-nowrap">
-                            {isEn ? 'Synced calendar status' : 'สถานะปฏิทินที่ซิงก์แล้ว'}
-                          </span>
-                          <span className="font-mono-num tabular-nums font-semibold text-[#1A2620] dark:text-white flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
-                            {isEn ? (
-                              <>
-                                <span className="whitespace-nowrap">Today: {todayGoogleCount}</span>
-                                <span aria-hidden="true">·</span>
-                                <span className="whitespace-nowrap">This week: {weekGoogleCount}</span>
-                                <span className="whitespace-nowrap">({googleEvents.length} total)</span>
-                              </>
-                            ) : (
-                              <>
-                                <span className="whitespace-nowrap">วันนี้ {todayGoogleCount} นัด</span>
-                                <span aria-hidden="true">·</span>
-                                <span className="whitespace-nowrap">สัปดาห์นี้ {weekGoogleCount} นัด</span>
-                                <span className="whitespace-nowrap">(รวม {googleEvents.length})</span>
-                              </>
-                            )}
-                          </span>
+                        <div className="space-y-2">
+                          <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 px-3.5 py-2.5 text-xs flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
+                            <span className="text-[#5E6B63] dark:text-[#98A69D] whitespace-nowrap">
+                              {isEn ? 'Synced calendar status' : 'สถานะปฏิทินที่ซิงก์แล้ว'}
+                            </span>
+                            <span className="font-mono-num tabular-nums font-semibold text-[#1A2620] dark:text-white flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                              {isEn ? (
+                                <>
+                                  <span className="whitespace-nowrap">Today: {todayGoogleCount}</span>
+                                  <span aria-hidden="true">·</span>
+                                  <span className="whitespace-nowrap">This week: {weekGoogleCount}</span>
+                                  <span className="whitespace-nowrap">({googleEvents.length} total)</span>
+                                </>
+                              ) : (
+                                <>
+                                  <span className="whitespace-nowrap">วันนี้ {todayGoogleCount} นัด</span>
+                                  <span aria-hidden="true">·</span>
+                                  <span className="whitespace-nowrap">สัปดาห์นี้ {weekGoogleCount} นัด</span>
+                                  <span className="whitespace-nowrap">(รวม {googleEvents.length})</span>
+                                </>
+                              )}
+                            </span>
+                          </div>
+
+                          {hiddenGoogleCount > 0 && onRestoreHiddenGoogleEvents && (
+                            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-amber-50/70 dark:bg-amber-500/10 border border-amber-200/70 dark:border-amber-500/25 px-3 py-2">
+                              <span className="text-[11px] text-amber-900 dark:text-amber-200 inline-flex items-center gap-1.5 min-w-0">
+                                <EyeOff className="w-3.5 h-3.5 shrink-0" />
+                                <span className="truncate">
+                                  {isEn
+                                    ? `${hiddenGoogleCount} hidden event(s) in this app`
+                                    : `ซ่อนนัดหมายไว้เฉพาะในแอปนี้ ${hiddenGoogleCount} รายการ`}
+                                </span>
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  onRestoreHiddenGoogleEvents();
+                                  const msg = isEn
+                                    ? 'Restored hidden events. Tap "Sync Google Calendar" to bring them back.'
+                                    : 'คืนค่านัดหมายที่ซ่อนไว้แล้ว กด "ซิงก์ Google Calendar" เพื่อดึงรายการกลับมาแสดง';
+                                  notify(msg);
+                                  onActionToast?.(
+                                    isEn ? 'Hidden events restored' : 'คืนค่านัดหมายที่ซ่อนไว้แล้ว',
+                                    isEn
+                                      ? 'Sync Google Calendar to show them again'
+                                      : 'กดซิงก์ Google Calendar เพื่อดึงรายการกลับมา'
+                                  );
+                                }}
+                                className="min-h-[32px] px-2.5 rounded-lg bg-white dark:bg-[#17211C] border border-amber-300/80 dark:border-amber-500/35 text-[11px] font-semibold text-amber-800 dark:text-amber-200 hover:bg-amber-50 dark:hover:bg-amber-500/15 inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors"
+                              >
+                                <RotateCcw className="w-3 h-3 shrink-0" />
+                                <span>
+                                  {isEn
+                                    ? `Restore hidden (${hiddenGoogleCount})`
+                                    : `คืนค่านัดหมายที่ซ่อนไว้ (${hiddenGoogleCount} รายการ)`}
+                                </span>
+                              </button>
+                            </div>
+                          )}
                         </div>
                       );
                     })()}
@@ -6566,6 +6662,56 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                                 : 'เปิดใช้งานล็อกแอปด้วยรหัส PIN 4 หลักอยู่'}
                             </span>
                           </div>
+                          <div className="rounded-xl bg-white/80 dark:bg-white/5 border border-black/8 dark:border-white/10 p-3 space-y-2">
+                            <div className="flex flex-wrap items-center justify-between gap-1.5 text-xs">
+                              <span className="font-medium text-[#1A2620] dark:text-[#EDF2EE] inline-flex items-center gap-1.5">
+                                <Clock className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
+                                <span>
+                                  {isEn
+                                    ? 'Auto-lock after leaving app'
+                                    : 'ล็อกอัตโนมัติเมื่อพับหรือออกจากแอป'}
+                                </span>
+                              </span>
+                              <span className="text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
+                                {isEn ? 'Always locks on close' : 'ปิดแอปแล้วล็อกทันทีเสมอ'}
+                              </span>
+                            </div>
+                            <div className="flex flex-wrap gap-1.5">
+                              {AUTO_LOCK_MINUTE_OPTIONS.map((mins) => {
+                                const selected = safePrivacy.autoLockMinutes === mins;
+                                const label =
+                                  mins === 0
+                                    ? isEn
+                                      ? 'Immediately'
+                                      : 'ทันที'
+                                    : isEn
+                                    ? `${mins} min`
+                                    : `${mins} นาที`;
+                                return (
+                                  <button
+                                    key={mins}
+                                    type="button"
+                                    onClick={() => {
+                                      onUpdatePrivacy({ autoLockMinutes: mins });
+                                      notify(
+                                        isEn
+                                          ? `Auto-lock updated to ${label}`
+                                          : `ตั้งเวลาล็อกอัตโนมัติเป็น "${label}" แล้ว`
+                                      );
+                                    }}
+                                    className={`min-h-[34px] px-3 rounded-lg text-xs font-medium whitespace-nowrap transition-colors ${
+                                      selected
+                                        ? 'bg-[#2F6B4F] text-white'
+                                        : 'bg-[#FAF8F4] dark:bg-[#17211C] border border-black/12 dark:border-white/15 text-[#1A2620] dark:text-[#EDF2EE] hover:border-[#2F6B4F]'
+                                    }`}
+                                  >
+                                    {label}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+
                           <div className="flex flex-wrap gap-2">
                             <button
                               type="button"
@@ -8073,19 +8219,19 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                   <CloudDownload className="w-5 h-5" />
                 )}
               </div>
-              <div className="min-w-0">
+              <div className="min-w-0 flex-1">
                 <h3 id="drive-confirm-title" className="text-sm sm:text-base font-semibold">
                   {driveConfirmDialog.mode === 'upload'
                     ? isEn
                       ? 'Confirm Google Drive Backup'
                       : 'ยืนยันการสำรองข้อมูลขึ้น Google Drive'
                     : isEn
-                    ? 'Confirm Data Restore'
-                    : 'ยืนยันการกู้คืนข้อมูล'}
+                    ? 'Review Backup Before Restore'
+                    : 'ตรวจสอบข้อมูลสำรองก่อนกู้คืน'}
                 </h3>
-                <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-1 leading-relaxed">
-                  {driveConfirmDialog.mode === 'upload'
-                    ? isEn
+                {driveConfirmDialog.mode === 'upload' ? (
+                  <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-1 leading-relaxed">
+                    {isEn
                       ? `This will ${
                           driveConfirmDialog.existingModifiedTime ? 'overwrite' : 'create'
                         } "${DRIVE_BACKUP_FILENAME}" in your Google Drive with ${
@@ -8099,11 +8245,118 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                           state.goals.length
                         } ข้อ · น้องแมว ${state.cats.length} ตัว · บันทึก ${
                           state.bujoEntries.length
-                        } รายการ)`
-                    : isEn
-                    ? `Restoring will replace all current data on this device with the backup (${driveConfirmDialog.payload.goals.length} goals, ${driveConfirmDialog.payload.cats.length} cats, ${driveConfirmDialog.payload.bujoEntries.length} entries). Continue?`
-                    : `การกู้คืนจะนำข้อมูลจากไฟล์สำรอง (เป้าหมาย ${driveConfirmDialog.payload.goals.length} ข้อ · น้องแมว ${driveConfirmDialog.payload.cats.length} ตัว · บันทึก ${driveConfirmDialog.payload.bujoEntries.length} รายการ) มาแทนที่ข้อมูลปัจจุบันในเครื่องนี้ ยืนยันหรือไม่?`}
-                </p>
+                        } รายการ)`}
+                  </p>
+                ) : (
+                  <div className="mt-2 space-y-2.5 text-xs">
+                    {(driveConfirmDialog.summary.fileName ||
+                      driveConfirmDialog.summary.exportedAt) && (
+                      <div className="rounded-xl bg-[#FAF8F4] dark:bg-white/[0.04] border border-black/8 dark:border-white/10 px-3 py-2 space-y-0.5 text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
+                        {driveConfirmDialog.summary.fileName && (
+                          <div className="font-medium text-[#1A2620] dark:text-[#EDF2EE] break-all">
+                            {driveConfirmDialog.summary.fileName}
+                          </div>
+                        )}
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                          {formatBackupDateLabel(
+                            driveConfirmDialog.summary.exportedAt,
+                            state.language
+                          ) && (
+                            <span>
+                              {isEn ? 'Exported: ' : 'สำรองเมื่อ: '}
+                              {formatBackupDateLabel(
+                                driveConfirmDialog.summary.exportedAt,
+                                state.language
+                              )}
+                            </span>
+                          )}
+                          {typeof driveConfirmDialog.summary.schemaVersion === 'number' && (
+                            <span className="font-mono-num">
+                              · v{driveConfirmDialog.summary.schemaVersion}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="grid grid-cols-2 gap-2">
+                      <div className="rounded-xl bg-[#FAF8F4] dark:bg-white/[0.04] border border-black/8 dark:border-white/10 px-3 py-2">
+                        <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
+                          {isEn ? 'Cats' : 'น้องแมว'}
+                        </div>
+                        <div className="text-sm font-bold font-mono-num text-[#1A2620] dark:text-white">
+                          {driveConfirmDialog.summary.catsCount.toLocaleString(
+                            isEn ? 'en-US' : 'th-TH'
+                          )}{' '}
+                          <span className="text-[11px] font-normal text-[#5E6B63] dark:text-[#98A69D]">
+                            {isEn ? 'cats' : 'ตัว'}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="rounded-xl bg-[#FAF8F4] dark:bg-white/[0.04] border border-black/8 dark:border-white/10 px-3 py-2">
+                        <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
+                          {isEn ? 'Goals' : 'เป้าหมาย'}
+                        </div>
+                        <div className="text-sm font-bold font-mono-num text-[#1A2620] dark:text-white">
+                          {driveConfirmDialog.summary.goalsCount.toLocaleString(
+                            isEn ? 'en-US' : 'th-TH'
+                          )}{' '}
+                          <span className="text-[11px] font-normal text-[#5E6B63] dark:text-[#98A69D]">
+                            {isEn ? 'goals' : 'ข้อ'}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="rounded-xl bg-[#FAF8F4] dark:bg-white/[0.04] border border-black/8 dark:border-white/10 px-3 py-2">
+                        <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
+                          {isEn ? 'Notes & Diary' : 'บันทึก & ไดอารี่'}
+                        </div>
+                        <div className="text-sm font-bold font-mono-num text-[#1A2620] dark:text-white">
+                          {driveConfirmDialog.summary.bujoEntriesCount.toLocaleString(
+                            isEn ? 'en-US' : 'th-TH'
+                          )}{' '}
+                          <span className="text-[11px] font-normal text-[#5E6B63] dark:text-[#98A69D]">
+                            {isEn ? 'items' : 'รายการ'}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="rounded-xl bg-[#FAF8F4] dark:bg-white/[0.04] border border-black/8 dark:border-white/10 px-3 py-2">
+                        <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
+                          {isEn ? 'Daily Logs' : 'บันทึกประจำวัน'}
+                        </div>
+                        <div className="text-sm font-bold font-mono-num text-[#1A2620] dark:text-white">
+                          {driveConfirmDialog.summary.dailyLogsCount.toLocaleString(
+                            isEn ? 'en-US' : 'th-TH'
+                          )}{' '}
+                          <span className="text-[11px] font-normal text-[#5E6B63] dark:text-[#98A69D]">
+                            {isEn ? 'days' : 'วัน'}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    {(driveConfirmDialog.summary.transactionsCount > 0 ||
+                      driveConfirmDialog.summary.todoCount > 0) && (
+                      <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] leading-snug">
+                        {isEn
+                          ? `Also includes ${driveConfirmDialog.summary.transactionsCount} transactions and ${driveConfirmDialog.summary.todoCount} to-dos.`
+                          : `รวมถึงรายรับ-รายจ่าย ${driveConfirmDialog.summary.transactionsCount} รายการ และ To-Do ${driveConfirmDialog.summary.todoCount} รายการ`}
+                      </p>
+                    )}
+
+                    <div className="rounded-xl bg-amber-50 dark:bg-amber-950/35 border border-amber-300/60 dark:border-amber-700/50 px-3 py-2 text-[11px] text-amber-900 dark:text-amber-200 leading-relaxed space-y-1">
+                      <p className="font-semibold">
+                        {isEn
+                          ? 'Replacing current data: Confirming will overwrite existing records on this device.'
+                          : 'การยืนยันจะนำข้อมูลชุดนี้ไปแทนที่ข้อมูลเดิม (Replace) ในเครื่องนี้ทั้งหมด'}
+                      </p>
+                      <p className="text-amber-800/90 dark:text-amber-200/85">
+                        {isEn
+                          ? 'Access tokens & passwords are never stored in backups. You can reconnect Google Calendar afterward if needed.'
+                          : 'ไฟล์สำรองไม่ได้เก็บ Token หรือรหัสผ่านไว้ หลังกู้คืนสามารถกดเชื่อมต่อ Google Calendar ใหม่ได้หากต้องการ'}
+                      </p>
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
 
@@ -8131,8 +8384,8 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                     ? 'Confirm Backup'
                     : 'ยืนยันสำรองข้อมูล'
                   : isEn
-                  ? 'Confirm Restore'
-                  : 'ยืนยันกู้คืนข้อมูล'}
+                  ? 'Confirm Replace'
+                  : 'ยืนยันแทนที่ข้อมูลเดิม'}
               </button>
             </div>
           </div>
