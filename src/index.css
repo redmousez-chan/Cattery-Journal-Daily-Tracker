@@ -701,12 +701,14 @@
 
 @keyframes secretAuraPulse {
   0%, 100% {
-    opacity: 0.45;
-    transform: scale(0.96);
+    opacity: 1;
+    transform: scale(1);
+    box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
   }
   50% {
-    opacity: 0.9;
-    transform: scale(1.06);
+    opacity: 1;
+    transform: scale(1.025);
+    box-shadow: 0 25px 50px -12px rgba(245, 158, 11, 0.35);
   }
 }
 
@@ -719,7 +721,7 @@
 }
 
 .secret-aura-pulse {
-  animation: secretAuraPulse 2.8s ease-in-out infinite;
+  animation: secretAuraPulse 0.95s ease-in-out 3 forwards;
 }
 
 @keyframes catLickHead {

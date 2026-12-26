@@ -117,7 +117,7 @@ export const GoalCompletionModal: React.FC<GoalCompletionModalProps> = ({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-w-lg bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/15 rounded-t-3xl sm:rounded-3xl shadow-2xl max-h-[92vh] flex flex-col overflow-hidden">
+      <div className="w-full max-w-lg bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/15 rounded-t-3xl sm:rounded-3xl shadow-2xl max-h-[92dvh] flex flex-col overflow-hidden">
         <div className="sm:hidden w-10 h-1.5 bg-black/15 dark:bg-white/20 rounded-full mx-auto mt-3" />
 
         {/* Header */}
@@ -159,7 +159,7 @@ export const GoalCompletionModal: React.FC<GoalCompletionModalProps> = ({
         </div>
 
         {/* Body */}
-        <div className="p-5 overflow-y-auto space-y-4 flex-1">
+        <div className="p-5 overflow-y-auto overscroll-contain space-y-4 flex-1 pb-safe">
           {/* Cat + Goal Summary Card */}
           <div className="rounded-2xl bujo-dots bg-[#FAF6EC] dark:bg-[#111A15] border border-black/8 dark:border-white/10 p-4 flex items-center gap-4">
             <div className="shrink-0">
@@ -471,7 +471,7 @@ export const GoalCompletionModal: React.FC<GoalCompletionModalProps> = ({
 
         {/* Footer */}
         {onDismissForToday && (
-          <div className="px-5 py-3 border-t border-black/8 dark:border-white/10 flex items-center justify-between gap-2 text-xs">
+          <div className="px-5 py-3 border-t border-black/8 dark:border-white/10 flex items-center justify-between gap-2 text-xs shrink-0 pb-safe">
             <span className="text-[#5E6B63] dark:text-[#98A69D]">
               {isEn ? 'Need more time to decide?' : 'ยังไม่แน่ใจตอนนี้?'}
             </span>

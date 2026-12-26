@@ -373,7 +373,7 @@ export const ShareAchievementModal: React.FC<ShareAchievementModalProps> = ({
       aria-modal="true"
       aria-label={isEn ? 'Share achievement and cat card' : 'แชร์ความสำเร็จและภาพแมว'}
     >
-      <div className="w-full max-w-md bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/15 rounded-t-3xl sm:rounded-3xl overflow-hidden shadow-2xl max-h-[92vh] flex flex-col">
+      <div className="w-full max-w-md bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/15 rounded-t-3xl sm:rounded-3xl overflow-hidden shadow-2xl max-h-[92dvh] flex flex-col">
         <div className="sm:hidden w-10 h-1.5 bg-black/15 dark:bg-white/20 rounded-full mx-auto mt-3" />
 
         <div className="px-5 py-4 border-b border-black/8 dark:border-white/10 flex items-center justify-between">
@@ -399,7 +399,7 @@ export const ShareAchievementModal: React.FC<ShareAchievementModalProps> = ({
           </button>
         </div>
 
-        <div className="p-5 overflow-y-auto space-y-4">
+        <div className="p-5 overflow-y-auto overscroll-contain flex-1 space-y-4 pb-safe">
           {/* Live Visual Share Card Preview */}
           <div className="rounded-3xl border border-black/10 dark:border-white/15 bg-[#FAF8F4] dark:bg-[#101714] p-5 text-center space-y-3">
             <div className="text-xs font-semibold tracking-wide text-[#2F6B4F] dark:text-[#7AC49D]">

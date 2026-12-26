@@ -116,12 +116,12 @@ export const TimePickerInput: React.FC<TimePickerInputProps> = ({
             aria-modal="true"
             aria-label={ariaLabel || (isEn ? 'Select time' : 'เลือกเวลา')}
             data-time-picker-modal="true"
-            className="fixed inset-0 z-[120] bg-black/55 backdrop-blur-xs flex items-center justify-center p-3"
+            className="fixed inset-0 z-[120] bg-black/55 backdrop-blur-xs flex items-center justify-center p-3 overflow-y-auto"
             onClick={() => setOpen(false)}
           >
             <div
               onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-[min(340px,calc(100vw-1.5rem))] overflow-hidden rounded-3xl bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/15 shadow-2xl"
+              className="my-auto w-full max-w-[min(340px,calc(100vw-1.5rem))] max-h-[85dvh] overflow-y-auto overscroll-contain rounded-3xl bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/15 shadow-2xl"
             >
               {/* Compact Digital Header */}
               <div className="px-4 pt-3.5 pb-3 bg-[#FAF8F4] dark:bg-[#101814] border-b border-black/8 dark:border-white/10">

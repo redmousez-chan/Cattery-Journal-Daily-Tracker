@@ -1583,7 +1583,7 @@ export const PlannerMoodWorkspace: React.FC<PlannerMoodWorkspaceProps> = ({
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-xl bg-white dark:bg-[#17211C] rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 border border-black/10 dark:border-white/10 shadow-xl space-y-4 max-h-[90vh] overflow-y-auto"
+            className="w-full max-w-xl bg-white dark:bg-[#17211C] rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 pb-safe border border-black/10 dark:border-white/10 shadow-xl space-y-4 max-h-[90dvh] overflow-y-auto overscroll-contain"
           >
             <div className="w-10 h-1 rounded-full bg-black/15 dark:bg-white/20 mx-auto sm:hidden" />
             <div className="flex items-center justify-between gap-2">
@@ -1927,7 +1927,7 @@ export const PlannerMoodWorkspace: React.FC<PlannerMoodWorkspaceProps> = ({
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-xl bg-white dark:bg-[#17211C] rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 border border-black/10 dark:border-white/10 shadow-xl space-y-4 max-h-[90vh] overflow-y-auto"
+            className="w-full max-w-xl bg-white dark:bg-[#17211C] rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 pb-safe border border-black/10 dark:border-white/10 shadow-xl space-y-4 max-h-[90dvh] overflow-y-auto overscroll-contain"
           >
             <div className="w-10 h-1 rounded-full bg-black/15 dark:bg-white/20 mx-auto sm:hidden" />
 

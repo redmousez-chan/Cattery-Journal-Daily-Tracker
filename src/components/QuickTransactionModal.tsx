@@ -120,7 +120,7 @@ export const QuickTransactionModal: React.FC<QuickTransactionModalProps> = ({
       aria-modal="true"
       aria-labelledby="quick-tx-title"
     >
-      <div className="w-full max-w-md bg-white dark:bg-[#17211C] rounded-t-3xl sm:rounded-3xl border border-black/8 dark:border-white/10 max-h-[92vh] flex flex-col overflow-hidden">
+      <div className="w-full max-w-md bg-white dark:bg-[#17211C] rounded-t-3xl sm:rounded-3xl border border-black/8 dark:border-white/10 max-h-[92dvh] flex flex-col overflow-hidden">
         <div className="sm:hidden w-10 h-1.5 bg-black/15 dark:bg-white/20 rounded-full mx-auto mt-3" />
 
         {/* Header */}
@@ -151,7 +151,7 @@ export const QuickTransactionModal: React.FC<QuickTransactionModalProps> = ({
         </div>
 
         {/* Form Body */}
-        <form onSubmit={handleSubmit} className="p-5 overflow-y-auto space-y-4 flex-1">
+        <form onSubmit={handleSubmit} className="p-5 overflow-y-auto overscroll-contain space-y-4 flex-1 pb-safe">
           {/* Type Tabs */}
           <div className="grid grid-cols-3 gap-2 p-1 rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10">
             <button

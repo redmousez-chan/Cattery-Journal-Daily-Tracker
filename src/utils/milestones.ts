@@ -1,6 +1,13 @@
 import { DIMENSIONS, formatLocalDateKey } from '../data/dimensions';
 import { getLogicalTodayKey } from './logicalDate';
-import type { AppLanguage, AppState } from '../types/journal';
+import type {
+  AppLanguage,
+  AppState,
+  BuJoEntry,
+  CustomDayStartSettings,
+  DailyTrackerLog,
+  FinanceTransaction,
+} from '../types/journal';
 
 export type MilestoneCategory = 'streak' | 'cats' | 'goals' | 'journal';
 
@@ -54,34 +61,49 @@ function addDays(dateKey: string, delta: number): string {
   return formatLocalDateKey(dt);
 }
 
-export function computeStreakStats(state: AppState): {
+export function computeUnifiedStreakStats(params: {
+  dailyLogs?: Record<string, DailyTrackerLog>;
+  bujoEntries?: BuJoEntry[];
+  transactions?: FinanceTransaction[];
+  todayKey?: string;
+  customDayStart?: CustomDayStartSettings;
+  minDateKey?: string;
+}): {
   currentStreak: number;
   bestStreak: number;
   activeDateSet: Set<string>;
 } {
   const activeDateSet = new Set<string>();
+  const todayKey = params.todayKey || getLogicalTodayKey(params.customDayStart);
+  const minDateKey = params.minDateKey;
+  const isAllowedDate = (dk: string) =>
+    /^\d{4}-\d{2}-\d{2}$/.test(dk) &&
+    dk <= todayKey &&
+    (!minDateKey || dk >= minDateKey);
 
-  for (const [dateKey, log] of Object.entries(state.dailyLogs)) {
+  for (const [dateKey, log] of Object.entries(params.dailyLogs || {})) {
+    if (!isAllowedDate(dateKey)) continue;
     const hasGoal = Object.values(log.goalProgress || {}).some((v) => v > 0);
     if (hasGoal || Boolean(log.moodScore) || Boolean(log.tarotDraw) || Boolean(log.restDay)) {
       activeDateSet.add(dateKey);
     }
   }
 
-  for (const entry of state.bujoEntries) {
+  for (const entry of params.bujoEntries || []) {
+    if (!isAllowedDate(entry.date)) continue;
     if (entry.status === 'done' || entry.content.trim().length > 0) {
       activeDateSet.add(entry.date);
     }
   }
 
-  for (const tx of state.transactions) {
+  for (const tx of params.transactions || []) {
+    if (!isAllowedDate(tx.date)) continue;
     activeDateSet.add(tx.date);
   }
 
-  const todayKey = getLogicalTodayKey(state.customDayStart);
   const yesterdayKey = addDays(todayKey, -1);
 
-  // Current streak: starts from today if active today, otherwise yesterday
+  // Current streak: starts from today if active today, otherwise yesterday (never counts passive app opens)
   let currentStreak = 0;
   let cursor = activeDateSet.has(todayKey)
     ? todayKey
@@ -115,6 +137,19 @@ export function computeStreakStats(state: AppState): {
     bestStreak: Math.max(bestStreak, currentStreak),
     activeDateSet,
   };
+}
+
+export function computeStreakStats(state: AppState): {
+  currentStreak: number;
+  bestStreak: number;
+  activeDateSet: Set<string>;
+} {
+  return computeUnifiedStreakStats({
+    dailyLogs: state.dailyLogs,
+    bujoEntries: state.bujoEntries,
+    transactions: state.transactions,
+    customDayStart: state.customDayStart,
+  });
 }
 
 export function computeMilestones(state: AppState): MilestoneSummary {

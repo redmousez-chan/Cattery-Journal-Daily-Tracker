@@ -129,6 +129,7 @@ import {
   readStoredAppPinHash,
   sanitizeFourDigitPin,
   saveStoredAppPin,
+  suppressAutoLockTemporarily,
 } from '../services/appPinStorage';
 import { getT, WIDGET_LABELS } from '../data/i18n';
 import {
@@ -163,6 +164,7 @@ import {
   buildSafeBackupPayload,
   formatBackupDateLabel,
   validateAndSummarizeBackupPayload,
+  type BackupAuxiliaryData,
   type BackupPreviewSummary,
 } from '../utils/backupSerializer';
 import {
@@ -173,6 +175,7 @@ import {
   DRIVE_BACKUP_FILENAME,
   GOOGLE_DRIVE_FILE_SCOPE,
   clearActiveDriveToken,
+  clearCachedCalendarToken,
   connectGoogleWorkspaceAccount,
   downloadBackupFromGoogleDrive,
   exportEventsToIcs,
@@ -187,8 +190,10 @@ import {
   isGoogleCalendarEventHidden,
   isGoogleOAuthClientConfigured,
   parseIcsEvents,
+  readCachedCalendarToken,
   readHiddenGoogleEventIds,
   requestGoogleCalendarTokenGIS,
+  saveCachedCalendarToken,
   uploadBackupToGoogleDrive,
 } from '../services/googleWorkspace';
 import type {
@@ -350,7 +355,10 @@ interface PrivacySettingsModalProps {
   isDemoMode?: boolean;
   onEnterDemoMode?: () => void;
   onExitDemoMode?: () => void;
-  onRestoreState: (next: AppState) => void;
+  onRestoreState: (
+    next: AppState,
+    options?: { replaceMode?: boolean; backupExtras?: BackupAuxiliaryData | null }
+  ) => void;
   onResetAll: () => void;
   onLockNow: () => void;
   onOpenTutorial?: () => void;
@@ -667,6 +675,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
     | {
         mode: 'restore';
         payload: AppState;
+        backupExtras?: BackupAuxiliaryData;
         summary: BackupPreviewSummary;
         modifiedTime?: string;
       }
@@ -1104,28 +1113,33 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
   };
 
   const requestNativeGoogleCalendarAuth = async (role: EmailAccountRole) => {
-    const result = await FirebaseAuthentication.signInWithGoogle({
-      useCredentialManager: false,
-      scopes: [
-        'https://www.googleapis.com/auth/calendar.readonly',
-        'https://www.googleapis.com/auth/calendar.events',
-      ],
-    });
+    suppressAutoLockTemporarily(45_000);
+    try {
+      const result = await FirebaseAuthentication.signInWithGoogle({
+        useCredentialManager: false,
+        scopes: [
+          'https://www.googleapis.com/auth/calendar.readonly',
+          'https://www.googleapis.com/auth/calendar.events',
+        ],
+      });
 
-    const accessToken = result.credential?.accessToken || '';
-    const email = (result.user?.email || '').trim();
+      const accessToken = result.credential?.accessToken || '';
+      const email = (result.user?.email || '').trim();
 
-    if (accessToken) {
-      window.localStorage.setItem('cattery_gcal_token', accessToken);
-      if (email) {
-        saveNativeCalendarEmail(role, email);
+      if (accessToken) {
+        saveCachedCalendarToken(accessToken, Date.now() + 50 * 60 * 1000, true);
+        if (email) {
+          saveNativeCalendarEmail(role, email);
+        }
+        return { accessToken, email };
       }
-      return { accessToken, email };
-    }
 
-    throw new Error(
-      'Google Sign-In succeeded but credential.accessToken is empty'
-    );
+      throw new Error(
+        'Google Sign-In succeeded but credential.accessToken is empty'
+      );
+    } finally {
+      suppressAutoLockTemporarily(3_000);
+    }
   };
 
   const fetchPrimaryGoogleCalendarDirect = async (
@@ -1145,6 +1159,16 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
     });
 
     if (!res.ok) {
+      if (res.status === 401) {
+        clearCachedCalendarToken();
+        const authErr = new Error(
+          isEn
+            ? 'Your Google Calendar access has expired. Please reconnect your Google account.'
+            : 'สิทธิ์การเข้าถึง Google Calendar หมดอายุแล้ว กรุณาเชื่อมต่อบัญชี Google ใหม่อีกครั้งค่ะ'
+        ) as Error & { status?: number };
+        authErr.status = 401;
+        throw authErr;
+      }
       let apiMessage = '';
       try {
         const errBody = await res.json();
@@ -1237,7 +1261,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
     if (Capacitor.isNativePlatform()) {
       setSyncBusy(true);
       try {
-        let token = window.localStorage.getItem('cattery_gcal_token') || '';
+        let token = readCachedCalendarToken()?.accessToken || '';
         let usedCachedToken = Boolean(token);
         if (!token) {
           const authRes = await requestNativeGoogleCalendarAuth('personal');
@@ -1255,9 +1279,9 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
           gcalEvents = await fetchPrimaryGoogleCalendarDirect(token, 'personal', timeMin, timeMax);
         } catch (fetchErr: any) {
           // If a previously stored token expired (401), refresh once via FirebaseAuthentication;
-          // for 403 or post-refresh failures, throw the exact Google API error.message directly.
+          // for 403 or post-refresh failures, throw the error directly.
           if (fetchErr?.status === 401 && usedCachedToken) {
-            window.localStorage.removeItem('cattery_gcal_token');
+            clearCachedCalendarToken();
             const refreshed = await requestNativeGoogleCalendarAuth('personal');
             token = refreshed.accessToken;
             gcalEvents = await fetchPrimaryGoogleCalendarDirect(token, 'personal', timeMin, timeMax);
@@ -2378,6 +2402,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
       setDriveConfirmDialog({
         mode: 'restore',
         payload: validation.payload,
+        backupExtras: validation.backupExtras,
         summary: validation.summary,
         modifiedTime: validation.summary.exportedAt,
       });
@@ -2637,6 +2662,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
       setDriveConfirmDialog({
         mode: 'restore',
         payload: validation.payload,
+        backupExtras: validation.backupExtras,
         summary: validation.summary,
         modifiedTime: validation.summary.exportedAt || file.modifiedTime,
       });
@@ -2657,7 +2683,10 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
 
   const handleConfirmRestoreData = () => {
     if (!driveConfirmDialog || driveConfirmDialog.mode !== 'restore') return;
-    onRestoreState(driveConfirmDialog.payload);
+    onRestoreState(driveConfirmDialog.payload, {
+      replaceMode: true,
+      backupExtras: driveConfirmDialog.backupExtras,
+    });
     setDriveConfirmDialog(null);
     const msg = isEn
       ? 'Restored your journal data successfully. You can reconnect Google Calendar anytime if needed.'
@@ -8201,7 +8230,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
       {/* Mandatory Explicit Confirmation Modal before Google Drive Upload or Local Data Restore */}
       {driveConfirmDialog && (
         <div
-          className="fixed inset-0 z-[60] bg-black/55 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-[60] bg-black/55 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto"
           role="dialog"
           aria-modal="true"
           aria-labelledby="drive-confirm-title"
@@ -8209,7 +8238,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-sm bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/15 rounded-3xl p-5 space-y-4 shadow-2xl"
+            className="my-auto w-full max-w-sm max-h-[85dvh] overflow-y-auto overscroll-contain pb-safe bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/15 rounded-3xl p-5 space-y-4 shadow-2xl"
           >
             <div className="flex items-start gap-2.5">
               <div className="w-10 h-10 rounded-2xl bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D] flex items-center justify-center shrink-0">

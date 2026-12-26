@@ -231,7 +231,7 @@ export const HomeGoalQuickModal: React.FC<HomeGoalQuickModalProps> = ({
         onClick={onClose}
       >
         <div
-          className="w-full max-w-md max-h-[88vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/15 shadow-2xl p-5 sm:p-6 space-y-5"
+          className="w-full max-w-md max-h-[88dvh] overflow-y-auto overscroll-contain rounded-t-3xl sm:rounded-3xl bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/15 shadow-2xl p-5 sm:p-6 pb-safe space-y-5"
           onClick={(e) => e.stopPropagation()}
         >
           {/* Mobile grab handle */}
@@ -551,7 +551,7 @@ export const HomeGoalQuickModal: React.FC<HomeGoalQuickModalProps> = ({
         onClick={onClose}
       >
         <div
-          className="w-full max-w-md max-h-[88vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/15 shadow-2xl p-5 sm:p-6 space-y-5"
+          className="w-full max-w-md max-h-[88dvh] overflow-y-auto overscroll-contain rounded-t-3xl sm:rounded-3xl bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/15 shadow-2xl p-5 sm:p-6 pb-safe space-y-5"
           onClick={(e) => e.stopPropagation()}
         >
           <div className="sm:hidden flex justify-center -mt-2 mb-1">

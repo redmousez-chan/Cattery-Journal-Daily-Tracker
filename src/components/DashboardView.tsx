@@ -706,15 +706,21 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     [state.dashboardConfig]
   );
 
-  // Adaptive emotional tone linked to today's mood check-in, sleep hours, Rest Day, and goal momentum
+  const todayEffectiveHealth = useMemo(
+    () => getEffectiveDailyHealthMetrics(todayKey, state.dailyLogs, state.healthData),
+    [todayKey, state.dailyLogs, state.healthData]
+  );
+
+  // Adaptive emotional tone linked to today's mood check-in, merged sleep hours, Rest Day, and goal momentum
   const adaptiveTone = useMemo(
     () =>
       detectAdaptiveEmotionalTone({
         todayLog,
+        sleepMinutes: todayEffectiveHealth.sleepMinutes,
         completedGoalsToday,
         totalActiveGoals: activeGoals.length,
       }),
-    [todayLog, completedGoalsToday, activeGoals.length]
+    [todayLog, todayEffectiveHealth.sleepMinutes, completedGoalsToday, activeGoals.length]
   );
 
   // Pure read-only mindful note exclusively for Rest Day Sanctuary when user taps for an extra cozy line
@@ -738,6 +744,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           userName: state.userName || currentUserName,
           cats: state.cats,
           dailyLogs: state.dailyLogs,
+          bujoEntries: state.bujoEntries,
+          transactions: state.transactions,
           todayLog,
           healthData: state.healthData,
           weather: todayLog.weatherSnapshot,
@@ -746,6 +754,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           moodScore: todayMoodScore,
           firstActiveDate: state.firstActiveDate,
           isDemoMode,
+          isPro,
         },
       }),
     [
@@ -758,10 +767,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       currentUserName,
       state.cats,
       state.dailyLogs,
+      state.bujoEntries,
+      state.transactions,
       todayLog,
       state.healthData,
       state.firstActiveDate,
       isDemoMode,
+      isPro,
       completedGoalsToday,
       activeGoals.length,
       todayMoodScore,
@@ -3270,7 +3282,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               }}
             >
               <div
-                className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-3xl bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/15 shadow-2xl p-5 space-y-4"
+                className="w-full max-w-md max-h-[90dvh] overflow-y-auto overscroll-contain rounded-3xl bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/15 shadow-2xl p-5 pb-safe space-y-4"
                 onClick={(e) => e.stopPropagation()}
               >
                 {/* Header: Cat Name + Breed + Level Badge + Close X */}
@@ -3590,7 +3602,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             onClick={() => setDashboardCatModal(null)}
           >
             <div
-              className="w-full max-w-md max-h-[88vh] overflow-y-auto rounded-3xl bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/15 shadow-2xl p-5 space-y-4"
+              className="w-full max-w-md max-h-[88dvh] overflow-y-auto overscroll-contain rounded-3xl bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/15 shadow-2xl p-5 pb-safe space-y-4"
               onClick={(e) => e.stopPropagation()}
             >
               {/* Header: Name + Lv/Bond Badge + Breed/Dimension + Family Tag + Close X */}
@@ -3864,14 +3876,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       {/* Confirm Dialog before exiting Rest Day Mode */}
       {confirmExitRestDayOpen && (
         <div
-          className="fixed inset-0 z-50 bg-black/45 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/45 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto"
           onClick={() => setConfirmExitRestDayOpen(false)}
         >
           <div
             role="dialog"
             aria-modal="true"
             aria-labelledby="exit-rest-day-title"
-            className="w-full max-w-sm rounded-3xl bg-[#FAF8F4] dark:bg-[#17211C] border border-black/10 dark:border-white/12 shadow-xl p-5 space-y-4"
+            className="my-auto w-full max-w-sm max-h-[85dvh] overflow-y-auto overscroll-contain pb-safe rounded-3xl bg-[#FAF8F4] dark:bg-[#17211C] border border-black/10 dark:border-white/12 shadow-xl p-5 space-y-4"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="space-y-1.5 text-center">

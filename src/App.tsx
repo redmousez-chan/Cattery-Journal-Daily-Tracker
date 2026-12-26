@@ -22,6 +22,7 @@ import {
   Smile,
   Sparkles,
   Target,
+  Trophy,
   Wallet,
   X,
 } from 'lucide-react';
@@ -75,6 +76,7 @@ import {
 } from './utils/goalPeriod';
 import { doesExpenseMatchShoppingItem } from './utils/shoppingMatcher';
 import { validateAndSummarizeBackupPayload } from './utils/backupSerializer';
+import { getEffectiveDailyHealthMetrics } from './utils/journalMetrics';
 import { detectAdaptiveEmotionalTone } from './utils/sisterPsychology';
 import { ENABLE_GOOGLE_FIT_UI } from './utils/featureFlags';
 import {
@@ -180,12 +182,15 @@ import { ManualHealthEntryModal } from './components/ManualHealthEntryModal';
 import { HealthSyncConflictModal } from './components/HealthSyncConflictModal';
 import { AppLockScreen } from './components/AppLockScreen';
 import {
+  clearAutoLockSuppression,
   clearLastActiveTimestamp,
+  isAutoLockSuppressed,
   isValidPinHash,
   normalizeAutoLockMinutes,
   readLastActiveTimestamp,
   readStoredAppPinHash,
   shouldAutoLockFromTimestamp,
+  suppressAutoLockTemporarily,
   writeLastActiveTimestamp,
 } from './services/appPinStorage';
 import { CatSvg } from './components/CatSvg';
@@ -461,6 +466,19 @@ export default function App() {
   const backgroundSinceRef = useRef<number | null>(null);
   const blurSinceRef = useRef<number | null>(null);
   const backgroundLockTimerRef = useRef<number | null>(null);
+  const localPrivacyUpdateAtRef = useRef<number>(0);
+  const prevLockConfigRef = useRef({
+    hasAppLock,
+    pinHash: resolvedPinHash,
+  });
+
+  const handleLocalUpdatePrivacy = useCallback(
+    (patch: Parameters<typeof updatePrivacy>[0]) => {
+      localPrivacyUpdateAtRef.current = Date.now();
+      updatePrivacy(patch);
+    },
+    [updatePrivacy]
+  );
 
   const lockAppImmediately = useCallback(() => {
     if (backgroundLockTimerRef.current !== null) {
@@ -472,6 +490,31 @@ export default function App() {
     clearLastActiveTimestamp();
     setIsUnlocked(false);
   }, []);
+
+  // Lock immediately whenever PIN or biometric lock hydrates/enables later via Cloud Sync or restoreState
+  useEffect(() => {
+    const prev = prevLockConfigRef.current;
+    const lockJustHydratedOn = !prev.hasAppLock && hasAppLock;
+    const pinHashChangedRemotely =
+      hasAppLock &&
+      Boolean(resolvedPinHash) &&
+      resolvedPinHash !== prev.pinHash;
+
+    prevLockConfigRef.current = {
+      hasAppLock,
+      pinHash: resolvedPinHash,
+    };
+
+    if (!hasAppLock) {
+      setIsUnlocked(true);
+      return;
+    }
+
+    const isRecentLocalSettingsEdit = Date.now() - localPrivacyUpdateAtRef.current <= 1500;
+    if ((lockJustHydratedOn || pinHashChangedRemotely) && !isRecentLocalSettingsEdit) {
+      lockAppImmediately();
+    }
+  }, [hasAppLock, resolvedPinHash, lockAppImmediately]);
 
   // Auto-lock lifecycle: record `cattery_last_active` when backgrounded/closed and re-lock
   // automatically on mount/return once the configured auto-lock duration has elapsed.
@@ -487,6 +530,9 @@ export default function App() {
       const { hasAppLock: lockOn, isUnlocked: unlockedNow, autoLockMinutes: minutes } =
         lockStateRef.current;
       if (!lockOn) return;
+      if (isAutoLockSuppressed()) {
+        return;
+      }
       const now = Date.now();
 
       if (source === 'blur') {
@@ -545,6 +591,13 @@ export default function App() {
       }
 
       const now = Date.now();
+      if (isAutoLockSuppressed(now)) {
+        clearAutoLockSuppression();
+        backgroundSinceRef.current = null;
+        blurSinceRef.current = null;
+        writeLastActiveTimestamp(now);
+        return;
+      }
       if (source === 'focus' && backgroundSinceRef.current === null) {
         const blurredAt = blurSinceRef.current;
         blurSinceRef.current = null;
@@ -608,7 +661,26 @@ export default function App() {
     };
     const onBlur = () => recordLeave('blur');
     const onFocus = () => checkLockOnReturn('focus');
+    const onCaptureFileInputClick = (event: MouseEvent) => {
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      if (target instanceof HTMLInputElement && target.type === 'file') {
+        suppressAutoLockTemporarily(45_000);
+        return;
+      }
+      const labelEl = target.closest('label');
+      if (labelEl) {
+        const control = labelEl.control;
+        if (
+          (control instanceof HTMLInputElement && control.type === 'file') ||
+          Boolean(labelEl.querySelector('input[type="file"]'))
+        ) {
+          suppressAutoLockTemporarily(45_000);
+        }
+      }
+    };
 
+    document.addEventListener('click', onCaptureFileInputClick, true);
     document.addEventListener('visibilitychange', onVisibilityChange);
     window.addEventListener('pagehide', onPageHide);
     window.addEventListener('beforeunload', onPageHide);
@@ -672,6 +744,7 @@ export default function App() {
     return () => {
       cancelled = true;
       clearBgTimer();
+      document.removeEventListener('click', onCaptureFileInputClick, true);
       document.removeEventListener('visibilitychange', onVisibilityChange);
       window.removeEventListener('pagehide', onPageHide);
       window.removeEventListener('beforeunload', onPageHide);
@@ -1615,13 +1688,14 @@ export default function App() {
   }, [state.language]);
 
   const availableMilestoneCoins = useMemo(() => {
+    if (!isPro) return 0;
     const summary = computeMilestones(state);
     const spent = (state.ownedCatRoomItems || []).reduce(
       (sum, id) => sum + (CAT_ROOM_SHOP_MAP[id]?.priceCoins || 0),
       0
     );
     return Math.max(0, summary.totalCoinsEarned - spent);
-  }, [state]);
+  }, [state, isPro]);
 
   useEffect(() => {
     const unsubscribe = initGoogleWorkspaceAuth();
@@ -3664,12 +3738,18 @@ export default function App() {
               });
               if (validation.valid) {
                 const parsed = validation.payload;
-                restoreState({
-                  ...parsed,
-                  cloudSyncEnabled: true,
-                  cloudAccountEmail: profile.email,
-                  driveBackupFileId: driveFile.id,
-                });
+                restoreState(
+                  {
+                    ...parsed,
+                    cloudSyncEnabled: true,
+                    cloudAccountEmail: profile.email,
+                    driveBackupFileId: driveFile.id,
+                  },
+                  {
+                    replaceMode: true,
+                    backupExtras: validation.backupExtras,
+                  }
+                );
                 try {
                   localStorage.setItem(LANGUAGE_CHOSEN_KEY, parsed.language || cur.language);
                   localStorage.setItem(HAS_SELECTED_INITIAL_FONT_KEY, 'true');
@@ -4835,6 +4915,11 @@ export default function App() {
       if (dueGoal && dueGoal.reminderTime) {
         const currentTone = detectAdaptiveEmotionalTone({
           todayLog: state.dailyLogs[currentDayKey],
+          sleepMinutes: getEffectiveDailyHealthMetrics(
+            currentDayKey,
+            state.dailyLogs,
+            state.healthData
+          ).sleepMinutes,
         }).tone;
         const msg = getGentleReminderMessage(
           formatGoalActionLabel(dueGoal, state.language),
@@ -7144,6 +7229,7 @@ export default function App() {
         todayEntries={todayEntries}
         allEntries={state.bujoEntries}
         calendarEvents={visibleCalendarEvents}
+        transactions={state.transactions}
         todayTransactionsCount={todayTransactionsCount}
         goals={state.goals}
         cats={state.cats}
@@ -7287,7 +7373,7 @@ export default function App() {
         onNavigateTab={handleSetActiveTab}
         onOpenNewGoal={() => openOnboarding()}
         onActionToast={showActionToast}
-        onUpdatePrivacy={updatePrivacy}
+        onUpdatePrivacy={handleLocalUpdatePrivacy}
         onUpdatePeriodSettings={updatePeriodSettings}
         onUpdateTimePeriodSchedule={updateTimePeriodSchedule}
         onUpdateCustomDayStart={updateCustomDayStart}
@@ -7586,23 +7672,23 @@ export default function App() {
         const secretAgeStage = getCatAgeStageFromProgress(secretProgressPct);
         return (
           <div
-            className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4"
+            className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto"
             role="dialog"
             aria-modal="true"
             aria-labelledby="secret-cat-unlock-title"
           >
-            <div className="w-full max-w-sm bg-gradient-to-b from-[#FFFDF7] via-white to-[#F4FAF6] dark:from-[#1D241E] dark:via-[#17211C] dark:to-[#131C18] border-2 border-amber-400/60 rounded-3xl p-6 text-center space-y-4 shadow-2xl secret-aura-pulse relative overflow-hidden">
+            <div className="my-auto w-full max-w-sm max-h-[85dvh] overflow-y-auto overscroll-contain pb-safe bg-gradient-to-b from-[#FFFDF7] via-white to-[#F4FAF6] dark:from-[#1D241E] dark:via-[#17211C] dark:to-[#131C18] border-2 border-amber-400/60 rounded-3xl p-4 sm:p-5 text-center space-y-3 shadow-2xl secret-aura-pulse relative">
               <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-100/90 dark:bg-amber-900/45 text-amber-800 dark:text-amber-200 text-xs font-semibold">
-                <Sparkles className="w-3.5 h-3.5 text-amber-500" />
+                <Sparkles className="w-3.5 h-3.5 text-amber-500 shrink-0" />
                 <span>
                   {isEn ? 'Secret Cat Discovered!' : 'ปลดล็อกแมวตัวซีเคร็ตสำเร็จ!'}
                 </span>
-                <Sparkles className="w-3.5 h-3.5 text-amber-500" />
+                <Sparkles className="w-3.5 h-3.5 text-amber-500 shrink-0" />
               </div>
 
-              <div className="rounded-2xl overflow-hidden bujo-dots bg-gradient-to-br from-[#FFF9E8] via-[#FAF6EC] to-[#EEF8F3] dark:from-[#231F14] dark:via-[#141D18] dark:to-[#111A15] py-5 flex items-center justify-center border border-amber-400/35 relative">
-                <Sparkles className="w-5 h-5 text-amber-400 absolute top-3 left-4 sparkle-burst pointer-events-none" />
-                <Sparkles className="w-4 h-4 text-emerald-400 absolute bottom-3 right-5 sparkle-burst pointer-events-none" />
+              <div className="rounded-2xl overflow-hidden bujo-dots bg-gradient-to-br from-[#FFF9E8] via-[#FAF6EC] to-[#EEF8F3] dark:from-[#231F14] dark:via-[#141D18] dark:to-[#111A15] py-3 flex items-center justify-center border border-amber-400/35 relative">
+                <Sparkles className="w-4 h-4 text-amber-400 absolute top-2.5 left-3.5 sparkle-burst pointer-events-none" />
+                <Sparkles className="w-3.5 h-3.5 text-emerald-400 absolute bottom-2.5 right-4 sparkle-burst pointer-events-none" />
                 <CatSvg
                   coat={recentlyUnlockedSecretCat.coat}
                   secretId={recentlyUnlockedSecretCat.secretId}
@@ -7610,12 +7696,12 @@ export default function App() {
                   progressPercent={secretProgressPct}
                   animState="happy"
                   variantSeed={recentlyUnlockedSecretCat.id}
-                  size={148}
+                  size={122}
                 />
               </div>
 
               <div className="space-y-1.5">
-                <h3 id="secret-cat-unlock-title" className="text-xl font-bold text-[#1A2620] dark:text-white">
+                <h3 id="secret-cat-unlock-title" className="text-lg sm:text-xl font-bold text-[#1A2620] dark:text-white leading-tight">
                   {recentlyUnlockedSecretCat.name}
                 </h3>
                 {secretMeta && (
@@ -7627,27 +7713,34 @@ export default function App() {
                         {secretAgeStage.hasCrown ? ' 👑' : ''}
                       </span>
                     </p>
-                    <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
-                      {isEn
-                        ? 'Starts as a little kitten and grows up as your bond increases!'
-                        : 'น้องเริ่มต้นจากวัยลูกแมวตัวจิ๋ว และจะค่อยๆ โตขึ้นเมื่อดูแลเพิ่มความสนิท'}
-                    </p>
-                    <div className="rounded-2xl bg-white/90 dark:bg-white/[0.06] border border-amber-400/35 p-3 text-xs text-[#1A2620] dark:text-[#EDF2EE] leading-relaxed">
+                    <div className="rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-300 dark:border-amber-600/60 px-3 py-1.5 text-sm font-semibold text-amber-900 dark:text-amber-100 leading-snug flex items-center justify-center gap-2">
+                      <Trophy className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+                      <span>
+                        {isEn
+                          ? secretMeta.unlockReasonEn || secretMeta.hintEn
+                          : secretMeta.unlockReasonTh || secretMeta.hintTh}
+                      </span>
+                    </div>
+                    <div className="rounded-2xl bg-white/90 dark:bg-white/[0.06] border border-amber-400/35 p-2.5 text-xs text-[#1A2620] dark:text-[#EDF2EE] leading-relaxed">
                       <div className="text-[10px] font-semibold uppercase tracking-wide text-amber-700 dark:text-amber-300 mb-0.5">
                         {isEn ? 'Permanent Passive Skill' : 'สกิลติดตัวถาวร'}
                       </div>
-                      <div>{isEn ? secretMeta.buffEn : secretMeta.buffTh}</div>
+                      <div>
+                        {isEn
+                          ? secretMeta.buffEn.replace(/^(?:(?:Pro|Family)\s+)?Skill\s*:\s*/i, '')
+                          : secretMeta.buffTh.replace(/^สกิล(?:\s*Pro|ครอบครัว)?\s*:\s*/i, '')}
+                      </div>
                     </div>
                   </>
                 )}
-                <p className="text-xs text-[#2F6B4F] dark:text-[#7AC49D] font-medium pt-1">
+                <p className="text-[11px] sm:text-xs text-[#2F6B4F] dark:text-[#7AC49D] font-medium pt-0.5">
                   {isEn
-                    ? 'Bonus: +25 Shared Treats & +100 pts · Never gets hungry!'
-                    : 'รับโบนัส +25 แต้มขนมส่วนกลาง & +100 แต้ม · อารมณ์ดีเสมอไม่หิวโซ!'}
+                    ? '+25 Treats · +100 pts · Always happy'
+                    : '+25 แต้มขนม · +100 แต้ม · อารมณ์ดีเสมอ'}
                 </p>
               </div>
 
-              <div className="flex items-center gap-2 pt-1">
+              <div className="flex items-center gap-2 pt-0.5">
                 <button
                   type="button"
                   onClick={() => {
@@ -7670,7 +7763,7 @@ export default function App() {
                   }}
                   className="flex-1 min-h-[44px] rounded-xl bg-[#2F6B4F] text-white text-xs font-semibold hover:bg-[#25573F] shadow-sm inline-flex items-center justify-center gap-1.5"
                 >
-                  <Sparkles className="w-4 h-4" />
+                  <Sparkles className="w-4 h-4 shrink-0" />
                   <span>{isEn ? 'Bring to Living Room' : 'พาน้องเข้าห้องนั่งเล่น'}</span>
                 </button>
               </div>
@@ -7759,19 +7852,19 @@ export default function App() {
       {/* Runaway Cat Returned Home Celebration Modal */}
       {recentlyReturnedCat && !recentlyUnlockedCat && !recentlyUnlockedSecretCat && (
         <div
-          className="fixed inset-0 z-50 bg-black/55 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/55 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto"
           role="dialog"
           aria-modal="true"
           aria-labelledby="cat-returned-title"
         >
-          <div className="w-full max-w-sm bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/15 rounded-3xl p-6 text-center space-y-4 shadow-2xl">
+          <div className="my-auto w-full max-w-sm max-h-[85dvh] overflow-y-auto overscroll-contain pb-safe bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/15 rounded-3xl p-4 sm:p-5 text-center space-y-3 shadow-2xl">
             <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#2F6B4F] dark:text-[#7AC49D]">
-              <Heart className="w-3.5 h-3.5 fill-current" />
+              <Heart className="w-3.5 h-3.5 fill-current shrink-0" />
               <span>
                 {isEn ? 'Welcome Back Home!' : 'น้องแมววิ่งกลับบ้านแล้ว!'}
               </span>
             </div>
-            <div className="rounded-2xl overflow-hidden bujo-dots bg-[#FAF6EC] dark:bg-[#111A15] py-5 flex items-center justify-center border border-black/6 dark:border-white/8">
+            <div className="rounded-2xl overflow-hidden bujo-dots bg-[#FAF6EC] dark:bg-[#111A15] py-3.5 flex items-center justify-center border border-black/6 dark:border-white/8">
               <CatSvg
                 coat={recentlyReturnedCat.coat}
                 stage={
@@ -7791,7 +7884,7 @@ export default function App() {
                 secretId={recentlyReturnedCat.secretId}
                 animState="happy"
                 variantSeed={recentlyReturnedCat.id}
-                size={136}
+                size={122}
               />
             </div>
             <div className="space-y-1">
@@ -7836,13 +7929,13 @@ export default function App() {
       )}
       {authErrorDialog && (
         <div
-          className="fixed inset-0 z-[150] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-[150] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto"
           role="alertdialog"
           aria-modal="true"
           aria-labelledby="auth-error-dialog-title"
           aria-describedby="auth-error-dialog-msg"
         >
-          <div className="w-full max-w-sm bg-white dark:bg-[#17211C] border border-rose-500/30 rounded-3xl p-5 space-y-3.5 shadow-2xl">
+          <div className="my-auto w-full max-w-sm max-h-[85dvh] overflow-y-auto overscroll-contain pb-safe bg-white dark:bg-[#17211C] border border-rose-500/30 rounded-3xl p-5 space-y-3.5 shadow-2xl">
             <h3
               id="auth-error-dialog-title"
               className="text-base font-semibold text-rose-700 dark:text-rose-300"

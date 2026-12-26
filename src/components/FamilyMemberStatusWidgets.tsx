@@ -213,7 +213,7 @@ export const FamilyMembersStatusModal: React.FC<{
       onClick={onClose}
     >
       <div
-        className="w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/12 shadow-2xl overflow-hidden max-h-[85vh] flex flex-col"
+        className="w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/12 shadow-2xl overflow-hidden max-h-[85dvh] flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -254,7 +254,7 @@ export const FamilyMembersStatusModal: React.FC<{
         </div>
 
         {/* Members list + Today's received hugs summary */}
-        <div className="p-4 space-y-3 overflow-y-auto">
+        <div className="p-4 space-y-3 overflow-y-auto overscroll-contain flex-1 pb-safe">
           {myReceivedToday.length > 0 && (
             <div className="rounded-2xl bg-rose-50/75 dark:bg-rose-950/25 border border-rose-200/70 dark:border-rose-500/25 px-3.5 py-2.5 space-y-1.5">
               <div className="text-xs font-bold text-rose-700 dark:text-rose-300 flex items-center gap-1.5">

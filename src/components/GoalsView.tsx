@@ -1722,7 +1722,7 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
               onClick={() => setGoalCatModal(null)}
             >
               <div
-                className="w-full max-w-md max-h-[88vh] overflow-y-auto rounded-3xl bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/15 shadow-2xl p-5 space-y-4"
+                className="w-full max-w-md max-h-[88dvh] overflow-y-auto overscroll-contain rounded-3xl bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/15 shadow-2xl p-5 pb-safe space-y-4"
                 onClick={(e) => e.stopPropagation()}
               >
                 <div className="flex items-start justify-between gap-3">
@@ -1954,7 +1954,7 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
             onClick={() => setGoalCatModal(null)}
           >
             <div
-              className="w-full max-w-md max-h-[88vh] overflow-y-auto rounded-3xl bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/15 shadow-2xl p-5 space-y-4"
+              className="w-full max-w-md max-h-[88dvh] overflow-y-auto overscroll-contain rounded-3xl bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/15 shadow-2xl p-5 pb-safe space-y-4"
               onClick={(e) => e.stopPropagation()}
             >
               {/* Header: Name + Lv/Bond Badge + Breed/Dimension + Family Tag + Close X */}

@@ -1,9 +1,26 @@
 import type { AppLanguage, AppState } from '../types/journal';
 import { stripRawHealthFieldsFromDailyLogs } from '../services/weatherAndHealth';
-import { readSisterShownMilestones } from './sisterMessageEngine';
+import {
+  SISTER_REAL_FIRST_ACTIVE_MS_KEY,
+  readSisterMessageHistoryForBackup,
+  readSisterShownMilestones,
+  restoreSisterMessageHistoryFromBackup,
+  type SisterMessageHistoryBackup,
+} from './sisterMessageEngine';
+import {
+  FEATURE_HUB_PREFS_STORAGE_KEY,
+  FEATURE_HUB_UPDATED_EVENT,
+  FEATURE_USAGE_COUNTS_STORAGE_KEY,
+  readFeatureHubPreferences,
+  readFeatureUsageCounts,
+  saveFeatureHubPreferences,
+  type FeatureHubPreferences,
+  type FeatureShortcutId,
+} from './featureShortcuts';
 
 export const BACKUP_APP_NAME = 'Cattery Journal' as const;
 export const BACKUP_SCHEMA_VERSION = 1;
+const SISTER_CLEARED_STORAGE_KEY = 'cattery_sister_cleared_v1';
 
 export interface BackupMetadata {
   appName: typeof BACKUP_APP_NAME;
@@ -11,8 +28,26 @@ export interface BackupMetadata {
   exportedAt: string;
 }
 
+export interface BackupFeatureShortcutsData {
+  prefs?: FeatureHubPreferences;
+  usageCounts?: Partial<Record<FeatureShortcutId, number>>;
+}
+
+export interface BackupAuxiliaryData {
+  sisterMessageHistory?: SisterMessageHistoryBackup | null;
+  shownMilestones?: Record<string, string> | null;
+  hasShownMilestonesField: boolean;
+  realFirstActiveMs?: number | null;
+  sisterCleared?: Record<string, unknown> | null;
+  featureShortcuts?: BackupFeatureShortcutsData | null;
+}
+
 export interface SanitizedBackupDocument extends Omit<AppState, 'healthData'> {
   backupMetadata: BackupMetadata;
+  sisterMessageHistory?: SisterMessageHistoryBackup;
+  realFirstActiveMs?: number;
+  sisterCleared?: Record<string, unknown>;
+  featureShortcuts?: BackupFeatureShortcutsData;
 }
 
 export interface BackupPreviewSummary {
@@ -33,6 +68,7 @@ export type BackupValidationResult =
       valid: true;
       payload: AppState;
       summary: BackupPreviewSummary;
+      backupExtras: BackupAuxiliaryData;
     }
   | {
       valid: false;
@@ -95,26 +131,150 @@ export function createBackupMetadata(exportedAt = new Date().toISOString()): Bac
   };
 }
 
+function readRealFirstActiveMsForBackup(): number | undefined {
+  if (typeof window === 'undefined' || !window.localStorage) return undefined;
+  try {
+    const raw = window.localStorage.getItem(SISTER_REAL_FIRST_ACTIVE_MS_KEY);
+    if (!raw) return undefined;
+    const num = Number(raw);
+    if (Number.isFinite(num) && num >= Date.UTC(2020, 0, 1)) {
+      return Math.floor(num);
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return undefined;
+}
+
+function readSisterClearedForBackup(): Record<string, unknown> | undefined {
+  if (typeof window === 'undefined' || !window.localStorage) return undefined;
+  try {
+    const raw = window.localStorage.getItem(SISTER_CLEARED_STORAGE_KEY);
+    if (!raw) return undefined;
+    const parsed = JSON.parse(raw);
+    if (isPlainRecord(parsed)) {
+      return parsed;
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return undefined;
+}
+
+/**
+ * Restores auxiliary localStorage keys bundled in a JSON backup.
+ * When restoring an older backup file that lacks `shownMilestones` and `sisterMessageHistory`,
+ * clears the existing `cattery_sister_msg_history_v1` rather than leaving stale local data behind.
+ */
+export function applyBackupAuxiliaryData(
+  extras?: BackupAuxiliaryData | null,
+  options?: { replaceMode?: boolean }
+): void {
+  if (typeof window === 'undefined' || !window.localStorage) return;
+  const replaceMode = Boolean(options?.replaceMode);
+
+  // 1) Daily Sister message history (shownMilestones + visitDates + records)
+  if (extras?.sisterMessageHistory || extras?.hasShownMilestonesField) {
+    restoreSisterMessageHistoryFromBackup(
+      extras.sisterMessageHistory ?? undefined,
+      extras.hasShownMilestonesField ? extras.shownMilestones ?? {} : undefined
+    );
+  } else if (replaceMode) {
+    // Legacy backup without shownMilestones/history -> clear stale local history cleanly
+    restoreSisterMessageHistoryFromBackup(undefined, undefined);
+  }
+
+  // 2) Real first active timestamp (`cattery_real_first_active_ms_v1`)
+  try {
+    if (
+      typeof extras?.realFirstActiveMs === 'number' &&
+      Number.isFinite(extras.realFirstActiveMs) &&
+      extras.realFirstActiveMs >= Date.UTC(2020, 0, 1)
+    ) {
+      window.localStorage.setItem(
+        SISTER_REAL_FIRST_ACTIVE_MS_KEY,
+        String(Math.floor(extras.realFirstActiveMs))
+      );
+    } else if (replaceMode) {
+      window.localStorage.removeItem(SISTER_REAL_FIRST_ACTIVE_MS_KEY);
+    }
+  } catch {
+    // ignore storage errors
+  }
+
+  // 3) Daily Sister cleared periods (`cattery_sister_cleared_v1`)
+  try {
+    if (extras?.sisterCleared && isPlainRecord(extras.sisterCleared)) {
+      window.localStorage.setItem(
+        SISTER_CLEARED_STORAGE_KEY,
+        JSON.stringify(extras.sisterCleared)
+      );
+    } else if (replaceMode) {
+      window.localStorage.removeItem(SISTER_CLEARED_STORAGE_KEY);
+    }
+  } catch {
+    // ignore storage errors
+  }
+
+  // 4) Feature shortcuts (`cattery_feature_hub_prefs` + `cattery_feature_usage_counts`)
+  try {
+    if (extras?.featureShortcuts) {
+      if (extras.featureShortcuts.prefs) {
+        saveFeatureHubPreferences(extras.featureShortcuts.prefs);
+      }
+      if (extras.featureShortcuts.usageCounts && isPlainRecord(extras.featureShortcuts.usageCounts)) {
+        window.localStorage.setItem(
+          FEATURE_USAGE_COUNTS_STORAGE_KEY,
+          JSON.stringify(extras.featureShortcuts.usageCounts)
+        );
+        window.dispatchEvent(new Event(FEATURE_HUB_UPDATED_EVENT));
+      }
+    } else if (replaceMode) {
+      window.localStorage.removeItem(FEATURE_HUB_PREFS_STORAGE_KEY);
+      window.localStorage.removeItem(FEATURE_USAGE_COUNTS_STORAGE_KEY);
+      window.dispatchEvent(new Event(FEATURE_HUB_UPDATED_EVENT));
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
 /**
  * Builds a clean, portable JSON backup payload:
  * - `backupMetadata` placed at the top of the JSON object
  * - Strips health telemetry, PIN/biometric credentials, and any OAuth tokens / passwords / API keys
+ * - Includes portable local preference & Daily Sister history keys for full restore fidelity
  * - Preserves the existing AppState top-level structure for full backward compatibility
  */
 export function buildSafeBackupPayload(state: AppState): SanitizedBackupDocument {
   const { healthData: _omittedHealthData, ...restState } = state;
   void _omittedHealthData;
 
+  const sisterHistory = readSisterMessageHistoryForBackup();
   const mergedShownMilestones: Record<string, string> = {
     ...(state.shownMilestones && typeof state.shownMilestones === 'object'
       ? state.shownMilestones
       : {}),
     ...readSisterShownMilestones(),
+    ...sisterHistory.shownMilestones,
+  };
+  const realFirstActiveMs = readRealFirstActiveMsForBackup();
+  const sisterCleared = readSisterClearedForBackup();
+  const featureShortcuts: BackupFeatureShortcutsData = {
+    prefs: readFeatureHubPreferences(),
+    usageCounts: readFeatureUsageCounts(),
   };
 
   const basePayload = {
     ...restState,
     shownMilestones: mergedShownMilestones,
+    sisterMessageHistory: {
+      ...sisterHistory,
+      shownMilestones: mergedShownMilestones,
+    },
+    ...(realFirstActiveMs !== undefined ? { realFirstActiveMs } : {}),
+    ...(sisterCleared !== undefined ? { sisterCleared } : {}),
+    featureShortcuts,
     dailyLogs: stripRawHealthFieldsFromDailyLogs(restState.dailyLogs),
     privacy: {
       ...state.privacy,
@@ -202,18 +362,113 @@ export function validateAndSummarizeBackupPayload(
     };
   }
 
-  const { backupMetadata: _stripMeta, ...restRaw } = raw;
+  const {
+    backupMetadata: _stripMeta,
+    sisterMessageHistory: rawSisterHistory,
+    cattery_sister_msg_history_v1: rawSisterHistoryKey,
+    realFirstActiveMs: rawRealFirstActiveMs,
+    cattery_real_first_active_ms_v1: rawRealFirstActiveKey,
+    sisterCleared: rawSisterCleared,
+    cattery_sister_cleared_v1: rawSisterClearedKey,
+    featureShortcuts: rawFeatureShortcuts,
+    ...restRaw
+  } = raw;
   void _stripMeta;
+
   const sanitizedPayload = stripSensitiveBackupFields(restRaw) as unknown as AppState;
-  if (isPlainRecord(raw.shownMilestones)) {
-    const cleanMilestones: Record<string, string> = {};
-    for (const [k, v] of Object.entries(raw.shownMilestones)) {
+
+  let cleanShownMilestones: Record<string, string> | null = null;
+  const hasShownMilestonesField = isPlainRecord(raw.shownMilestones);
+  if (hasShownMilestonesField) {
+    cleanShownMilestones = {};
+    for (const [k, v] of Object.entries(raw.shownMilestones as Record<string, unknown>)) {
       if (typeof v === 'string' && k.trim() && v.trim()) {
-        cleanMilestones[k.trim()] = v.trim();
+        cleanShownMilestones[k.trim()] = v.trim();
       }
     }
-    sanitizedPayload.shownMilestones = cleanMilestones;
+    sanitizedPayload.shownMilestones = cleanShownMilestones;
   }
+
+  const candidateHistory = isPlainRecord(rawSisterHistory)
+    ? rawSisterHistory
+    : isPlainRecord(rawSisterHistoryKey)
+    ? rawSisterHistoryKey
+    : null;
+  const parsedSisterHistory: SisterMessageHistoryBackup | null = candidateHistory
+    ? {
+        records: Array.isArray(candidateHistory.records)
+          ? (candidateHistory.records as SisterMessageHistoryBackup['records'])
+          : [],
+        visitDates: Array.isArray(candidateHistory.visitDates)
+          ? (candidateHistory.visitDates as unknown[]).filter(
+              (d): d is string => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d)
+            )
+          : [],
+        shownMilestones: isPlainRecord(candidateHistory.shownMilestones)
+          ? Object.fromEntries(
+              Object.entries(candidateHistory.shownMilestones).filter(
+                ([k, v]) => k.trim() && typeof v === 'string' && v.trim()
+              ) as [string, string][]
+            )
+          : cleanShownMilestones || {},
+      }
+    : null;
+
+  const rawStartCandidate = rawRealFirstActiveMs ?? rawRealFirstActiveKey;
+  const parsedRealFirstActiveMs =
+    typeof rawStartCandidate === 'number' &&
+    Number.isFinite(rawStartCandidate) &&
+    rawStartCandidate >= Date.UTC(2020, 0, 1)
+      ? Math.floor(rawStartCandidate)
+      : typeof rawStartCandidate === 'string' && /^\d+$/.test(rawStartCandidate.trim())
+      ? Number(rawStartCandidate.trim())
+      : null;
+
+  const candidateCleared = isPlainRecord(rawSisterCleared)
+    ? rawSisterCleared
+    : isPlainRecord(rawSisterClearedKey)
+    ? rawSisterClearedKey
+    : null;
+
+  let parsedFeatureShortcuts: BackupFeatureShortcutsData | null = null;
+  if (isPlainRecord(rawFeatureShortcuts)) {
+    const rawPrefs = isPlainRecord(rawFeatureShortcuts.prefs)
+      ? rawFeatureShortcuts.prefs
+      : null;
+    const rawCounts = isPlainRecord(rawFeatureShortcuts.usageCounts)
+      ? rawFeatureShortcuts.usageCounts
+      : null;
+    const cleanCounts: Partial<Record<FeatureShortcutId, number>> = {};
+    if (rawCounts) {
+      for (const [k, v] of Object.entries(rawCounts)) {
+        if (typeof v === 'number' && Number.isFinite(v) && v > 0) {
+          cleanCounts[k as FeatureShortcutId] = Math.floor(v);
+        }
+      }
+    }
+    parsedFeatureShortcuts = {
+      ...(rawPrefs
+        ? {
+            prefs: {
+              mode: rawPrefs.mode === 'manual' ? 'manual' : 'auto',
+              manualIds: Array.isArray(rawPrefs.manualIds)
+                ? (rawPrefs.manualIds.filter((id): id is FeatureShortcutId => typeof id === 'string') as FeatureShortcutId[])
+                : [],
+            },
+          }
+        : {}),
+      ...(rawCounts ? { usageCounts: cleanCounts } : {}),
+    };
+  }
+
+  const backupExtras: BackupAuxiliaryData = {
+    sisterMessageHistory: parsedSisterHistory,
+    shownMilestones: cleanShownMilestones,
+    hasShownMilestonesField,
+    realFirstActiveMs: parsedRealFirstActiveMs,
+    sisterCleared: candidateCleared,
+    featureShortcuts: parsedFeatureShortcuts,
+  };
 
   const catsCount = Array.isArray(raw.cats) ? raw.cats.length : 0;
   const goalsCount = Array.isArray(raw.goals) ? raw.goals.length : 0;
@@ -225,6 +480,7 @@ export function validateAndSummarizeBackupPayload(
   return {
     valid: true,
     payload: sanitizedPayload,
+    backupExtras,
     summary: {
       fileName: options?.fileName,
       exportedAt,

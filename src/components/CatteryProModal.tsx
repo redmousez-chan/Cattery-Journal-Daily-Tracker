@@ -227,7 +227,7 @@ export const CatteryProModal: React.FC<CatteryProModalProps> = ({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full sm:max-w-lg max-h-[92vh] flex flex-col rounded-t-3xl sm:rounded-3xl bg-[#FAF8F4] dark:bg-[#131B17] border border-black/10 dark:border-white/15 shadow-2xl overflow-hidden text-[#1A2620] dark:text-[#EDF2EE]"
+        className="w-full sm:max-w-lg max-h-[92dvh] flex flex-col rounded-t-3xl sm:rounded-3xl bg-[#FAF8F4] dark:bg-[#131B17] border border-black/10 dark:border-white/15 shadow-2xl overflow-hidden text-[#1A2620] dark:text-[#EDF2EE]"
       >
         {/* Header */}
         <div className="px-5 pt-5 pb-4 bg-[#2F6B4F] dark:bg-[#1E4634] text-white shrink-0">
@@ -272,7 +272,7 @@ export const CatteryProModal: React.FC<CatteryProModalProps> = ({
         </div>
 
         {/* Scrollable Content */}
-        <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
+        <div className="flex-1 overflow-y-auto overscroll-contain px-5 py-4 space-y-4">
           {/* Benefits List */}
           <div className="space-y-2.5">
             {benefits.map((item) => {
@@ -348,7 +348,7 @@ export const CatteryProModal: React.FC<CatteryProModalProps> = ({
         </div>
 
         {/* Footer Actions */}
-        <div className="px-5 py-4 border-t border-black/8 dark:border-white/10 bg-white dark:bg-[#16201B] shrink-0 space-y-2.5">
+        <div className="px-5 py-4 border-t border-black/8 dark:border-white/10 bg-white dark:bg-[#16201B] shrink-0 space-y-2.5 pb-safe">
           {!isPro ? (
             <>
               <button

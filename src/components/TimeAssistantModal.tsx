@@ -372,6 +372,7 @@ interface TimeAssistantModalProps {
   todayEntries: BuJoEntry[];
   allEntries?: BuJoEntry[];
   calendarEvents?: CalendarEventItem[];
+  transactions?: FinanceTransaction[];
   todayTransactionsCount?: number;
   goals: Goal[];
   cats?: CompanionCat[];
@@ -521,6 +522,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
   todayEntries,
   allEntries,
   calendarEvents = [],
+  transactions,
   todayTransactionsCount = 0,
   goals,
   cats = [],
@@ -927,15 +929,13 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
       setWeather(snap || null);
       return;
     }
-    const localNeedsLangRefresh =
-      isEn && Boolean(weather?.locationLabel && /[\u0E00-\u0E7F]/.test(weather.locationLabel));
-    if (isWeatherSnapshotFresh(weather) && !localNeedsLangRefresh) {
-      return;
+    if (snap && (!weather || (snap.fetchedAtMs || 0) >= (weather.fetchedAtMs || 0))) {
+      setWeather(snap);
     }
     let active = true;
     setWeatherLoading(true);
     fetchLiveWeather({
-      force: snapNeedsLangRefresh || localNeedsLangRefresh,
+      force: snapNeedsLangRefresh,
       requestPermission: true,
       language,
     })
@@ -1128,23 +1128,27 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
     (g) => !getGoalPeriodStatus(g, effectiveDailyLogs, todayKey).isComplete
   );
   const completedGoalsTodayCount = activeGoals.length - unloggedActiveGoals.length;
-  const adaptiveTone = detectAdaptiveEmotionalTone({
-    todayLog,
-    completedGoalsToday: completedGoalsTodayCount,
-    totalActiveGoals: activeGoals.length,
-  });
-  const activeWeatherSnapshot =
-    weather && typeof weather.fetchedAtMs === 'number'
-      ? weather
-      : todayLog.weatherSnapshot && typeof todayLog.weatherSnapshot.fetchedAtMs === 'number'
-      ? todayLog.weatherSnapshot
-      : null;
-
   const todayEffectiveHealth = getEffectiveDailyHealthMetrics(
     todayKey,
     effectiveDailyLogs,
     healthData
   );
+  const adaptiveTone = detectAdaptiveEmotionalTone({
+    todayLog,
+    sleepMinutes: todayEffectiveHealth.sleepMinutes,
+    completedGoalsToday: completedGoalsTodayCount,
+    totalActiveGoals: activeGoals.length,
+  });
+  // Use the same shared weatherSnapshot source as Dashboard (falling back to local state only when fresher or store snapshot absent)
+  const storeWeatherSnap = todayLog.weatherSnapshot ?? null;
+  const localWeatherSnap = weather ?? null;
+  const activeWeatherSnapshot =
+    storeWeatherSnap && localWeatherSnap
+      ? (storeWeatherSnap.fetchedAtMs ?? 0) >= (localWeatherSnap.fetchedAtMs ?? 0)
+        ? storeWeatherSnap
+        : localWeatherSnap
+      : storeWeatherSnap || localWeatherSnap;
+
   const sisterChat = getSisterConversation({
     period,
     tone: adaptiveTone.tone,
@@ -1160,6 +1164,8 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
       userName,
       cats,
       dailyLogs: effectiveDailyLogs,
+      bujoEntries: allEntries || todayEntries,
+      transactions,
       todayLog,
       healthData,
       weather: activeWeatherSnapshot,
@@ -1168,7 +1174,8 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
       moodScore: todayLog.moodScore,
       firstActiveDate,
       isDemoMode,
-      availableCoins,
+      isPro,
+      availableCoins: isPro ? availableCoins : 0,
       ownedCatRoomItemsCount,
     },
   });
@@ -1395,12 +1402,10 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
       aria-modal="true"
       aria-label={isEn ? 'Daily Time-of-Day Assistant' : 'ผู้ช่วยประจำวันตามช่วงเวลา'}
     >
-      <div className="w-full max-w-2xl bg-white dark:bg-[#17211C] rounded-t-3xl sm:rounded-3xl border border-black/8 dark:border-white/10 max-h-[92vh] overflow-y-auto overscroll-y-contain">
-        <div className="sm:hidden w-10 h-1.5 bg-black/15 dark:bg-white/20 rounded-full mx-auto mt-3" />
-
-        {/* Header + Period Selector (Scrolls naturally with content so full viewport opens up below) */}
-        <div className="px-4 sm:px-5 pt-4 pb-3 border-b border-black/8 dark:border-white/10 space-y-2.5">
-          {/* Row 1: Sister Avatar + Title (flex-1 min-w-0) + Close button (shrink-0) */}
+      <div className="w-full max-w-2xl bg-white dark:bg-[#17211C] rounded-t-3xl sm:rounded-3xl border border-black/8 dark:border-white/10 max-h-[90dvh] flex flex-col overflow-hidden">
+        {/* Sticky Top Header: Drag handle + Sister Avatar + Title + Close button (always visible) */}
+        <div className="shrink-0 px-4 sm:px-5 pt-3 pb-3 border-b border-black/8 dark:border-white/10 space-y-2.5 bg-white dark:bg-[#17211C]">
+          <div className="sm:hidden w-10 h-1.5 bg-black/15 dark:bg-white/20 rounded-full mx-auto" />
           <div className="flex items-center justify-between gap-2.5">
             <div className="flex items-center gap-2.5 flex-1 min-w-0">
               <img
@@ -1421,7 +1426,11 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
               <X className="w-5 h-5" />
             </button>
           </div>
+        </div>
 
+        {/* Scrollable Content Area */}
+        <div className="flex-1 overflow-y-auto overscroll-contain pb-safe">
+        <div className="px-4 sm:px-5 pt-3 pb-3 border-b border-black/8 dark:border-white/10 space-y-2.5">
           {/* Row 2: Clean Date (flex-1 min-w-0) + Rest Day toggle button (shrink-0 whitespace-nowrap) */}
           <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
             <p className="flex-1 min-w-[160px] text-xs text-[#5E6B63] dark:text-[#98A69D] leading-snug break-words">
@@ -5231,19 +5240,20 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
             </>
           )}
         </div>
+        </div>
       </div>
 
       {/* Confirm Dialog before exiting Rest Day Mode */}
       {confirmExitRestDayOpen && (
         <div
-          className="fixed inset-0 z-[60] bg-black/50 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-[60] bg-black/50 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto"
           onClick={() => setConfirmExitRestDayOpen(false)}
         >
           <div
             role="dialog"
             aria-modal="true"
             aria-labelledby="assistant-exit-rest-day-title"
-            className="w-full max-w-sm rounded-3xl bg-[#FAF8F4] dark:bg-[#17211C] border border-black/10 dark:border-white/12 shadow-xl p-5 space-y-4"
+            className="my-auto w-full max-w-sm max-h-[85dvh] overflow-y-auto overscroll-contain pb-safe rounded-3xl bg-[#FAF8F4] dark:bg-[#17211C] border border-black/10 dark:border-white/12 shadow-xl p-5 space-y-4"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="space-y-1.5 text-center">

@@ -100,7 +100,7 @@ export const LuckyColorsModal: React.FC<LuckyColorsModalProps> = ({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-xl bg-white dark:bg-[#17211C] rounded-t-3xl sm:rounded-3xl border border-black/8 dark:border-white/10 max-h-[92vh] flex flex-col overflow-hidden shadow-2xl"
+        className="w-full max-w-xl bg-white dark:bg-[#17211C] rounded-t-3xl sm:rounded-3xl border border-black/8 dark:border-white/10 max-h-[92dvh] flex flex-col overflow-hidden shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="sm:hidden w-10 h-1.5 bg-black/15 dark:bg-white/20 rounded-full mx-auto mt-3" />
@@ -141,7 +141,7 @@ export const LuckyColorsModal: React.FC<LuckyColorsModalProps> = ({
         </div>
 
         {/* Scrollable Content: Day Picker + Lucky Color Table */}
-        <div className="p-4 sm:p-5 overflow-y-auto flex-1 space-y-4">
+        <div className="p-4 sm:p-5 overflow-y-auto overscroll-contain flex-1 space-y-4 pb-safe">
           {/* Day Selector Controls: Today / Tomorrow + 7 Weekday Buttons */}
           <div className="space-y-2">
             <div className="grid grid-cols-2 gap-2">

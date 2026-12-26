@@ -995,7 +995,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
       aria-modal="true"
       aria-labelledby="onboarding-title"
     >
-      <div className="w-full max-w-lg bg-white dark:bg-[#17211C] rounded-t-3xl sm:rounded-3xl border border-black/8 dark:border-white/10 max-h-[92vh] flex flex-col overflow-hidden">
+      <div className="w-full max-w-lg bg-white dark:bg-[#17211C] rounded-t-3xl sm:rounded-3xl border border-black/8 dark:border-white/10 max-h-[92dvh] flex flex-col overflow-hidden">
         <div className="sm:hidden w-10 h-1.5 bg-black/15 dark:bg-white/20 rounded-full mx-auto mt-3" />
 
         {/* Header */}
@@ -1038,7 +1038,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
         </div>
 
         {/* Body */}
-        <div className="p-6 overflow-y-auto space-y-5 flex-1">
+        <div className="p-6 overflow-y-auto overscroll-contain space-y-5 flex-1">
           {/* Persistent Clear Family Co-op Mode Indicator Banner (Steps 1-3) */}
           {!isEditing && isFamilyShared && (
             <div className="rounded-2xl bg-gradient-to-r from-[#FFF7E6] to-[#F1FAF4] dark:from-[#261F13] dark:to-[#16241C] border-2 border-amber-400/60 px-3.5 py-2.5 flex items-center justify-between gap-2">
@@ -2419,7 +2419,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
         </div>
 
         {/* Footer Actions */}
-        <div className="p-4 sm:px-6 border-t border-black/8 dark:border-white/10 flex flex-wrap items-center justify-between gap-2.5">
+        <div className="p-4 sm:px-6 border-t border-black/8 dark:border-white/10 flex flex-wrap items-center justify-between gap-2.5 shrink-0 pb-safe">
           {step > 1 ? (
             <button
               type="button"

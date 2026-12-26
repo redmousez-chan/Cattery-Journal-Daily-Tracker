@@ -302,30 +302,34 @@ export const EntryEditModal: React.FC<EntryEditModalProps> = ({
       <form
         onSubmit={handleSubmit}
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-lg bg-white dark:bg-[#17211C] rounded-t-3xl sm:rounded-3xl border border-black/10 dark:border-white/12 p-5 sm:p-6 space-y-4 max-h-[90vh] overflow-y-auto"
+        className="w-full max-w-lg max-h-[90dvh] flex flex-col overflow-hidden bg-white dark:bg-[#17211C] rounded-t-3xl sm:rounded-3xl border border-black/10 dark:border-white/12 shadow-2xl"
       >
-        <div className="sm:hidden w-10 h-1.5 bg-black/15 dark:bg-white/20 rounded-full mx-auto -mt-1 mb-1" />
+        <div className="shrink-0 px-5 sm:px-6 pt-4 pb-3 border-b border-black/8 dark:border-white/10 space-y-2">
+          <div className="sm:hidden w-10 h-1.5 bg-black/15 dark:bg-white/20 rounded-full mx-auto" />
 
-        <div className="flex items-center justify-between gap-2">
-          <div>
-            <h2 id="entry-edit-title" className="text-base font-semibold">
-              {isEn ? 'Edit Journal Entry' : 'แก้ไขและจัดหมวดหมู่บันทึก'}
-            </h2>
-            <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
-              {isEn
-                ? 'Update text, move category, set reminder or expense'
-                : 'แก้ข้อความ ย้ายหมวดหมู่ ตั้งแจ้งเตือน หรือเพิ่มค่าใช้จ่ายได้ครบในหน้าเดียว'}
-            </p>
+          <div className="flex items-center justify-between gap-2">
+            <div className="min-w-0 flex-1">
+              <h2 id="entry-edit-title" className="text-base font-semibold">
+                {isEn ? 'Edit Journal Entry' : 'แก้ไขและจัดหมวดหมู่บันทึก'}
+              </h2>
+              <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
+                {isEn
+                  ? 'Update text, move category, set reminder or expense'
+                  : 'แก้ข้อความ ย้ายหมวดหมู่ ตั้งแจ้งเตือน หรือเพิ่มค่าใช้จ่ายได้ครบในหน้าเดียว'}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label={isEn ? 'Close' : 'ปิดหน้าต่าง'}
+              className="min-h-[40px] min-w-[40px] rounded-xl flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/10 shrink-0"
+            >
+              <X className="w-4 h-4" />
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label={isEn ? 'Close' : 'ปิดหน้าต่าง'}
-            className="min-h-[40px] min-w-[40px] rounded-xl flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/10"
-          >
-            <X className="w-4 h-4" />
-          </button>
         </div>
+
+        <div className="flex-1 overflow-y-auto overscroll-contain p-5 sm:p-6 pb-safe space-y-4">
 
         {/* Category / Type selector */}
         <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
@@ -685,6 +689,7 @@ export const EntryEditModal: React.FC<EntryEditModalProps> = ({
             </button>
           </div>
         )}
+        </div>
       </form>
     </div>
   );

@@ -16,6 +16,7 @@ import {
 } from './firebaseCloudSync';
 import { formatLocalDateKey } from '../data/dimensions';
 import { getLogicalTodayKey } from '../utils/logicalDate';
+import { suppressAutoLockTemporarily } from './appPinStorage';
 import type {
   AppLanguage,
   CalendarEventItem,
@@ -122,64 +123,74 @@ let activeCalendarGisHasWriteScope = false;
 let isSigningIn = false;
 let gisScriptLoadPromise: Promise<void> | null = null;
 
-function readCachedCalendarToken(): {
+export function readCachedCalendarToken(): {
   accessToken: string;
   expiresAt: number;
   hasWriteScope: boolean;
 } | null {
   try {
     if (typeof window === 'undefined' || !window.localStorage) return null;
-    const directToken =
-      window.localStorage.getItem(GOOGLE_CALENDAR_ACCESS_TOKEN_KEY)?.trim() ||
-      window.localStorage.getItem(LEGACY_CALENDAR_ACCESS_TOKEN_KEY)?.trim();
-    if (directToken) {
-      return {
-        accessToken: directToken,
-        expiresAt: Date.now() + 45 * 60 * 1000,
-        hasWriteScope: true,
-      };
-    }
     const raw = window.localStorage.getItem(CALENDAR_TOKEN_STORAGE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw) as {
-        accessToken?: unknown;
-        expiresAt?: unknown;
-        hasWriteScope?: unknown;
-      };
+    if (!raw) {
+      // Remove legacy bare tokens that lack real expiration metadata
       if (
-        typeof parsed?.accessToken === 'string' &&
-        parsed.accessToken.trim() &&
-        typeof parsed.expiresAt === 'number' &&
-        parsed.expiresAt > Date.now() + 30_000
+        window.localStorage.getItem(GOOGLE_CALENDAR_ACCESS_TOKEN_KEY) !== null ||
+        window.localStorage.getItem(LEGACY_CALENDAR_ACCESS_TOKEN_KEY) !== null
       ) {
-        return {
-          accessToken: parsed.accessToken.trim(),
-          expiresAt: parsed.expiresAt,
-          hasWriteScope: Boolean(parsed.hasWriteScope),
-        };
+        clearCachedCalendarToken();
       }
+      return null;
     }
+    const parsed = JSON.parse(raw) as {
+      accessToken?: unknown;
+      expiresAt?: unknown;
+      hasWriteScope?: unknown;
+    };
+    const token = typeof parsed?.accessToken === 'string' ? parsed.accessToken.trim() : '';
+    const expiresAt =
+      typeof parsed?.expiresAt === 'number' && Number.isFinite(parsed.expiresAt)
+        ? parsed.expiresAt
+        : 0;
+    if (!token || !expiresAt || Date.now() >= expiresAt) {
+      clearCachedCalendarToken();
+      return null;
+    }
+    return {
+      accessToken: token,
+      expiresAt,
+      hasWriteScope: Boolean(parsed.hasWriteScope),
+    };
   } catch {
-    // ignore storage errors
+    clearCachedCalendarToken();
+    return null;
   }
-  return null;
 }
 
-function saveCachedCalendarToken(
+export function saveCachedCalendarToken(
   accessToken: string,
   expiresAt: number,
   hasWriteScope: boolean
 ): void {
-  activeAccessToken = accessToken;
-  activeCalendarGisToken = accessToken;
+  const cleanToken = accessToken.trim();
+  if (!cleanToken || !Number.isFinite(expiresAt) || expiresAt <= Date.now()) {
+    clearCachedCalendarToken();
+    return;
+  }
+  activeAccessToken = cleanToken;
+  activeCalendarGisToken = cleanToken;
   activeCalendarGisExpiresAt = expiresAt;
-  activeCalendarGisHasWriteScope = hasWriteScope;
+  activeCalendarGisHasWriteScope = Boolean(hasWriteScope);
   try {
     if (typeof window !== 'undefined' && window.localStorage) {
-      window.localStorage.setItem(GOOGLE_CALENDAR_ACCESS_TOKEN_KEY, accessToken);
+      window.localStorage.removeItem(GOOGLE_CALENDAR_ACCESS_TOKEN_KEY);
+      window.localStorage.removeItem(LEGACY_CALENDAR_ACCESS_TOKEN_KEY);
       window.localStorage.setItem(
         CALENDAR_TOKEN_STORAGE_KEY,
-        JSON.stringify({ accessToken, expiresAt, hasWriteScope })
+        JSON.stringify({
+          accessToken: cleanToken,
+          expiresAt,
+          hasWriteScope: Boolean(hasWriteScope),
+        })
       );
     }
   } catch {
@@ -187,10 +198,12 @@ function saveCachedCalendarToken(
   }
 }
 
-function clearCachedCalendarToken(): void {
+export function clearCachedCalendarToken(): void {
+  activeAccessToken = null;
   activeCalendarGisToken = null;
   activeCalendarGisExpiresAt = 0;
   activeCalendarGisHasWriteScope = false;
+  tokenCacheByEmail.clear();
   try {
     if (typeof window !== 'undefined' && window.localStorage) {
       window.localStorage.removeItem(GOOGLE_CALENDAR_ACCESS_TOKEN_KEY);
@@ -200,6 +213,12 @@ function clearCachedCalendarToken(): void {
   } catch {
     // ignore storage errors
   }
+}
+
+function getCalendarSessionExpiredMessage(isEn: boolean): string {
+  return isEn
+    ? 'Your Google Calendar access has expired. Please reconnect your Google account.'
+    : 'สิทธิ์การเข้าถึง Google Calendar หมดอายุแล้ว กรุณาเชื่อมต่อบัญชี Google ใหม่อีกครั้งค่ะ';
 }
 
 function loadGoogleIdentityServicesScript(language: AppLanguage = 'th'): Promise<void> {
@@ -291,6 +310,7 @@ async function requestNativeGoogleAccessToken(options: {
   displayName: string;
 }> {
   const isEn = options.language === 'en';
+  suppressAutoLockTemporarily(45_000);
   try {
     const cleanScopes = options.scopes.filter((s) => s.startsWith('https://'));
     const result = await FirebaseAuthentication.signInWithGoogle(
@@ -389,6 +409,8 @@ async function requestNativeGoogleAccessToken(options: {
         ? 'Unable to connect your Google account right now. Please check your internet connection and try again.'
         : 'ไม่สามารถเชื่อมต่อบัญชี Google ได้ในขณะนี้ กรุณาตรวจสอบการเชื่อมต่ออินเทอร์เน็ตแล้วลองใหม่อีกครั้ง'
     );
+  } finally {
+    suppressAutoLockTemporarily(3_000);
   }
 }
 
@@ -471,12 +493,14 @@ export async function requestGoogleCalendarTokenGIS(options?: {
 
   return await new Promise<string>((resolve, reject) => {
     let settled = false;
+    suppressAutoLockTemporarily(45_000);
     const tokenClient = oauth2.initTokenClient({
       client_id: clientId,
       scope: targetScope,
       callback: (response) => {
         if (settled) return;
         settled = true;
+        suppressAutoLockTemporarily(3_000);
         if (response.error || !response.access_token) {
           const detail = response.error_description || response.error || 'access_denied';
           reject(
@@ -488,19 +512,20 @@ export async function requestGoogleCalendarTokenGIS(options?: {
           );
           return;
         }
-        activeCalendarGisToken = response.access_token;
         const ttlSeconds = Number(response.expires_in) || 3500;
-        activeCalendarGisExpiresAt = Date.now() + ttlSeconds * 1000;
+        const expiresAt = Date.now() + ttlSeconds * 1000;
         const grantedScopeStr = String(response.scope || targetScope);
-        activeCalendarGisHasWriteScope =
+        const hasWriteScope =
           grantedScopeStr.includes(GOOGLE_CALENDAR_EVENTS_SCOPE) ||
           grantedScopeStr.includes('https://www.googleapis.com/auth/calendar ') ||
           grantedScopeStr.endsWith('https://www.googleapis.com/auth/calendar');
+        saveCachedCalendarToken(response.access_token, expiresAt, hasWriteScope);
         resolve(response.access_token);
       },
       error_callback: (err) => {
         if (settled) return;
         settled = true;
+        suppressAutoLockTemporarily(3_000);
         if (err?.type === 'popup_closed') {
           reject(
             new Error(
@@ -733,6 +758,7 @@ export async function connectGoogleWorkspaceAccount(
   });
 
   isSigningIn = true;
+  suppressAutoLockTemporarily(45_000);
   try {
     const result = await signInWithPopup(auth, provider);
     const credential = GoogleAuthProvider.credentialFromResult(result);
@@ -752,6 +778,16 @@ export async function connectGoogleWorkspaceAccount(
       activeDriveAccessExpiresAt = Date.now() + 50 * 60 * 1000;
       setCachedCloudDriveAccessToken(credential.accessToken, 3000);
     }
+    if (
+      targetScopes.includes(GOOGLE_CALENDAR_READONLY_SCOPE) ||
+      targetScopes.includes(GOOGLE_CALENDAR_EVENTS_SCOPE)
+    ) {
+      saveCachedCalendarToken(
+        credential.accessToken,
+        Date.now() + 50 * 60 * 1000,
+        targetScopes.includes(GOOGLE_CALENDAR_EVENTS_SCOPE)
+      );
+    }
     tokenCacheByEmail.set(email.toLowerCase(), credential.accessToken);
 
     return {
@@ -762,6 +798,7 @@ export async function connectGoogleWorkspaceAccount(
     };
   } finally {
     isSigningIn = false;
+    suppressAutoLockTemporarily(3_000);
   }
 }
 
@@ -791,6 +828,14 @@ export async function fetchGoogleCalendarEvents(
       'https://www.googleapis.com/calendar/v3/users/me/calendarList?minAccessRole=reader',
       { headers: { Authorization: `Bearer ${effectiveToken}` } }
     );
+    if (listRes.status === 401) {
+      clearCachedCalendarToken();
+      const authErr = new Error(getCalendarSessionExpiredMessage(isEn)) as Error & {
+        status?: number;
+      };
+      authErr.status = 401;
+      throw authErr;
+    }
     if (listRes.ok) {
       const listData = await listRes.json();
       const cals = Array.isArray(listData.items) ? listData.items : [];
@@ -801,7 +846,10 @@ export async function fetchGoogleCalendarEvents(
         calendarIds = Array.from(new Set(['primary', ...selectedIds])).slice(0, 6);
       }
     }
-  } catch {
+  } catch (listErr: any) {
+    if (listErr?.status === 401) {
+      throw listErr;
+    }
     // fallback safely to primary calendar
   }
 
@@ -826,6 +874,14 @@ export async function fetchGoogleCalendarEvents(
     });
 
     if (!res.ok) {
+      if (res.status === 401) {
+        clearCachedCalendarToken();
+        const authErr = new Error(getCalendarSessionExpiredMessage(isEn)) as Error & {
+          status?: number;
+        };
+        authErr.status = 401;
+        throw authErr;
+      }
       if (calId === 'primary') {
         primaryFailedStatus = res.status;
         try {
@@ -834,9 +890,6 @@ export async function fetchGoogleCalendarEvents(
             errJson?.error?.message || errJson?.error_description || res.statusText || '';
         } catch {
           primaryFailedMessage = res.statusText || '';
-        }
-        if (res.status === 401) {
-          clearCachedCalendarToken();
         }
       }
       continue;
@@ -1020,6 +1073,15 @@ export async function createGoogleCalendarEvent(
     }),
   });
 
+  if (res.status === 401) {
+    clearCachedCalendarToken();
+    const authErr = new Error(getCalendarSessionExpiredMessage(isEn)) as Error & {
+      status?: number;
+    };
+    authErr.status = 401;
+    throw authErr;
+  }
+
   if (!res.ok) {
     throw new Error(
       isEn
@@ -1188,8 +1250,16 @@ export async function updateGoogleCalendarEvent(
   });
 
   if (res.status === 401 || res.status === 403) {
-    const scopeErr = new Error('INSUFFICIENT_CALENDAR_SCOPE');
+    if (res.status === 401) {
+      clearCachedCalendarToken();
+    }
+    const scopeErr = new Error(
+      res.status === 401
+        ? getCalendarSessionExpiredMessage(isEn)
+        : 'INSUFFICIENT_CALENDAR_SCOPE'
+    ) as Error & { status?: number };
     scopeErr.name = 'INSUFFICIENT_CALENDAR_SCOPE';
+    scopeErr.status = res.status;
     throw scopeErr;
   }
 
@@ -1254,7 +1324,14 @@ export async function deleteGoogleCalendarEvent(
   });
 
   if (res.status === 401 || res.status === 403) {
-    const scopeErr = new Error('INSUFFICIENT_CALENDAR_SCOPE') as Error & { status?: number };
+    if (res.status === 401) {
+      clearCachedCalendarToken();
+    }
+    const scopeErr = new Error(
+      res.status === 401
+        ? getCalendarSessionExpiredMessage(isEn)
+        : 'INSUFFICIENT_CALENDAR_SCOPE'
+    ) as Error & { status?: number };
     scopeErr.name = 'INSUFFICIENT_CALENDAR_SCOPE';
     scopeErr.status = res.status;
     throw scopeErr;

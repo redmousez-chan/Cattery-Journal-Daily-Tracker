@@ -2078,6 +2078,8 @@ export interface SecretCatMeta {
   titleEn: string;
   hintTh: string;
   hintEn: string;
+  unlockReasonTh: string;
+  unlockReasonEn: string;
   buffTh: string;
   buffEn: string;
   buffShortTh: string;
@@ -2100,6 +2102,8 @@ export const SECRET_CATS: SecretCatMeta[] = [
     titleEn: 'Exclusive Gift for Cattery Pro Members',
     hintTh: 'ปลดล็อกอัตโนมัติทันทีเป็นของขวัญเมื่ออัปเกรดเป็น Cattery Pro',
     hintEn: 'Automatically unlocked immediately as a gift when you upgrade to Cattery Pro',
+    unlockReasonTh: 'ปลดล็อกเป็นของขวัญพิเศษจากการอัปเกรดเป็น Cattery Pro',
+    unlockReasonEn: 'Unlocked as an exclusive gift for upgrading to Cattery Pro',
     buffTh: 'สกิล Pro: ช่วยเพิ่มโบนัสแต้มความผูกพันให้น้องแมวทุกตัวในบ้าน +10%',
     buffEn: 'Pro Skill: +10% bonus Bond Points for every companion cat in your house',
     buffShortTh: '+10% แต้มความผูกพันแมวทุกตัว',
@@ -2119,6 +2123,8 @@ export const SECRET_CATS: SecretCatMeta[] = [
     titleEn: 'Guardian of 6-Dimension Balance',
     hintTh: 'จะปรากฏตัวเมื่อคุณพิชิตเป้าหมายเข้า Hall of Fame ได้ครบทั้ง 6 มิติชีวิต',
     hintEn: 'Appears when you graduate at least 1 goal into Hall of Fame across all 6 life dimensions',
+    unlockReasonTh: 'ปลดล็อกจากการพิชิตเป้าหมายเข้า Hall of Fame ครบทั้ง 6 มิติชีวิต',
+    unlockReasonEn: 'Unlocked by graduating a goal into Hall of Fame across all 6 life dimensions',
     buffTh: 'สกิล: ช่วยเพิ่มแต้มความผูกพันให้เพื่อนแมวในห้อง +5%',
     buffEn: 'Skill: +5% bonus Bond Points for all companion cats in the house',
     buffShortTh: '+5% แต้มความผูกพันแมวทุกตัว',
@@ -2137,6 +2143,8 @@ export const SECRET_CATS: SecretCatMeta[] = [
     titleEn: 'Majestic Spirit of Resilient Comebacks',
     hintTh: 'จะมาหาผู้ที่ไม่ยอมแพ้ และกลับมาดูแลเป้าหมายที่เคยหยุดชะงักจนสมบูรณ์อีกครั้ง',
     hintEn: 'Arrives for those who never give up and complete a paused, renewed, or runaway cat goal',
+    unlockReasonTh: 'ปลดล็อกจากการกลับมาปรับเป้าหมายหรือตามน้องแมวกลับบ้านจนทำสำเร็จครบ 100%',
+    unlockReasonEn: 'Unlocked by reviving a scaled goal or bringing a runaway cat home to 100% completion',
     buffTh: 'สกิล: ลดความหิวของน้องแมวในบ้าน 25% และเพิ่มโบนัสพลังใจ +10%',
     buffEn: 'Skill: 25% slower hunger decay & +10% comeback check-in bonus',
     buffShortTh: 'หิวช้าลง 25%',
@@ -2155,6 +2163,8 @@ export const SECRET_CATS: SecretCatMeta[] = [
     titleEn: 'Companion of Tarot & Night Reflection',
     hintTh: 'หลงใหลในคำทำนายของพี่สาวประจำวัน และการสำรวจใจตัวเองก่อนนอนครบ 14 วัน',
     hintEn: 'Drawn to Daily Sister tarot readings and 14 days of bedtime mood reflections',
+    unlockReasonTh: 'ปลดล็อกจากการเปิดไพ่ทาโรต์ประจำวันและบันทึกอารมณ์/ใจก่อนนอนครบ 14 วัน',
+    unlockReasonEn: 'Unlocked by drawing daily tarot and logging 14 days of mood or bedtime reflections',
     buffTh: 'สกิล: เพิ่มโบนัสแต้มขนมส่วนกลาง +10% เมื่อบันทึกอารมณ์หรือเปิดไพ่ประจำวัน',
     buffEn: 'Skill: +10% Shared Treat Points from mood reflections & tarot readings',
     buffShortTh: '+10% แต้มขนมใจ',
@@ -2173,6 +2183,8 @@ export const SECRET_CATS: SecretCatMeta[] = [
     titleEn: 'Lucky Fortune Keeper of Mindful Spending',
     hintTh: 'ชื่นชอบคนมีวินัยทางการเงินที่พิชิตวันงดช้อปปิ้ง (No Spending Day) ครบ 10 วัน',
     hintEn: 'Loves mindful savers who complete 10 No Spending Days',
+    unlockReasonTh: 'ปลดล็อกจากการพิชิตวันงดช้อปปิ้ง (No Spending Day) ครบ 10 วัน',
+    unlockReasonEn: 'Unlocked by completing 10 No Spending Days',
     buffTh: 'สกิล: เพิ่มโบนัสแต้มออมเงินและอาหารแมวการเงิน +10%',
     buffEn: 'Skill: +10% bonus finance goal food & savings points',
     buffShortTh: '+10% โบนัสการเงิน',
@@ -2191,6 +2203,8 @@ export const SECRET_CATS: SecretCatMeta[] = [
     titleEn: 'Velvet Midnight Cat Who Adores Gentle Pets',
     hintTh: 'จะแอบย่องออกมาเล่นด้วย เมื่อคุณกดลูบหัวน้องแมวในห้องนั่งเล่นครบ 100 ครั้ง',
     hintEn: 'Sneaks out to play after you pet cats in the living room 100 times',
+    unlockReasonTh: 'ปลดล็อกจากการลูบหัวน้องแมวในบ้านครบ 100 ครั้ง',
+    unlockReasonEn: 'Unlocked by petting your cats 100 times at home',
     buffTh: 'สกิล: เพิ่มโบนัสความสุขและความสนิท +15% ทุกครั้งที่ลูบหัวน้องแมว',
     buffEn: 'Skill: +15% happiness & bonding boost whenever you pet any cat',
     buffShortTh: '+15% ลูบหัวแฮปปี้',
@@ -2209,6 +2223,8 @@ export const SECRET_CATS: SecretCatMeta[] = [
     titleEn: 'Auspicious Guardian of 7-Day Family Harmony',
     hintTh: 'ปลดล็อกเมื่อสมาชิกในบ้านช่วยกันทำเป้าหมายครอบครัวครบตามเป้าต่อเนื่อง 7 วัน',
     hintEn: 'Unlocks when your family keeps up co-op goal check-ins for 7 consecutive days',
+    unlockReasonTh: 'ปลดล็อกจากการช่วยกันทำเป้าหมายครอบครัวต่อเนื่องครบ 7 วัน',
+    unlockReasonEn: 'Unlocked by completing family co-op goals for 7 consecutive days',
     buffTh: 'สกิลครอบครัว: เพิ่มโบนัสขนมส่วนกลาง +20% เมื่อทำเป้าหมายครอบครัวสำเร็จ',
     buffEn: 'Family Skill: +20% Shared Treats bonus when completing family goals',
     buffShortTh: '+20% ขนมส่วนกลาง',
@@ -2228,6 +2244,8 @@ export const SECRET_CATS: SecretCatMeta[] = [
     titleEn: 'Warm Pastry Keeper of a Cozy Home',
     hintTh: 'ปลดล็อกเมื่อช่วยกันสะสมเป้าหมายหมวดงานบ้าน/ดูแลบ้านครบ 15 ครั้ง',
     hintEn: 'Unlocks when your family completes 15 household or home-care check-ins together',
+    unlockReasonTh: 'ปลดล็อกจากการช่วยกันเช็กอินเป้าหมายหมวดงานบ้าน/ดูแลบ้านครบ 15 ครั้ง',
+    unlockReasonEn: 'Unlocked by completing 15 family household & home-care check-ins',
     buffTh: 'สกิลครอบครัว: ชะลอความหิวของน้องแมวทั้งบ้านลง 20%',
     buffEn: 'Family Skill: 20% slower hunger decay for every cat at home',
     buffShortTh: 'หิวช้าลง 20%',
@@ -2247,6 +2265,8 @@ export const SECRET_CATS: SecretCatMeta[] = [
     titleEn: 'Energetic Short-Legged Partner for Walks & Workouts',
     hintTh: 'ปลดล็อกเมื่อสะสมเป้าหมายออกกำลังกาย/เดินวิ่งร่วมกันครบ 10 ครั้ง',
     hintEn: 'Unlocks when your family logs 10 shared exercise or walking check-ins together',
+    unlockReasonTh: 'ปลดล็อกจากการช่วยกันเช็กอินเป้าหมายออกกำลังกาย/เดินวิ่งครบ 10 ครั้ง',
+    unlockReasonEn: 'Unlocked by completing 10 family exercise or walking check-ins',
     buffTh: 'สกิลครอบครัว: เพิ่มอาหารแมวโบนัส +10% ทุกครั้งที่เช็กอินเป้าหมาย',
     buffEn: 'Family Skill: +10% bonus cat food whenever you log goal progress',
     buffShortTh: '+10% อาหารแมว',

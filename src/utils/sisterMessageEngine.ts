@@ -2,15 +2,20 @@ import { isDemoModeStored } from '../data/demoSeedData';
 import { formatSleepDuration, resolveSleepMinutes } from '../services/weatherAndHealth';
 import type {
   AppLanguage,
+  BuJoEntry,
   CompanionCat,
   DailyTrackerLog,
+  FinanceTransaction,
   HealthConnectData,
   WeatherSnapshot,
 } from '../types/journal';
+import { computeUnifiedStreakStats } from './milestones';
 import type { EmotionalTone, SisterPeriod } from './sisterPsychology';
 
-const HISTORY_STORAGE_KEY = 'cattery_sister_msg_history_v1';
-const REAL_FIRST_ACTIVE_MS_KEY = 'cattery_real_first_active_ms_v1';
+export const SISTER_HISTORY_STORAGE_KEY = 'cattery_sister_msg_history_v1';
+export const SISTER_REAL_FIRST_ACTIVE_MS_KEY = 'cattery_real_first_active_ms_v1';
+const HISTORY_STORAGE_KEY = SISTER_HISTORY_STORAGE_KEY;
+const REAL_FIRST_ACTIVE_MS_KEY = SISTER_REAL_FIRST_ACTIVE_MS_KEY;
 const RETENTION_DAYS = 14;
 // Reject timestamps before 2020-01-01 so null/undefined/0 can never become 1970-01-01
 const MIN_VALID_REAL_START_MS = Date.UTC(2020, 0, 1);
@@ -20,6 +25,8 @@ export interface SisterUserContext {
   userName?: string;
   cats?: CompanionCat[];
   dailyLogs?: Record<string, DailyTrackerLog>;
+  bujoEntries?: BuJoEntry[];
+  transactions?: FinanceTransaction[];
   todayLog?: Partial<DailyTrackerLog> | null;
   healthData?: HealthConnectData;
   weather?: WeatherSnapshot | null;
@@ -28,6 +35,7 @@ export interface SisterUserContext {
   moodScore?: 1 | 2 | 3 | 4 | 5;
   firstActiveDate?: string | number | null;
   isDemoMode?: boolean;
+  isPro?: boolean;
   availableCoins?: number;
   ownedCatRoomItemsCount?: number;
 }
@@ -96,6 +104,7 @@ interface ResolvedContext {
   realUsageDays: number;
   isDemoMode: boolean;
   daysSinceLastVisit: number | null;
+  isPro: boolean;
   coins: number;
   ownedDecorCount: number;
 }
@@ -307,6 +316,80 @@ export function readSisterShownMilestones(): Record<string, string> {
   return sanitizeShownMilestonesMap(loadStore().shownMilestones);
 }
 
+export interface SisterMessageHistoryBackup {
+  records: HistoryEntry[];
+  visitDates: string[];
+  shownMilestones: Record<string, string>;
+}
+
+export function readSisterMessageHistoryForBackup(): SisterMessageHistoryBackup {
+  const store = loadStore();
+  return {
+    records: Array.isArray(store.records) ? store.records : [],
+    visitDates: Array.isArray(store.visitDates)
+      ? store.visitDates.filter((d): d is string => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d))
+      : [],
+    shownMilestones: sanitizeShownMilestonesMap(store.shownMilestones),
+  };
+}
+
+export function restoreSisterMessageHistoryFromBackup(
+  rawHistory?: unknown,
+  fallbackShownMilestones?: Record<string, string> | null
+): void {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return;
+    const hasHistoryObj = Boolean(rawHistory && typeof rawHistory === 'object' && !Array.isArray(rawHistory));
+    const hasFallbackMilestones = Boolean(
+      fallbackShownMilestones &&
+        typeof fallbackShownMilestones === 'object' &&
+        !Array.isArray(fallbackShownMilestones)
+    );
+
+    if (!hasHistoryObj && !hasFallbackMilestones) {
+      // Legacy backup without shownMilestones/history: clear stale local sister history cleanly
+      const emptyStore: PersistedMessageStore = {
+        records: [],
+        visitDates: [],
+        slotCache: {},
+        shownMilestones: {},
+      };
+      window.localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(emptyStore));
+      return;
+    }
+
+    const hist = hasHistoryObj ? (rawHistory as Record<string, unknown>) : {};
+    const records: HistoryEntry[] = Array.isArray(hist.records)
+      ? (hist.records as HistoryEntry[]).filter(
+          (r) => r && typeof r === 'object' && typeof r.date === 'string' && typeof r.comboId === 'string'
+        )
+      : [];
+    const visitDates: string[] = Array.isArray(hist.visitDates)
+      ? Array.from(
+          new Set(
+            (hist.visitDates as unknown[]).filter(
+              (d): d is string => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d)
+            )
+          )
+        ).sort()
+      : [];
+    const shownMilestones: Record<string, string> = {
+      ...sanitizeShownMilestonesMap(fallbackShownMilestones),
+      ...sanitizeShownMilestonesMap(hist.shownMilestones),
+    };
+
+    const next: PersistedMessageStore = {
+      records,
+      visitDates,
+      slotCache: {},
+      shownMilestones,
+    };
+    window.localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(next));
+  } catch {
+    // ignore storage errors
+  }
+}
+
 export function writeSisterShownMilestones(
   milestones: Record<string, string> | undefined,
   options?: { merge?: boolean }
@@ -382,61 +465,46 @@ function computeVisitStats(
   storedVisitDates: string[],
   realStartDateKey: string,
   isDemoMode: boolean,
-  dailyLogs?: Record<string, DailyTrackerLog>
+  dailyLogs?: Record<string, DailyTrackerLog>,
+  bujoEntries?: BuJoEntry[],
+  transactions?: FinanceTransaction[]
 ): {
   totalActiveDays: number;
   consecutiveDays: number;
   daysSinceLastVisit: number | null;
   mergedVisitDates: string[];
 } {
-  const allDatesSet = new Set<string>(
-    storedVisitDates.filter(
-      (d) => /^\d{4}-\d{2}-\d{2}$/.test(d) && d >= realStartDateKey && d <= todayKey
-    )
-  );
-  if (dailyLogs && !isDemoMode) {
-    for (const [dk, log] of Object.entries(dailyLogs)) {
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(dk) || dk > todayKey || dk < realStartDateKey) continue;
-      // Only count genuine manual user actions — NEVER Health Connect backfilled sleep/steps/workout records
-      const hasManualActivity = Boolean(
-        log?.moodScore ||
-          log?.bedtimeStory ||
-          log?.restDay ||
-          log?.tarotDraw ||
-          (log?.activities && log.activities.length > 0)
-      );
-      if (hasManualActivity) {
-        allDatesSet.add(dk);
-      }
+  // Unified streak calculation matching Milestones (never counts passive app-open visits as a streak)
+  const unified = isDemoMode
+    ? { currentStreak: 0, bestStreak: 0, activeDateSet: new Set<string>() }
+    : computeUnifiedStreakStats({
+        dailyLogs,
+        bujoEntries,
+        transactions,
+        todayKey,
+        minDateKey: realStartDateKey,
+      });
+
+  const activeDatesSorted = Array.from(unified.activeDateSet).sort();
+
+  // Previous visit strictly before today (used only for gentle welcome-back lines)
+  const visitAndActivityDates = new Set<string>(activeDatesSorted);
+  for (const d of storedVisitDates) {
+    if (/^\d{4}-\d{2}-\d{2}$/.test(d) && d >= realStartDateKey && d < todayKey) {
+      visitAndActivityDates.add(d);
     }
   }
-
-  // Previous visit strictly before today
-  const priorDates = Array.from(allDatesSet)
+  const priorDates = Array.from(visitAndActivityDates)
     .filter((d) => d < todayKey)
     .sort();
   const lastPriorDate = priorDates.length > 0 ? priorDates[priorDates.length - 1] : null;
   const daysSinceLastVisit = lastPriorDate ? diffDaysBetweenKeys(todayKey, lastPriorDate) : null;
 
-  // Include today as active visit
-  allDatesSet.add(todayKey);
-  const mergedVisitDates = Array.from(allDatesSet)
-    .filter((d) => d <= todayKey)
-    .sort();
-
-  // Compute consecutive streak ending on todayKey
-  let consecutiveDays = 1;
-  let cursor = shiftDateKey(todayKey, -1);
-  while (allDatesSet.has(cursor)) {
-    consecutiveDays += 1;
-    cursor = shiftDateKey(cursor, -1);
-  }
-
   return {
-    totalActiveDays: mergedVisitDates.length,
-    consecutiveDays,
+    totalActiveDays: activeDatesSorted.length,
+    consecutiveDays: unified.currentStreak,
     daysSinceLastVisit,
-    mergedVisitDates,
+    mergedVisitDates: activeDatesSorted,
   };
 }
 
@@ -532,7 +600,15 @@ function resolveUserContext(params: {
     : Math.max(0, Math.floor((Date.now() - realStartTimeMs) / MS_PER_DAY));
 
   const { totalActiveDays, consecutiveDays, daysSinceLastVisit, mergedVisitDates } =
-    computeVisitStats(dateKey, store.visitDates, realStartDateKey, isDemoMode, dailyLogs);
+    computeVisitStats(
+      dateKey,
+      store.visitDates,
+      realStartDateKey,
+      isDemoMode,
+      dailyLogs,
+      userContext?.bujoEntries,
+      userContext?.transactions
+    );
 
   const formattedThaiName = !cleanName
     ? 'คนเก่ง'
@@ -573,7 +649,8 @@ function resolveUserContext(params: {
     realUsageDays,
     isDemoMode,
     daysSinceLastVisit,
-    coins: Math.max(0, Math.floor(userContext?.availableCoins || 0)),
+    isPro: Boolean(userContext?.isPro),
+    coins: userContext?.isPro ? Math.max(0, Math.floor(userContext?.availableCoins || 0)) : 0,
     ownedDecorCount: Math.max(0, Math.floor(userContext?.ownedCatRoomItemsCount || 0)),
   };
 
@@ -1245,12 +1322,12 @@ const PART2_CONTEXT_BRIDGES: PartTemplate<string>[] = [
         ? 'Showing up in your own natural rhythm is already a lovely win.'
         : 'แค่ได้ใช้ชีวิตในจังหวะที่พอดีกับหัวใจตัวเอง วันนี้ก็น่ารักมากๆ แล้วค่ะ',
   },
-  // Occasional gentle/momentum shop invite when user has >= 100 coins and no room decor yet
+  // Occasional gentle/momentum shop invite when Pro user has >= 100 coins and no room decor yet
   {
     id: 'p2-shop-invite',
     toneFit: 'any',
     priority: 1,
-    isEligible: (c) => c.tone !== 'compassion' && c.coins >= 100 && c.ownedDecorCount === 0,
+    isEligible: (c) => c.isPro && c.tone !== 'compassion' && c.coins >= 100 && c.ownedDecorCount === 0,
     render: (c) =>
       c.isEn
         ? `You have ${c.coins.toLocaleString('en-US')} coins saved up — want to pick out a cozy room item for your cats?`
@@ -1796,9 +1873,10 @@ export function buildDynamicSisterMessage(params: {
   dateKey: string;
   language: AppLanguage;
   chatOffset?: number;
+  isRestDay?: boolean;
   userContext?: SisterUserContext;
 }): DynamicSisterMessage {
-  const { period, tone, dateKey, language, chatOffset = 0, userContext } = params;
+  const { period, tone, dateKey, language, chatOffset = 0, isRestDay, userContext } = params;
   const store = loadStore();
 
   // Keep only last 14 days for strict 14-day anti-repetition filtering
@@ -1824,9 +1902,15 @@ export function buildDynamicSisterMessage(params: {
     store.visitDates = mergedVisitDates;
   }
 
-  // Deterministic slot key includes today's moodScore so switching 1<->2 or 4<->5 immediately generates distinct copy
+  // Deterministic slot key includes today's moodScore, rest-day status, and sleep bucket
+  // so switching mood, toggling Rest Day, or logging short sleep immediately generates fresh copy
   const moodKey = resolved.todayMoodScore !== null ? String(resolved.todayMoodScore) : 'none';
-  const slotKey = `${dateKey}::${period}::${tone}::${moodKey}::${language}::${chatOffset}`;
+  const restKey = Boolean(isRestDay ?? userContext?.todayLog?.restDay) ? 'rest' : 'active';
+  const sleepBucket =
+    resolved.sleepMinutes !== null && resolved.sleepMinutes > 0 && resolved.sleepMinutes < 360
+      ? 'low-sleep'
+      : 'normal';
+  const slotKey = `${dateKey}::${period}::${tone}::${moodKey}::${restKey}::${sleepBucket}::${language}::${chatOffset}`;
   const cached = store.slotCache[slotKey];
   const cachedInvalidDay30 =
     cached?.milestoneId === 'milestone-day-30' &&

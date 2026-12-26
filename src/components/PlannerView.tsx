@@ -4480,7 +4480,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
       {/* Slide-Up Bottom Sheet: Detailed Daily Entry Composer (Photos, Meals, Reminders, Tags) */}
       {showDetailedComposer && (
         <div
-          className="fixed inset-0 z-50 bg-black/45 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
+          className="fixed inset-0 z-50 bg-black/45 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-y-auto"
           role="dialog"
           aria-modal="true"
           onClick={() => setShowDetailedComposer(false)}
@@ -4489,23 +4489,27 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
             id="planner-note-composer"
             onSubmit={handleAddEntry}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg bg-white dark:bg-[#17211C] rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 border border-black/10 dark:border-white/10 shadow-xl space-y-3.5 max-h-[90vh] overflow-y-auto"
+            className="w-full max-w-lg max-h-[90dvh] flex flex-col overflow-hidden bg-white dark:bg-[#17211C] rounded-t-3xl sm:rounded-3xl border border-black/10 dark:border-white/10 shadow-xl"
           >
-            <div className="w-10 h-1 rounded-full bg-black/15 dark:bg-white/20 mx-auto sm:hidden" />
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="text-base font-semibold flex items-center gap-1.5">
-                <Sparkles className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D]" />
-                <span>{isEn ? 'Add Detailed Entry' : 'เพิ่มบันทึกแบบละเอียด'}</span>
-              </h2>
-              <button
-                type="button"
-                onClick={() => setShowDetailedComposer(false)}
-                aria-label={isEn ? 'Close' : 'ปิด'}
-                className="w-9 h-9 rounded-xl flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/10"
-              >
-                <X className="w-4 h-4" />
-              </button>
+            <div className="shrink-0 px-5 sm:px-6 pt-4 pb-3 border-b border-black/8 dark:border-white/10 space-y-2.5">
+              <div className="w-10 h-1 rounded-full bg-black/15 dark:bg-white/20 mx-auto sm:hidden" />
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-base font-semibold flex items-center gap-1.5">
+                  <Sparkles className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D]" />
+                  <span>{isEn ? 'Add Detailed Entry' : 'เพิ่มบันทึกแบบละเอียด'}</span>
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => setShowDetailedComposer(false)}
+                  aria-label={isEn ? 'Close' : 'ปิด'}
+                  className="w-9 h-9 rounded-xl flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/10 shrink-0"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
             </div>
+
+            <div className="flex-1 overflow-y-auto overscroll-contain p-5 sm:p-6 pb-safe space-y-3.5">
 
             <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
               {BUJO_TYPES.map((t) => (
@@ -4829,6 +4833,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
               <Check className="w-4 h-4" />
               <span>{isEn ? 'Save Entry' : 'บันทึกรายการ'}</span>
             </button>
+            </div>
           </form>
         </div>
       )}
@@ -4836,14 +4841,14 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
       {/* Long-Press Quick Add Entry Modal (for Week & Month Views) */}
       {quickAddDateTarget && (
         <div
-          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-y-auto"
           role="dialog"
           aria-modal="true"
           onClick={() => setQuickAddDateTarget(null)}
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md bg-white dark:bg-[#17211C] rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 border border-black/10 dark:border-white/10 space-y-4"
+            className="sm:my-auto w-full max-w-md max-h-[90dvh] overflow-y-auto overscroll-contain pb-safe bg-white dark:bg-[#17211C] rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 border border-black/10 dark:border-white/10 space-y-4"
           >
             <div className="flex items-center justify-between gap-2">
               <div className="min-w-0 flex-1">
@@ -5070,11 +5075,11 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
       {/* Confirmation Dialog before mutating Google Calendar */}
       {pendingGoogleEvent && (
         <div
-          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto"
           role="dialog"
           aria-modal="true"
         >
-          <div className="w-full max-w-sm bg-white dark:bg-[#17211C] rounded-3xl p-6 border border-black/10 dark:border-white/10 space-y-4">
+          <div className="my-auto w-full max-w-sm max-h-[85dvh] overflow-y-auto overscroll-contain pb-safe bg-white dark:bg-[#17211C] rounded-3xl p-6 border border-black/10 dark:border-white/10 space-y-4">
             <h3 className="text-base font-semibold">
               {isEn ? 'Add Event to Google Calendar?' : 'ยืนยันการเพิ่มกิจกรรมลง Google Calendar'}
             </h3>
@@ -5119,7 +5124,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
       {/* Edit Calendar Event Modal (with Google Calendar PATCH Sync Back & Explicit Confirmation) */}
       {editingCalendarEvent && (
         <div
-          className="fixed inset-0 z-50 bg-black/55 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/55 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto"
           role="dialog"
           aria-modal="true"
           aria-label={isEn ? 'Edit schedule event' : 'แก้ไขรายการนัดหมาย'}
@@ -5133,10 +5138,10 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
           }}
         >
           <div
-            className="w-full max-w-md max-h-[90vh] overflow-y-auto bg-white dark:bg-[#17211C] rounded-3xl p-5 sm:p-6 border border-black/10 dark:border-white/15 shadow-2xl space-y-4"
+            className="my-auto w-full max-w-md max-h-[90dvh] flex flex-col overflow-hidden bg-white dark:bg-[#17211C] rounded-3xl border border-black/10 dark:border-white/15 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-start justify-between gap-3">
+            <div className="shrink-0 px-5 sm:px-6 pt-5 pb-3.5 border-b border-black/8 dark:border-white/10 flex items-start justify-between gap-3">
               <div className="min-w-0 flex-1">
                 <h3 className="text-base font-bold text-[#1A2620] dark:text-[#EDF2EE] break-words">
                   {editingCalendarEvent.source === 'google'
@@ -5172,6 +5177,8 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                 <X className="w-4 h-4" />
               </button>
             </div>
+
+            <div className="flex-1 overflow-y-auto overscroll-contain p-5 sm:p-6 pb-safe space-y-4">
 
             {editCalError && (
               <div className="rounded-xl bg-rose-500/10 border border-rose-500/25 px-3 py-2 text-xs text-rose-700 dark:text-rose-300 break-words">
@@ -5423,6 +5430,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                 )}
               </div>
             )}
+            </div>
           </div>
         </div>
       )}

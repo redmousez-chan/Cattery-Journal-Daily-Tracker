@@ -239,10 +239,10 @@ export const ManualHealthEntryModal: React.FC<ManualHealthEntryModalProps> = ({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-md bg-white dark:bg-[#17211C] rounded-t-3xl sm:rounded-3xl border border-black/8 dark:border-white/10 shadow-2xl overflow-hidden"
+        className="w-full max-w-md max-h-[90dvh] flex flex-col bg-white dark:bg-[#17211C] rounded-t-3xl sm:rounded-3xl border border-black/8 dark:border-white/10 shadow-2xl overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="px-5 py-4 border-b border-black/8 dark:border-white/10 flex items-center justify-between gap-3">
+        <div className="shrink-0 px-5 py-4 border-b border-black/8 dark:border-white/10 flex items-center justify-between gap-3">
           <div className="min-w-0">
             <h2
               id="manual-health-entry-title"
@@ -257,13 +257,14 @@ export const ManualHealthEntryModal: React.FC<ManualHealthEntryModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label={isEn ? 'Close' : 'ปิด'}
-            className="w-9 h-9 rounded-full flex items-center justify-center text-[#5E6B63] hover:bg-black/5 dark:hover:bg-white/10"
+            className="w-9 h-9 rounded-full flex items-center justify-center text-[#5E6B63] hover:bg-black/5 dark:hover:bg-white/10 shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-5 space-y-4">
+        <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0">
+          <div className="flex-1 overflow-y-auto overscroll-contain p-5 space-y-4">
           {/* Sleep: Hours + Minutes -> integer sleepMinutes */}
           <div className="space-y-1.5">
             <div className="flex items-center justify-between gap-2">
@@ -392,7 +393,9 @@ export const ManualHealthEntryModal: React.FC<ManualHealthEntryModalProps> = ({
             </div>
           )}
 
-          <div className="flex items-center gap-2 pt-1">
+          </div>
+
+          <div className="shrink-0 px-5 py-3.5 pb-safe border-t border-black/8 dark:border-white/10 bg-white dark:bg-[#17211C] flex items-center gap-2">
             <button
               type="button"
               onClick={onClose}

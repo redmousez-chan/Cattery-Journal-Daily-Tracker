@@ -211,7 +211,7 @@ export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-lg bg-white dark:bg-[#17211C] rounded-t-3xl sm:rounded-3xl border border-black/8 dark:border-white/10 max-h-[92vh] flex flex-col overflow-hidden shadow-2xl"
+        className="w-full max-w-lg bg-white dark:bg-[#17211C] rounded-t-3xl sm:rounded-3xl border border-black/8 dark:border-white/10 max-h-[92dvh] flex flex-col overflow-hidden shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="sm:hidden w-10 h-1.5 bg-black/15 dark:bg-white/20 rounded-full mx-auto mt-3" />
@@ -282,7 +282,7 @@ export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({
         </div>
 
         {/* Body */}
-        <div className="p-5 overflow-y-auto space-y-4 flex-1">
+        <div className="p-5 overflow-y-auto overscroll-contain space-y-4 flex-1 pb-safe">
           {feedback && (
             <div className="rounded-2xl bg-[#2F6B4F]/10 border border-[#2F6B4F]/20 px-3.5 py-2.5 text-xs font-medium text-[#2F6B4F] dark:text-[#7AC49D]">
               {feedback}

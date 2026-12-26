@@ -25,6 +25,7 @@ import {
   formatMilestoneProgress,
   type MilestoneItem,
 } from '../utils/milestones';
+import { useShopAffordableBadge } from '../utils/shopBadge';
 
 interface MilestonesSectionProps {
   state: AppState;
@@ -116,6 +117,16 @@ export const MilestonesSection: React.FC<MilestonesSectionProps> = ({
     [state.ownedCatRoomItems]
   );
   const availableCoins = isPro ? Math.max(0, summary.totalCoinsEarned - spentCoins) : 0;
+  const unlockedCatCount = useMemo(
+    () => (state.cats || []).filter((c) => c.unlocked).length,
+    [state.cats]
+  );
+  const { showShopBadge } = useShopAffordableBadge({
+    isPro,
+    ownedRoomItems: state.ownedCatRoomItems || [],
+    availableCoins,
+    unlockedCatCount,
+  });
 
   const earnedItems = useMemo(
     () => (isPro ? summary.items.filter((i) => i.earned) : []),
@@ -258,7 +269,7 @@ export const MilestonesSection: React.FC<MilestonesSectionProps> = ({
                 }
                 onNavigateCatShop();
               }}
-              className="min-h-[36px] px-3 rounded-xl bg-[#FFF6E6] dark:bg-[#2B2314] border border-[#D99B38]/35 text-[#9A6012] dark:text-[#F0B45A] text-xs font-medium inline-flex items-center justify-center sm:justify-start gap-1.5 hover:bg-[#FCEBD0] dark:hover:bg-[#352B19] transition-colors self-start"
+              className="relative min-h-[36px] px-3 rounded-xl bg-[#FFF6E6] dark:bg-[#2B2314] border border-[#D99B38]/35 text-[#9A6012] dark:text-[#F0B45A] text-xs font-medium inline-flex items-center justify-center sm:justify-start gap-1.5 hover:bg-[#FCEBD0] dark:hover:bg-[#352B19] transition-colors self-start"
             >
               {!isPro ? (
                 <Lock className="w-3.5 h-3.5 shrink-0" />
@@ -275,6 +286,12 @@ export const MilestonesSection: React.FC<MilestonesSectionProps> = ({
                   ? 'Cat Shop →'
                   : 'ซื้อของแต่งห้องแมว →'}
               </span>
+              {showShopBadge && (
+                <span
+                  aria-hidden="true"
+                  className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-amber-500 ring-2 ring-white dark:ring-[#17211C] animate-pulse shadow-xs"
+                />
+              )}
             </button>
           )}
 

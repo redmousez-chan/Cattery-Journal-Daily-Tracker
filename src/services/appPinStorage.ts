@@ -263,6 +263,50 @@ export function shouldAutoLockFromTimestamp(
   return now - lastActiveMs >= safeMinutes * 60_000;
 }
 
+const DEFAULT_AUTOLOCK_SUPPRESS_MS = 45_000;
+const MAX_AUTOLOCK_SUPPRESS_MS = 60_000;
+let autoLockSuppressedUntil = 0;
+let autoLockSuppressTimer: ReturnType<typeof setTimeout> | null = null;
+
+/**
+ * Temporarily pauses auto-lock (e.g., while a system file picker or OAuth sign-in
+ * popup/native sheet is open) with an automatic safety expiration timeout so it can never stick.
+ */
+export function suppressAutoLockTemporarily(durationMs: number = DEFAULT_AUTOLOCK_SUPPRESS_MS): void {
+  const safeMs = Math.max(
+    1_000,
+    Math.min(MAX_AUTOLOCK_SUPPRESS_MS, Number.isFinite(durationMs) ? Math.floor(durationMs) : DEFAULT_AUTOLOCK_SUPPRESS_MS)
+  );
+  const nextUntil = Date.now() + safeMs;
+  if (nextUntil > autoLockSuppressedUntil) {
+    autoLockSuppressedUntil = nextUntil;
+  }
+  if (autoLockSuppressTimer !== null) {
+    clearTimeout(autoLockSuppressTimer);
+  }
+  autoLockSuppressTimer = setTimeout(() => {
+    autoLockSuppressedUntil = 0;
+    autoLockSuppressTimer = null;
+  }, Math.max(1_000, autoLockSuppressedUntil - Date.now()));
+}
+
+export function clearAutoLockSuppression(): void {
+  autoLockSuppressedUntil = 0;
+  if (autoLockSuppressTimer !== null) {
+    clearTimeout(autoLockSuppressTimer);
+    autoLockSuppressTimer = null;
+  }
+}
+
+export function isAutoLockSuppressed(now: number = Date.now()): boolean {
+  if (autoLockSuppressedUntil <= 0) return false;
+  if (now >= autoLockSuppressedUntil) {
+    clearAutoLockSuppression();
+    return false;
+  }
+  return true;
+}
+
 /**
  * Reads persisted PIN rate-limiting state (5 wrong attempts -> 60s lockout).
  * Automatically clears expired lockouts.

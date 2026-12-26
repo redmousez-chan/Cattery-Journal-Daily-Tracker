@@ -488,7 +488,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-w-2xl bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/15 rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[82vh]">
+      <div className="w-full max-w-2xl bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/15 rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[82dvh]">
         {/* Search Input Header (40+ Legible 17px Input) */}
         <div className="flex items-center gap-2.5 px-4 py-3.5 border-b border-black/8 dark:border-white/10">
           <Search className="w-5 h-5 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
@@ -528,7 +528,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
         </div>
 
         {/* Results */}
-        <div className="p-4 overflow-y-auto space-y-5">
+        <div className="p-4 overflow-y-auto overscroll-contain flex-1 space-y-5 pb-safe">
           {/* Saved #Tags Quick Filter Strip */}
           {searchResults.matchedTags.length > 0 && (
             <div className="space-y-2">

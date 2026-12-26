@@ -419,7 +419,7 @@ export const CreateDatabaseModal: React.FC<CreateDatabaseModalProps> = ({
       <form
         onSubmit={handleSubmit}
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-lg bg-white dark:bg-[#17211C] rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 border border-black/10 dark:border-white/10 shadow-xl space-y-4 max-h-[90vh] overflow-y-auto"
+        className="w-full max-w-lg bg-white dark:bg-[#17211C] rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 pb-safe border border-black/10 dark:border-white/10 shadow-xl space-y-4 max-h-[90dvh] overflow-y-auto overscroll-contain"
       >
         <div className="w-10 h-1 rounded-full bg-black/15 dark:bg-white/20 mx-auto sm:hidden" />
         <div className="flex items-center justify-between gap-2">
@@ -4507,7 +4507,7 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
           <form
             onSubmit={handleSaveNewItem}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg bg-white dark:bg-[#17211C] rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 border border-black/10 dark:border-white/10 shadow-xl space-y-4 max-h-[90vh] overflow-y-auto"
+            className="w-full max-w-lg bg-white dark:bg-[#17211C] rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 pb-safe border border-black/10 dark:border-white/10 shadow-xl space-y-4 max-h-[90dvh] overflow-y-auto overscroll-contain"
           >
             <div className="w-10 h-1 rounded-full bg-black/15 dark:bg-white/20 mx-auto sm:hidden" />
             <div
@@ -5033,7 +5033,7 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg bg-white dark:bg-[#17211C] rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 border border-black/10 dark:border-white/10 shadow-xl space-y-4 max-h-[90vh] overflow-y-auto"
+            className="w-full max-w-lg bg-white dark:bg-[#17211C] rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 pb-safe border border-black/10 dark:border-white/10 shadow-xl space-y-4 max-h-[90dvh] overflow-y-auto overscroll-contain"
           >
             <div className="w-10 h-1 rounded-full bg-black/15 dark:bg-white/20 mx-auto sm:hidden" />
             <div className="flex items-center justify-between gap-2">
@@ -5160,7 +5160,7 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md bg-white dark:bg-[#17211C] rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 border border-black/10 dark:border-white/10 shadow-xl space-y-4 max-h-[85vh] overflow-y-auto"
+            className="w-full max-w-md bg-white dark:bg-[#17211C] rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 pb-safe border border-black/10 dark:border-white/10 shadow-xl space-y-4 max-h-[85dvh] overflow-y-auto overscroll-contain"
           >
             <div className="flex items-center justify-between gap-2">
               <div className="min-w-0">
@@ -5253,7 +5253,7 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
           >
             <div
               onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-lg bg-white dark:bg-[#17211C] rounded-t-3xl sm:rounded-3xl border border-black/10 dark:border-white/12 shadow-2xl overflow-hidden max-h-[92vh] flex flex-col"
+              className="w-full max-w-lg bg-white dark:bg-[#17211C] rounded-t-3xl sm:rounded-3xl border border-black/10 dark:border-white/12 shadow-2xl overflow-hidden max-h-[92dvh] flex flex-col"
             >
               {/* Top Expanded Cover Image (Uploaded, Auto-Detected URL, or Category Banner) */}
               <div className="relative bg-[#111814] shrink-0">
@@ -5326,7 +5326,7 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
               </div>
 
               {/* Scrollable Details Body */}
-              <div className="p-5 space-y-4 overflow-y-auto flex-1">
+              <div className="p-5 pb-safe space-y-4 overflow-y-auto overscroll-contain flex-1">
                 <div className="space-y-1.5">
                   <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
                     <span className="inline-flex items-center gap-1 font-medium">
@@ -5632,7 +5632,7 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
           >
             <div
               onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-md bg-white dark:bg-[#17211C] rounded-t-3xl sm:rounded-3xl p-5 border border-black/10 dark:border-white/12 shadow-2xl space-y-3.5 max-h-[85vh] flex flex-col"
+              className="w-full max-w-md bg-white dark:bg-[#17211C] rounded-t-3xl sm:rounded-3xl p-5 pb-safe border border-black/10 dark:border-white/12 shadow-2xl space-y-3.5 max-h-[85dvh] flex flex-col"
             >
               <div className="w-10 h-1 rounded-full bg-black/15 dark:bg-white/20 mx-auto sm:hidden shrink-0" />
               <div className="flex items-start justify-between gap-2 shrink-0">
@@ -5685,7 +5685,7 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
                   : 'หรือคัดลอกไปยังคลังของสะสมอื่น:'}
               </div>
 
-              <div className="space-y-1.5 overflow-y-auto pr-0.5 flex-1">
+              <div className="space-y-1.5 overflow-y-auto overscroll-contain pr-0.5 flex-1">
                 {allHubFolders.map((folderName) => {
                   const cfg = folderDatabases[folderName] || getDefaultFolderConfig(folderName);
                   const isCurrent = folderName === currentFolder;
@@ -5740,14 +5740,14 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
       {/* Delete Entry Confirmation Modal */}
       {confirmDeleteEntry && (
         <div
-          className="fixed inset-0 z-[80] bg-black/55 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-[80] bg-black/55 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto"
           role="dialog"
           aria-modal="true"
           onClick={() => setConfirmDeleteEntry(null)}
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-sm bg-white dark:bg-[#17211C] rounded-3xl p-5 border border-black/10 dark:border-white/12 shadow-2xl space-y-3.5"
+            className="my-auto w-full max-w-sm max-h-[85dvh] overflow-y-auto overscroll-contain pb-safe bg-white dark:bg-[#17211C] rounded-3xl p-5 border border-black/10 dark:border-white/12 shadow-2xl space-y-3.5"
           >
             <div className="flex items-center gap-2.5 text-rose-600 dark:text-rose-400">
               <span className="w-9 h-9 rounded-2xl bg-rose-500/12 flex items-center justify-center shrink-0">
@@ -5803,7 +5803,7 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
       {/* Move Folder to Another Folder Modal */}
       {movingFolder && onUpdateFolderDatabase && (
         <div
-          className="fixed inset-0 z-[80] bg-black/55 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
+          className="fixed inset-0 z-[80] bg-black/55 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-y-auto"
           role="dialog"
           aria-modal="true"
           aria-label={isEn ? 'Move Folder' : 'ย้ายโฟลเดอร์'}
@@ -5811,7 +5811,7 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md bg-white dark:bg-[#17211C] rounded-t-3xl sm:rounded-3xl p-5 border border-black/10 dark:border-white/12 shadow-2xl space-y-3.5 max-h-[85vh] overflow-y-auto"
+            className="sm:my-auto w-full max-w-md bg-white dark:bg-[#17211C] rounded-t-3xl sm:rounded-3xl p-5 pb-safe border border-black/10 dark:border-white/12 shadow-2xl space-y-3.5 max-h-[85dvh] overflow-y-auto overscroll-contain"
           >
             <div className="w-10 h-1 rounded-full bg-black/15 dark:bg-white/20 mx-auto sm:hidden" />
             <div className="flex items-center justify-between gap-2">
@@ -5910,14 +5910,14 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
       {/* Delete Folder Confirmation Modal */}
       {confirmDeleteFolder && onDeleteFolder && (
         <div
-          className="fixed inset-0 z-[80] bg-black/55 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-[80] bg-black/55 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto"
           role="dialog"
           aria-modal="true"
           onClick={() => setConfirmDeleteFolder(null)}
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-sm bg-white dark:bg-[#17211C] rounded-3xl p-5 border border-black/10 dark:border-white/12 shadow-2xl space-y-3.5"
+            className="my-auto w-full max-w-sm max-h-[85dvh] overflow-y-auto overscroll-contain pb-safe bg-white dark:bg-[#17211C] rounded-3xl p-5 border border-black/10 dark:border-white/12 shadow-2xl space-y-3.5"
           >
             <div className="flex items-center gap-2.5 text-rose-600 dark:text-rose-400">
               <span className="w-9 h-9 rounded-2xl bg-rose-500/12 flex items-center justify-center shrink-0">

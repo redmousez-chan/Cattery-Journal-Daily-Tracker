@@ -55,7 +55,7 @@ export const HealthSyncConflictModal: React.FC<HealthSyncConflictModalProps> = (
       onClick={onKeepManual}
     >
       <div
-        className="w-full max-w-md bg-white dark:bg-[#17211C] rounded-t-3xl sm:rounded-3xl border border-black/8 dark:border-white/10 shadow-2xl overflow-hidden max-h-[88vh] flex flex-col"
+        className="w-full max-w-md bg-white dark:bg-[#17211C] rounded-t-3xl sm:rounded-3xl border border-black/8 dark:border-white/10 shadow-2xl overflow-hidden max-h-[88dvh] flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="px-5 py-4 border-b border-black/8 dark:border-white/10 flex items-start justify-between gap-3">
@@ -89,7 +89,7 @@ export const HealthSyncConflictModal: React.FC<HealthSyncConflictModalProps> = (
           </button>
         </div>
 
-        <div className="p-4 sm:p-5 overflow-y-auto space-y-2.5">
+        <div className="p-4 sm:p-5 overflow-y-auto overscroll-contain flex-1 space-y-2.5 pb-safe">
           {conflicts.map((item) => (
             <div
               key={item.date}

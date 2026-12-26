@@ -25,6 +25,10 @@ import {
   writeSisterShownMilestones,
 } from '../utils/sisterMessageEngine';
 import {
+  applyBackupAuxiliaryData,
+  type BackupAuxiliaryData,
+} from '../utils/backupSerializer';
+import {
   ACCENT_THEMES,
   CAT_BEDROOM_UNLOCK_THRESHOLD,
   CAT_COATS,
@@ -1417,10 +1421,10 @@ export function previewGoalFoodAward(
 
 function evaluateSecretCatUnlocks(nextState: AppState): {
   state: AppState;
-  newlyUnlocked: CompanionCat | null;
+  newlyUnlocked: CompanionCat[];
 } {
   if (!readIsProStored()) {
-    return { state: nextState, newlyUnlocked: null };
+    return { state: nextState, newlyUnlocked: [] };
   }
   const existingSecretIds = new Set<string>(
     nextState.cats
@@ -1434,7 +1438,8 @@ function evaluateSecretCatUnlocks(nextState: AppState): {
     if (existingSecretIds.has(secretId)) return false;
     switch (secretId) {
       case 'secret_crystal': {
-        return readIsProStored();
+        // Managed exclusively by syncProGiftCat to prevent dual-path duplicate creation
+        return false;
       }
       case 'secret_harmony': {
         const allDims: LifeDimension[] = [
@@ -1511,7 +1516,7 @@ function evaluateSecretCatUnlocks(nextState: AppState): {
   }
 
   if (newlyCreated.length === 0) {
-    return { state: nextState, newlyUnlocked: null };
+    return { state: nextState, newlyUnlocked: [] };
   }
 
   return {
@@ -1521,7 +1526,7 @@ function evaluateSecretCatUnlocks(nextState: AppState): {
       sharedTreats: (nextState.sharedTreats ?? 0) + newlyCreated.length * 25,
       points: nextState.points + newlyCreated.length * 100,
     },
-    newlyUnlocked: newlyCreated[0],
+    newlyUnlocked: newlyCreated,
   };
 }
 
@@ -1723,11 +1728,20 @@ function applySmartAutoLink(
 
 export function useJournalStore() {
   const [state, setState] = useState<AppState>(loadState);
-  const [recentlyUnlockedSecretCat, setRecentlyUnlockedSecretCat] = useState<CompanionCat | null>(
-    null
-  );
+  const [pendingSecretUnlockCats, setPendingSecretUnlockCats] = useState<CompanionCat[]>([]);
   const [recentlyReturnedCat, setRecentlyReturnedCat] = useState<CompanionCat | null>(null);
   const [lastAutoLinkEvent, setLastAutoLinkEvent] = useState<AutoLinkNotification | null>(null);
+
+  const recentlyUnlockedSecretCat = pendingSecretUnlockCats[0] ?? null;
+
+  const enqueueUnlockedSecretCats = useCallback((catsToQueue: CompanionCat[]) => {
+    if (!catsToQueue || catsToQueue.length === 0) return;
+    setPendingSecretUnlockCats((prev) => {
+      const existingIds = new Set(prev.map((c) => c.id));
+      const additions = catsToQueue.filter((c) => !existingIds.has(c.id));
+      return additions.length > 0 ? [...prev, ...additions] : prev;
+    });
+  }, []);
 
   const recentlyUnlockedCat = useMemo<CompanionCat | null>(() => {
     const queue = state.pendingUnlockCatIds;
@@ -1756,7 +1770,7 @@ export function useJournalStore() {
   }, []);
 
   const dismissUnlockedSecretCat = useCallback(() => {
-    setRecentlyUnlockedSecretCat(null);
+    setPendingSecretUnlockCats((prev) => prev.slice(1));
   }, []);
 
   const dismissReturnedCat = useCallback(() => {
@@ -1769,11 +1783,11 @@ export function useJournalStore() {
 
   const withSecretUnlockCheck = useCallback((candidate: AppState): AppState => {
     const { state: checked, newlyUnlocked } = evaluateSecretCatUnlocks(candidate);
-    if (newlyUnlocked) {
-      setTimeout(() => setRecentlyUnlockedSecretCat(newlyUnlocked), 0);
+    if (newlyUnlocked.length > 0) {
+      setTimeout(() => enqueueUnlockedSecretCats(newlyUnlocked), 0);
     }
     return checked;
-  }, []);
+  }, [enqueueUnlockedSecretCats]);
 
   useEffect(() => {
     setActiveLogicalDaySettings(state.customDayStart);
@@ -2364,8 +2378,7 @@ export function useJournalStore() {
 
       const harmonyMult =
         (hasSecretBuff(prev.cats, 'secret_crystal') ? 1.1 : 1) *
-        (hasSecretBuff(prev.cats, 'secret_harmony') ? 1.05 : 1) *
-        (hasSecretBuff(prev.cats, 'secret_harmony_twins') ? 1.05 : 1);
+        (hasSecretBuff(prev.cats, 'secret_harmony') ? 1.05 : 1);
       const phoenixBonus = hasSecretBuff(prev.cats, 'secret_phoenix') ? 1.1 : 1;
       const manekiFinanceMult =
         goal.dimension === 'finance' && hasSecretBuff(prev.cats, 'secret_maneki') ? 1.1 : 1;
@@ -2503,11 +2516,16 @@ export function useJournalStore() {
       if (!cat || !cat.unlocked) return prev;
       const today = getLogicalTodayKey(prev.customDayStart);
 
+      const bondMult =
+        (hasSecretBuff(prev.cats, 'secret_crystal') ? 1.1 : 1) *
+        (hasSecretBuff(prev.cats, 'secret_harmony') ? 1.05 : 1);
+
       // Secret Cats eat from Shared Treat Points and grow Bonding Level (never hungry/chubby)
       if (cat.isSecret) {
         const currentShared = Math.max(0, prev.sharedTreats ?? 0);
         if (currentShared < portion.cost) return prev;
-        const nextBondXp = (cat.bondingXp ?? 0) + portion.xpGain;
+        const secretBondGain = Math.round(portion.xpGain * bondMult);
+        const nextBondXp = (cat.bondingXp ?? 0) + secretBondGain;
         const nextBondLevel = getBondingInfo(nextBondXp).level;
         const nextCats = prev.cats.map((c) =>
           c.id === catId
@@ -2547,11 +2565,9 @@ export function useJournalStore() {
       // Strict goal-isolated feeding: only food earned by this cat's own goal can feed this cat
       if ((cat.foodUnits || 0) < portion.cost) return prev;
 
-      const harmonyMult = hasSecretBuff(prev.cats, 'secret_harmony') ? 1.05 : 1;
-      const xpEarned = Math.round(portion.xpGain * harmonyMult);
+      const xpEarned = Math.round(portion.xpGain * bondMult);
 
       const nextFullness = Math.min(100, cat.fullness + portion.fullnessGain);
-      const alreadyFull = cat.fullness >= 85 || nextFullness >= 92;
       const portionWeightMap: Record<FeedPortionType, number> = {
         snack: 0.25,
         treat: 0.5,
@@ -2591,7 +2607,6 @@ export function useJournalStore() {
               foodUnits: Math.max(0, (c.foodUnits || 0) - portion.cost),
               overfedScore: nextOverfedScore,
               bodyScore: nextBodyScore,
-              challengeDismissedAt: alreadyFull ? undefined : c.challengeDismissedAt,
               isRunaway: false,
               runawayWarningDismissedAt: undefined,
               lastFedAt: today,
@@ -2882,10 +2897,12 @@ export function useJournalStore() {
   const petCat = useCallback((catId: string) => {
     setState((prev) => {
       const shadowMult = hasSecretBuff(prev.cats, 'secret_shadow') ? 1.15 : 1;
-      const harmonyMult = hasSecretBuff(prev.cats, 'secret_harmony') ? 1.05 : 1;
+      const bondMult =
+        (hasSecretBuff(prev.cats, 'secret_crystal') ? 1.1 : 1) *
+        (hasSecretBuff(prev.cats, 'secret_harmony') ? 1.05 : 1);
       const happyGain = Math.round(8 * shadowMult);
-      const xpGain = Math.max(2, Math.round(2 * harmonyMult));
-      const bondGain = Math.round(6 * shadowMult);
+      const xpGain = bondMult > 1 ? Math.max(2, Math.ceil(2 * bondMult)) : 2;
+      const bondGain = Math.round(6 * shadowMult * bondMult);
 
       const nextState: AppState = {
         ...prev,
@@ -2920,10 +2937,12 @@ export function useJournalStore() {
       setState((prev) => {
         const today = getLogicalTodayKey(prev.customDayStart);
         const shadowMult = hasSecretBuff(prev.cats, 'secret_shadow') ? 1.15 : 1;
-        const harmonyMult = hasSecretBuff(prev.cats, 'secret_harmony') ? 1.05 : 1;
+        const bondMult =
+          (hasSecretBuff(prev.cats, 'secret_crystal') ? 1.1 : 1) *
+          (hasSecretBuff(prev.cats, 'secret_harmony') ? 1.05 : 1);
         const happyGain = Math.round(10 * shadowMult);
-        const xpGain = Math.max(3, Math.round(3 * harmonyMult));
-        const bondGain = Math.round(8 * shadowMult);
+        const xpGain = bondMult > 1 ? Math.max(3, Math.ceil(3 * bondMult)) : 3;
+        const bondGain = Math.round(8 * shadowMult * bondMult);
 
         const nextState: AppState = {
           ...prev,
@@ -5059,59 +5078,87 @@ export function useJournalStore() {
     setState((prev) => ({ ...prev, userName }));
   }, []);
 
-  const restoreState = useCallback((nextState: AppState) => {
-    try {
-      setState((prev) => {
-        const migrated = migrateState(nextState);
-        const migratedPriv: Partial<AppState['privacy']> = migrated?.privacy || {};
-        const incomingPinHash = isValidPinHash(migratedPriv.pinHash)
-          ? migratedPriv.pinHash
-          : isValidFourDigitPin(migratedPriv.appPin)
-          ? hashAppPinSync(migratedPriv.appPin)
-          : '';
-        const localExistingPinHash = isValidPinHash(prev?.privacy?.pinHash)
-          ? prev.privacy.pinHash
-          : readStoredAppPinHash();
-        // Keep device-local hashed PIN intact when restoring a cloud/backup snapshot that strips PIN for security
-        const resolvedPinHash = localExistingPinHash || incomingPinHash;
-        const pinEnabled = Boolean(
-          resolvedPinHash &&
-            (localExistingPinHash
-              ? prev?.privacy?.pinEnabled ?? true
-              : migratedPriv.pinEnabled ?? true)
-        );
-        if (pinEnabled && resolvedPinHash) {
-          writeStoredAppPinHash(resolvedPinHash);
-        } else if (!localExistingPinHash) {
-          clearStoredAppPin();
-        }
-        writeHiddenGoogleEventIds(migrated.hiddenGoogleEventIds || []);
-        if (nextState && isPlainObject(nextState.shownMilestones)) {
-          writeSisterShownMilestones(migrated.shownMilestones || {});
-        }
-        // Preserve device-local Health Connect records (both healthData and raw dailyLogs telemetry) & WebAuthn biometrics
-        return {
-          ...migrated,
-          dailyLogs: mergeLocalHealthFieldsIntoDailyLogs(migrated.dailyLogs, prev.dailyLogs),
-          healthData: nextState?.healthData ? migrated.healthData : prev.healthData,
-          privacy: {
-            pinEnabled,
-            appPin: undefined,
-            pinHash: pinEnabled ? resolvedPinHash : undefined,
-            autoLockMinutes: normalizeAutoLockMinutes(
-              prev?.privacy?.autoLockMinutes ?? migratedPriv.autoLockMinutes
-            ),
-            hideFinancialAmounts: Boolean(migratedPriv.hideFinancialAmounts),
-            localOnlyMode: migratedPriv.localOnlyMode ?? true,
-            biometricEnabled: Boolean(prev?.privacy?.biometricEnabled),
-            biometricCredentialId: prev?.privacy?.biometricCredentialId,
-          },
-        };
-      });
-    } catch {
-      // Ignore malformed external/cloud snapshot payloads rather than crashing UI
-    }
-  }, []);
+  const restoreState = useCallback(
+    (
+      nextState: AppState,
+      options?: {
+        replaceMode?: boolean;
+        backupExtras?: BackupAuxiliaryData | null;
+      }
+    ) => {
+      try {
+        const replaceMode = Boolean(options?.replaceMode);
+        setState((prev) => {
+          const migrated = migrateState(nextState);
+          const migratedPriv: Partial<AppState['privacy']> = migrated?.privacy || {};
+          const incomingPinHash = isValidPinHash(migratedPriv.pinHash)
+            ? migratedPriv.pinHash
+            : isValidFourDigitPin(migratedPriv.appPin)
+            ? hashAppPinSync(migratedPriv.appPin)
+            : '';
+          const localExistingPinHash = isValidPinHash(prev?.privacy?.pinHash)
+            ? prev.privacy.pinHash
+            : readStoredAppPinHash();
+          // Keep device-local hashed PIN intact when restoring a cloud/backup snapshot that strips PIN for security
+          const resolvedPinHash = localExistingPinHash || incomingPinHash;
+          const pinEnabled = Boolean(
+            resolvedPinHash &&
+              (localExistingPinHash
+                ? prev?.privacy?.pinEnabled ?? true
+                : migratedPriv.pinEnabled ?? true)
+          );
+          if (pinEnabled && resolvedPinHash) {
+            writeStoredAppPinHash(resolvedPinHash);
+          } else if (!localExistingPinHash) {
+            clearStoredAppPin();
+          }
+          writeHiddenGoogleEventIds(migrated.hiddenGoogleEventIds || []);
+          if (options?.backupExtras || replaceMode) {
+            const hasShownMilestonesField =
+              options?.backupExtras?.hasShownMilestonesField ??
+              Boolean(nextState && isPlainObject(nextState.shownMilestones));
+            applyBackupAuxiliaryData(
+              options?.backupExtras ?? {
+                hasShownMilestonesField,
+                shownMilestones: hasShownMilestonesField ? migrated.shownMilestones || {} : null,
+              },
+              { replaceMode }
+            );
+          } else if (nextState && isPlainObject(nextState.shownMilestones)) {
+            writeSisterShownMilestones(migrated.shownMilestones || {});
+          }
+          // In Replace mode (.json backup restore), strictly use the backup file's dailyLogs/healthData
+          // without merging stale local device health telemetry on top.
+          return {
+            ...migrated,
+            dailyLogs: replaceMode
+              ? migrated.dailyLogs
+              : mergeLocalHealthFieldsIntoDailyLogs(migrated.dailyLogs, prev.dailyLogs),
+            healthData: replaceMode
+              ? migrated.healthData
+              : nextState?.healthData
+              ? migrated.healthData
+              : prev.healthData,
+            privacy: {
+              pinEnabled,
+              appPin: undefined,
+              pinHash: pinEnabled ? resolvedPinHash : undefined,
+              autoLockMinutes: normalizeAutoLockMinutes(
+                prev?.privacy?.autoLockMinutes ?? migratedPriv.autoLockMinutes
+              ),
+              hideFinancialAmounts: Boolean(migratedPriv.hideFinancialAmounts),
+              localOnlyMode: migratedPriv.localOnlyMode ?? true,
+              biometricEnabled: Boolean(prev?.privacy?.biometricEnabled),
+              biometricCredentialId: prev?.privacy?.biometricCredentialId,
+            },
+          };
+        });
+      } catch {
+        // Ignore malformed external/cloud snapshot payloads rather than crashing UI
+      }
+    },
+    []
+  );
 
   const resetAllData = useCallback(() => {
     clearMemoryTokens();
@@ -5807,8 +5854,7 @@ export function useJournalStore() {
 
     const harmonyMult =
       (hasSecretBuff(prev.cats, 'secret_crystal') ? 1.1 : 1) *
-      (hasSecretBuff(prev.cats, 'secret_harmony') ? 1.05 : 1) *
-      (hasSecretBuff(prev.cats, 'secret_harmony_twins') ? 1.05 : 1);
+      (hasSecretBuff(prev.cats, 'secret_harmony') ? 1.05 : 1);
     const activeBuddyFoodMult = hasSecretBuff(prev.cats, 'secret_active_buddy') ? 1.1 : 1;
 
     const creditGoalToTargetValue = (goal: Goal, metricValue: number) => {
@@ -6025,33 +6071,65 @@ export function useJournalStore() {
       }
     });
 
-    // Record synced baselines on the day log
+    // Record synced baselines on the day log while preserving manual user entries
+    const existingDayLog = nextDailyLogs[dateKey];
+    const existingSleepMins = resolveSleepMinutes(existingDayLog);
+    const isManualSleepLog =
+      existingDayLog.sleepDataSource === 'manual' ||
+      (existingSleepMins !== null &&
+        existingDayLog.sleepDataSource !== 'health_connect' &&
+        Boolean(existingDayLog.sleepSource) &&
+        !isHealthConnectSourceLabel(existingDayLog.sleepSource));
+    const isManualStepsLog =
+      existingDayLog.stepsDataSource === 'manual' &&
+      typeof existingDayLog.googleFitSteps === 'number' &&
+      existingDayLog.googleFitSteps > 0;
+    const isManualWorkoutLog =
+      existingDayLog.workoutDataSource === 'manual' &&
+      typeof existingDayLog.workoutMinutes === 'number' &&
+      existingDayLog.workoutMinutes > 0;
+
     nextDailyLogs[dateKey] = {
-      ...nextDailyLogs[dateKey],
+      ...existingDayLog,
       ...(typeof record.steps === 'number'
         ? {
-            googleFitSteps: Math.max(nextDailyLogs[dateKey].googleFitSteps || 0, record.steps),
+            ...(!isManualStepsLog
+              ? {
+                  googleFitSteps: Math.max(existingDayLog.googleFitSteps || 0, record.steps),
+                  stepsDataSource: 'health_connect' as const,
+                }
+              : {}),
             healthConnectSyncedSteps: Math.max(
-              nextDailyLogs[dateKey].healthConnectSyncedSteps || 0,
+              existingDayLog.healthConnectSyncedSteps || 0,
               record.steps
             ),
           }
         : {}),
       ...(recSleepMinutes !== null
         ? {
-            sleepMinutes: recSleepMinutes,
-            sleepHours: recSleepHours,
-            sleepQuality: record.sleepQuality || deriveSleepQuality(recSleepHours),
-            sleepSource: record.source || 'Health Connect',
+            ...(!isManualSleepLog
+              ? {
+                  sleepMinutes: recSleepMinutes,
+                  sleepHours: recSleepHours,
+                  sleepQuality: record.sleepQuality || deriveSleepQuality(recSleepHours),
+                  sleepSource: record.source || 'Health Connect',
+                  sleepDataSource: 'health_connect' as const,
+                }
+              : {}),
             healthConnectSyncedSleepMinutes: recSleepMinutes,
             healthConnectSyncedSleepHours: recSleepHours,
           }
         : {}),
       ...(typeof record.workoutMinutes === 'number'
         ? {
-            workoutMinutes: record.workoutMinutes,
-            workoutSessions: record.workoutSessions || 1,
-            workoutTypes: record.workoutTypes,
+            ...(!isManualWorkoutLog
+              ? {
+                  workoutMinutes: record.workoutMinutes,
+                  workoutSessions: record.workoutSessions || 1,
+                  workoutTypes: record.workoutTypes,
+                  workoutDataSource: 'health_connect' as const,
+                }
+              : {}),
             healthConnectSyncedWorkoutMinutes: record.workoutMinutes,
           }
         : {}),
@@ -6488,20 +6566,20 @@ export function useJournalStore() {
 
       setState((prev) => {
         const targetDate = dateKey || getLogicalTodayKey(prev.customDayStart);
-        const exactTodayRec = prev.healthData?.recordsByDate?.[targetDate];
-        const fallbackLatestRec = getLatestHealthRecordForDate(prev.healthData, targetDate).record;
-        const baseRec = exactTodayRec || (fallbackLatestRec?.date === targetDate ? fallbackLatestRec : null);
-        const dayLogSteps = prev.dailyLogs[targetDate]?.googleFitSteps;
+        const exactTodayRec = prev.healthData?.recordsByDate?.[targetDate] || null;
+        const todayLog = prev.dailyLogs[targetDate];
+        const dayLogSteps =
+          todayLog?.stepsDataSource !== 'manual' ? todayLog?.googleFitSteps : undefined;
         const resolvedSteps =
           typeof exactTodayRec?.steps === 'number' && exactTodayRec.steps > 0
             ? exactTodayRec.steps
             : typeof dayLogSteps === 'number' && dayLogSteps > 0
             ? dayLogSteps
-            : baseRec?.steps;
+            : undefined;
 
-        const record: HealthDailyRecord | null = baseRec
+        const record: HealthDailyRecord | null = exactTodayRec
           ? {
-              ...baseRec,
+              ...exactTodayRec,
               ...(typeof resolvedSteps === 'number' && resolvedSteps > 0
                 ? { steps: resolvedSteps }
                 : {}),
@@ -6510,13 +6588,13 @@ export function useJournalStore() {
           ? {
               date: targetDate,
               steps: resolvedSteps,
-              source: prev.dailyLogs[targetDate]?.healthConnectSource || 'Health Connect',
+              source: todayLog?.healthConnectSource || 'Health Connect',
               updatedAt:
-                prev.dailyLogs[targetDate]?.healthConnectUpdatedAt ||
+                todayLog?.healthConnectUpdatedAt ||
                 prev.healthData?.lastSyncedAt ||
                 new Date().toISOString(),
             }
-          : fallbackLatestRec || null;
+          : null;
 
         if (!record) return prev;
 
@@ -6974,97 +7052,112 @@ export function useJournalStore() {
     }));
   }, []);
 
-  const unlockFamilySecretCats = useCallback((secretIds: SecretCatId[]) => {
-    if (!secretIds || secretIds.length === 0) return;
-    if (!readIsProStored()) return;
-    let firstNewlyUnlocked: CompanionCat | null = null;
-    setState((prev) => {
-      const existingIds = new Set<string>(
-        prev.cats
-          .filter((c) => c.isSecret || Boolean(c.secretId))
-          .flatMap((c) => [c.secretId, c.id].filter((v): v is string => Boolean(v)))
-      );
-      const today = getLogicalTodayKey(prev.customDayStart);
-      const created: CompanionCat[] = [];
+  const unlockFamilySecretCats = useCallback(
+    (secretIds: SecretCatId[]) => {
+      if (!secretIds || secretIds.length === 0) return;
+      if (!readIsProStored()) return;
+      let createdBatch: CompanionCat[] = [];
+      setState((prev) => {
+        const existingIds = new Set<string>(
+          prev.cats
+            .filter((c) => c.isSecret || Boolean(c.secretId))
+            .flatMap((c) => [c.secretId, c.id].filter((v): v is string => Boolean(v)))
+        );
+        const today = getLogicalTodayKey(prev.customDayStart);
+        const created: CompanionCat[] = [];
 
-      for (const secretId of secretIds) {
-        if (existingIds.has(secretId)) continue;
-        const meta = SECRET_CAT_MAP[secretId];
-        if (!meta) continue;
-        const newCat: CompanionCat = {
-          id: meta.id,
-          name: meta.nameTh,
-          coat: meta.baseCoat,
-          dimension: meta.dimension,
-          goalId: `secret-${meta.id}`,
-          goalTitle: meta.titleTh,
-          unlocked: true,
-          unlockedAt: today,
-          xp: 0,
-          fullness: 100,
-          happiness: 100,
-          bodyScore: DEFAULT_CAT_BODY_SCORE,
-          mealsEaten: 0,
-          foodUnits: 0,
-          isSecret: true,
-          secretId: meta.id,
-          bondingXp: 0,
-          bondingLevel: 1,
-          createdAt: today,
+        for (const secretId of secretIds) {
+          if (existingIds.has(secretId)) continue;
+          const meta = SECRET_CAT_MAP[secretId];
+          if (!meta) continue;
+          const newCat: CompanionCat = {
+            id: meta.id,
+            name: meta.nameTh,
+            coat: meta.baseCoat,
+            dimension: meta.dimension,
+            goalId: `secret-${meta.id}`,
+            goalTitle: meta.titleTh,
+            unlocked: true,
+            unlockedAt: today,
+            xp: 0,
+            fullness: 100,
+            happiness: 100,
+            bodyScore: DEFAULT_CAT_BODY_SCORE,
+            mealsEaten: 0,
+            foodUnits: 0,
+            isSecret: true,
+            secretId: meta.id,
+            bondingXp: 0,
+            bondingLevel: 1,
+            createdAt: today,
+          };
+          existingIds.add(secretId);
+          created.push(newCat);
+        }
+
+        if (created.length === 0) return prev;
+        createdBatch = created;
+        return {
+          ...prev,
+          cats: [...prev.cats, ...created],
+          sharedTreats: (prev.sharedTreats ?? 0) + created.length * 30,
+          points: prev.points + created.length * 120,
         };
-        existingIds.add(secretId);
-        created.push(newCat);
-      }
-
-      if (created.length === 0) return prev;
-      firstNewlyUnlocked = created[0];
-      return {
-        ...prev,
-        cats: [...prev.cats, ...created],
-        sharedTreats: (prev.sharedTreats ?? 0) + created.length * 30,
-        points: prev.points + created.length * 120,
-      };
-    });
-    setTimeout(() => {
-      if (firstNewlyUnlocked) {
-        setRecentlyUnlockedSecretCat(firstNewlyUnlocked);
-      }
-    }, 0);
-  }, []);
+      });
+      setTimeout(() => {
+        if (createdBatch.length > 0) {
+          enqueueUnlockedSecretCats(createdBatch);
+        }
+      }, 0);
+    },
+    [enqueueUnlockedSecretCats]
+  );
 
   const syncProGiftCat = useCallback((isProActive: boolean) => {
     setState((prev) => {
-      const existingIdx = prev.cats.findIndex(
-        (c) => c.secretId === 'secret_crystal' || c.id === 'secret_crystal'
-      );
+      const meta = SECRET_CAT_MAP.secret_crystal;
+      const canonicalName = meta?.nameTh || 'น้องคริสตัล';
+      const matchingIndices: number[] = [];
+      prev.cats.forEach((c, idx) => {
+        if (c.secretId === 'secret_crystal' || c.id === 'secret_crystal') {
+          matchingIndices.push(idx);
+        }
+      });
+
       if (isProActive) {
-        if (existingIdx >= 0) {
-          const existing = prev.cats[existingIdx];
-          const needsNameFix = existing.name === 'น้องคริสตัล';
+        if (matchingIndices.length > 0) {
+          const primaryIdx = matchingIndices[0];
+          const existing = prev.cats[primaryIdx];
+          const needsNameSync = existing.name === 'คริสตัล';
+          const hasDuplicates = matchingIndices.length > 1;
           if (
             existing.unlocked &&
             existing.isSecret &&
             existing.secretId === 'secret_crystal' &&
-            !needsNameFix
+            !needsNameSync &&
+            !hasDuplicates
           ) {
             return prev;
           }
-          const updatedCats = [...prev.cats];
-          updatedCats[existingIdx] = {
+          const updatedPrimary: CompanionCat = {
             ...existing,
-            name: needsNameFix ? 'คริสตัล' : existing.name,
+            id: 'secret_crystal',
+            name: needsNameSync ? canonicalName : existing.name,
             unlocked: true,
             isSecret: true,
             secretId: 'secret_crystal',
           };
-          return { ...prev, cats: updatedCats };
+          const dedupedCats = prev.cats.filter(
+            (_, idx) => idx === primaryIdx || !matchingIndices.includes(idx)
+          );
+          dedupedCats[primaryIdx] = updatedPrimary;
+          return { ...prev, cats: dedupedCats };
         }
-        const meta = SECRET_CAT_MAP.secret_crystal;
         if (!meta) return prev;
         const today = getLogicalTodayKey(prev.customDayStart);
         const crystalCat: CompanionCat = {
           id: meta.id,
-          name: meta.nameTh,
+          name: canonicalName,
           coat: meta.baseCoat,
           dimension: meta.dimension,
           goalId: `secret-${meta.id}`,
@@ -7090,7 +7183,7 @@ export function useJournalStore() {
       }
 
       // Free tier: ensure Pro gift cat is locked (not in unlocked cats list)
-      if (existingIdx < 0) return prev;
+      if (matchingIndices.length === 0) return prev;
       return {
         ...prev,
         cats: prev.cats.filter(

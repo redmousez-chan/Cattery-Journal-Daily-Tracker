@@ -57,26 +57,26 @@ export const NewCatRevealModal: React.FC<NewCatRevealModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto"
       role="dialog"
       aria-modal="true"
       aria-labelledby="cat-reveal-title"
     >
-      <div className="relative w-full max-w-sm bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/15 rounded-3xl p-6 text-center space-y-4 shadow-2xl overflow-hidden">
+      <div className="my-auto relative w-full max-w-sm max-h-[85dvh] overflow-y-auto overscroll-contain bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/15 rounded-3xl p-4 sm:p-5 pb-safe text-center space-y-3 shadow-2xl">
         {/* Close button */}
         <button
           type="button"
           onClick={onClose}
           aria-label={isEn ? 'Close' : 'ปิดหน้าต่าง'}
-          className="absolute top-3.5 right-3.5 w-9 h-9 rounded-xl flex items-center justify-center text-[#5E6B63] dark:text-[#98A69D] hover:bg-black/5 dark:hover:bg-white/10 transition-colors"
+          className="absolute top-3 right-3 z-20 w-8 h-8 rounded-xl flex items-center justify-center text-[#5E6B63] dark:text-[#98A69D] hover:bg-black/5 dark:hover:bg-white/10 transition-colors"
         >
           <X className="w-4 h-4" />
         </button>
 
         {/* Top Kicker */}
-        <div className="inline-flex items-center justify-center gap-1.5 text-xs font-semibold text-[#2F6B4F] dark:text-[#7AC49D]">
-          <Sparkles className="w-3.5 h-3.5 shrink-0" />
-          <span>
+        <div className="flex items-start justify-center gap-1.5 px-8 pt-0.5 text-xs font-semibold text-[#2F6B4F] dark:text-[#7AC49D] leading-snug">
+          <Sparkles className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+          <span className="min-w-0 text-balance break-words">
             {phase === 'sealed'
               ? isEn
                 ? 'First Check-in Complete!'
@@ -92,19 +92,19 @@ export const NewCatRevealModal: React.FC<NewCatRevealModalProps> = ({
         </div>
 
         {/* Interactive Unboxing / Reveal Stage */}
-        <div className="relative rounded-2xl overflow-hidden bujo-dots bg-[#FAF6EC] dark:bg-[#111A15] border border-black/8 dark:border-white/10 min-h-[196px] flex flex-col items-center justify-center p-5">
+        <div className="relative rounded-2xl overflow-hidden bujo-dots bg-[#FAF6EC] dark:bg-[#111A15] border border-black/8 dark:border-white/10 min-h-[152px] flex flex-col items-center justify-center p-3.5">
           {phase === 'sealed' ? (
             <button
               type="button"
               onClick={() => setPhase('revealed')}
-              className="group flex flex-col items-center justify-center gap-2.5 focus:outline-none cursor-pointer"
+              className="group flex flex-col items-center justify-center gap-2 focus:outline-none cursor-pointer"
               aria-label={isEn ? 'Open mystery box now' : 'เปิดกล่องปริศนาเลย'}
             >
               <div className="mystery-box-wiggle relative flex items-center justify-center">
                 {/* Tactile Cattery Adoption Mystery Box SVG */}
                 <svg
-                  width="124"
-                  height="118"
+                  width="104"
+                  height="98"
                   viewBox="0 0 124 118"
                   fill="none"
                   aria-hidden="true"
@@ -188,31 +188,31 @@ export const NewCatRevealModal: React.FC<NewCatRevealModalProps> = ({
               {/* Celebration pulse ring + floating sparkles */}
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute w-36 h-36 rounded-full border-2 border-amber-400/70 reveal-ring-pulse"
+                className="pointer-events-none absolute w-28 h-28 rounded-full border-2 border-amber-400/70 reveal-ring-pulse"
               />
               <span
                 aria-hidden="true"
-                className="pointer-events-none absolute top-4 left-6 text-lg sparkle-burst"
+                className="pointer-events-none absolute top-3 left-5 text-base sparkle-burst"
               >
                 ✨
               </span>
               <span
                 aria-hidden="true"
-                className="pointer-events-none absolute top-5 right-7 text-base sparkle-burst"
+                className="pointer-events-none absolute top-3.5 right-6 text-sm sparkle-burst"
                 style={{ animationDelay: '0.12s' }}
               >
                 🎉
               </span>
               <span
                 aria-hidden="true"
-                className="pointer-events-none absolute bottom-5 left-9 text-sm sparkle-burst"
+                className="pointer-events-none absolute bottom-3.5 left-8 text-xs sparkle-burst"
                 style={{ animationDelay: '0.2s' }}
               >
                 💛
               </span>
               <span
                 aria-hidden="true"
-                className="pointer-events-none absolute bottom-6 right-9 text-base sparkle-burst"
+                className="pointer-events-none absolute bottom-4 right-8 text-sm sparkle-burst"
                 style={{ animationDelay: '0.26s' }}
               >
                 ✨
@@ -226,7 +226,7 @@ export const NewCatRevealModal: React.FC<NewCatRevealModalProps> = ({
                   progressPercent={0}
                   animState="happy"
                   variantSeed={cat.id}
-                  size={146}
+                  size={122}
                 />
               </div>
             </>
@@ -235,7 +235,7 @@ export const NewCatRevealModal: React.FC<NewCatRevealModalProps> = ({
 
         {/* Cat Details */}
         {phase === 'sealed' ? (
-          <div className="space-y-2 py-1">
+          <div className="space-y-1.5 py-0.5">
             {resolvedGoalTitle ? (
               <>
                 <div className="flex justify-center">
@@ -272,7 +272,7 @@ export const NewCatRevealModal: React.FC<NewCatRevealModalProps> = ({
             <div className="space-y-1">
               <h3
                 id="cat-reveal-title"
-                className="text-xl font-bold text-[#1A2620] dark:text-white text-balance"
+                className="text-lg sm:text-xl font-bold text-[#1A2620] dark:text-white text-balance leading-tight"
               >
                 {isEn ? `Welcome ${cat.name}!` : `ยินดีต้อนรับ "${cat.name}"!`}
               </h3>
@@ -295,12 +295,12 @@ export const NewCatRevealModal: React.FC<NewCatRevealModalProps> = ({
               )}
             </div>
 
-            <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/[0.04] border border-black/8 dark:border-white/10 px-3.5 py-2.5 text-xs text-[#425249] dark:text-[#C5D1CA] leading-relaxed">
+            <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/[0.04] border border-black/8 dark:border-white/10 px-3 py-2 text-xs text-[#425249] dark:text-[#C5D1CA] leading-relaxed">
               {isEn ? coatMeta.taglineEn : coatMeta.taglineTh}
             </div>
 
             {cat.isFamilyPark ? (
-              <div className="space-y-1.5">
+              <div className="space-y-1">
                 {typeof fishBonus === 'number' && fishBonus > 0 && (
                   <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/14 border border-amber-500/25 text-xs font-bold text-[#A55A18] dark:text-[#F4C47C]">
                     <span aria-hidden="true">🐟</span>
@@ -311,7 +311,7 @@ export const NewCatRevealModal: React.FC<NewCatRevealModalProps> = ({
                     </span>
                   </div>
                 )}
-                <p className="text-xs text-[#C26D27] dark:text-[#F0B46C] font-medium">
+                <p className="text-xs text-[#C26D27] dark:text-[#F0B46C] font-medium leading-snug">
                   {isEn
                     ? 'Arrived in your Public Family Cat Park! Go say hi & give treats.'
                     : 'เข้ามาวิ่งเล่นในสวนแมวส่วนกลางแล้วค่ะ ไปทักทายและให้ขนมกันนะคะ'}
@@ -337,7 +337,7 @@ export const NewCatRevealModal: React.FC<NewCatRevealModalProps> = ({
 
         {/* Footer Actions */}
         {phase === 'revealed' && (
-          <div className="flex items-center gap-2 pt-1">
+          <div className="flex items-center gap-2 pt-0.5">
             {onShare && (
               <button
                 type="button"

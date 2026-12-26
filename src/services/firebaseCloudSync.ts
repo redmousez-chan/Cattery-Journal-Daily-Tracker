@@ -32,6 +32,7 @@ import {
   type Unsubscribe,
 } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
+import { suppressAutoLockTemporarily } from './appPinStorage';
 import type { AppState } from '../types/journal';
 import {
   hashAppPinSync,
@@ -905,6 +906,7 @@ export async function signInCloudGoogle(_options?: {
 
   // 1. Native Android / iOS (Capacitor): use @capacitor-firebase/authentication with classic Google Sign-In (useCredentialManager: false) + Firebase Web SDK signInWithCredential
   if (isCapacitorNativePlatform()) {
+    suppressAutoLockTemporarily(45_000);
     try {
       const result = await FirebaseAuthentication.signInWithGoogle({
         useCredentialManager: false,
@@ -954,6 +956,8 @@ export async function signInCloudGoogle(_options?: {
         throw cancelErr;
       }
       throw err;
+    } finally {
+      suppressAutoLockTemporarily(3_000);
     }
   }
 
@@ -965,16 +969,21 @@ export async function signInCloudGoogle(_options?: {
     include_granted_scopes: 'true',
   });
 
-  const result = await signInWithPopup(auth, provider);
-  const credential = GoogleAuthProvider.credentialFromResult(result);
-  if (credential?.accessToken) {
-    setCachedCloudDriveAccessToken(credential.accessToken);
+  suppressAutoLockTemporarily(45_000);
+  try {
+    const result = await signInWithPopup(auth, provider);
+    const credential = GoogleAuthProvider.credentialFromResult(result);
+    if (credential?.accessToken) {
+      setCachedCloudDriveAccessToken(credential.accessToken);
+    }
+    const profile = toCloudUserProfile(result.user);
+    if (!profile) {
+      throw new Error('Could not complete Google Sign-In.');
+    }
+    return profile;
+  } finally {
+    suppressAutoLockTemporarily(3_000);
   }
-  const profile = toCloudUserProfile(result.user);
-  if (!profile) {
-    throw new Error('Could not complete Google Sign-In.');
-  }
-  return profile;
 }
 
 export async function signOutCloud(): Promise<void> {

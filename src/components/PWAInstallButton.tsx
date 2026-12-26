@@ -80,11 +80,11 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
 
       {showManualGuide && (
         <div
-          className="fixed inset-0 z-[80] flex items-center justify-center bg-black/50 backdrop-blur-xs p-4"
+          className="fixed inset-0 z-[80] flex items-center justify-center bg-black/50 backdrop-blur-xs p-4 overflow-y-auto"
           onClick={() => setShowManualGuide(false)}
         >
           <div
-            className="w-full max-w-sm rounded-2xl border border-[#E5E0D5] dark:border-[#24322B] bg-[#FAF8F4] dark:bg-[#111A16] p-5 shadow-2xl space-y-3"
+            className="my-auto w-full max-w-sm max-h-[85dvh] overflow-y-auto overscroll-contain pb-safe rounded-2xl border border-[#E5E0D5] dark:border-[#24322B] bg-[#FAF8F4] dark:bg-[#111A16] p-5 shadow-2xl space-y-3"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between gap-2">
