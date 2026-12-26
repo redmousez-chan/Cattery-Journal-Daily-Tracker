@@ -13,6 +13,11 @@ import {
 } from './FirstTimeFontSizeModal';
 import { resetAllPageTips } from '../utils/pageTips';
 import {
+  blobToBase64Data,
+  buildJournalPdfReportBlob,
+  buildPrintableHtmlReport,
+} from '../utils/reportExport';
+import {
   ArrowDown,
   ArrowLeft,
   ArrowUp,
@@ -406,23 +411,37 @@ export type SettingsTab =
   | 'about';
 
 function triggerDownload(blob: Blob, filename: string) {
+  if (
+    typeof document === 'undefined' ||
+    typeof URL === 'undefined' ||
+    typeof URL.createObjectURL !== 'function'
+  ) {
+    throw new Error('Browser download API is unavailable in this environment');
+  }
   const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  a.rel = 'noopener';
-  a.style.display = 'none';
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  window.setTimeout(() => {
-    URL.revokeObjectURL(url);
-  }, 1500);
+  try {
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.rel = 'noopener';
+    a.style.display = 'none';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+  } finally {
+    window.setTimeout(() => {
+      try {
+        URL.revokeObjectURL(url);
+      } catch {
+        // Ignore revoke errors
+      }
+    }, 1500);
+  }
 }
 
 function escapeCsvCell(val: string | number | undefined): string {
   const str = String(val ?? '');
-  if (str.includes(',') || str.includes('"') || str.includes('\n')) {
+  if (str.includes(',') || str.includes('"') || str.includes('\n') || str.includes('\r')) {
     return `"${str.replace(/"/g, '""')}"`;
   }
   return str;
@@ -594,6 +613,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
   >(null);
   const [backupPass, setBackupPass] = useState('');
   const [backupBusy, setBackupBusy] = useState(false);
+  const [exportingFormat, setExportingFormat] = useState<'json' | 'csv' | 'pdf' | 'md' | null>(null);
   const [statusMsg, setStatusMsg] = useState('');
   const [confirmReset, setConfirmReset] = useState(false);
   const [biometricSupported, setBiometricSupported] = useState<boolean | null>(null);
@@ -2008,25 +2028,35 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
   const buildSanitizedBackupPayload = () => buildSafeBackupPayload(state);
 
   const saveOrShareBackupFile = async (options: {
-    content: string;
+    content?: string;
+    blob?: Blob;
     filename: string;
     mimeType?: string;
+    pickerDescription?: string;
+    pickerExtensions?: string[];
     title: string;
     dialogTitle: string;
     text: string;
-  }): Promise<'shared' | 'saved_picker' | 'downloaded' | 'cancelled'> => {
-    const mimeType = options.mimeType || 'application/json;charset=utf-8';
+  }): Promise<'shared' | 'saved_documents' | 'saved_picker' | 'downloaded' | 'cancelled'> => {
+    const mimeType = options.mimeType || options.blob?.type || 'application/json;charset=utf-8';
+    const baseMimeType = mimeType.split(';')[0].trim() || 'application/octet-stream';
+    const isBinaryBlob = Boolean(options.blob);
 
     // 1. Native Android / iOS (Capacitor): write to Cache via @capacitor/filesystem then open @capacitor/share
     if (Capacitor.isNativePlatform()) {
       const cachePath = `backups/${options.filename}`;
+      const writePayload = isBinaryBlob
+        ? await blobToBase64Data(options.blob!)
+        : options.content ?? '';
+
       const writeRes = await Filesystem.writeFile({
         path: cachePath,
-        data: options.content,
+        data: writePayload,
         directory: Directory.Cache,
-        encoding: Encoding.UTF8,
+        ...(isBinaryBlob ? {} : { encoding: Encoding.UTF8 }),
         recursive: true,
       });
+
       let fileUri = writeRes.uri;
       try {
         const uriRes = await Filesystem.getUri({
@@ -2037,6 +2067,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
       } catch {
         // Fall back to writeRes.uri
       }
+
       try {
         await Share.share({
           title: options.title,
@@ -2050,25 +2081,38 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
         if (/cancel|dismiss|abort/i.test(errMsg)) {
           return 'cancelled';
         }
-        // Fallback: save directly to Documents directory if Share sheet is unavailable
+        // Fallback: save directly to Documents/CatteryJournal if Share sheet is unavailable
+        try {
+          await Filesystem.requestPermissions();
+        } catch {
+          // Android 13+ scoped storage may not require legacy permission
+        }
         await Filesystem.writeFile({
           path: `CatteryJournal/${options.filename}`,
-          data: options.content,
+          data: writePayload,
           directory: Directory.Documents,
-          encoding: Encoding.UTF8,
+          ...(isBinaryBlob ? {} : { encoding: Encoding.UTF8 }),
           recursive: true,
         });
-        return 'saved_picker';
+        return 'saved_documents';
       }
     }
 
-    // 2. Web: File System Access API (Desktop Chrome/Edge) -> Blob + <a download> fallback
-    const blob = new Blob([options.content], { type: mimeType });
+    // 2. Web: File System Access API (Desktop Chrome/Edge) -> Web Share (in-app WebView) -> Blob + <a download>
+    const blob = options.blob || new Blob([options.content ?? ''], { type: mimeType });
+    const extMatch = options.filename.match(/(\.[a-z0-9]+)$/i);
+    const pickerExtensions =
+      options.pickerExtensions && options.pickerExtensions.length > 0
+        ? options.pickerExtensions
+        : extMatch
+        ? [extMatch[1].toLowerCase()]
+        : undefined;
+
     try {
       const win = window as unknown as {
         showSaveFilePicker?: (opts: {
           suggestedName: string;
-          types: Array<{ description: string; accept: Record<string, string[]> }>;
+          types?: Array<{ description: string; accept: Record<string, string[]> }>;
         }) => Promise<{
           createWritable: () => Promise<{
             write: (data: Blob) => Promise<void>;
@@ -2076,13 +2120,13 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
           }>;
         }>;
       };
-      if (win.showSaveFilePicker && mimeType.includes('json')) {
+      if (win.showSaveFilePicker && pickerExtensions) {
         const handle = await win.showSaveFilePicker({
           suggestedName: options.filename,
           types: [
             {
-              description: 'Cattery Journal Backup (.json)',
-              accept: { 'application/json': ['.json'] },
+              description: options.pickerDescription || options.title,
+              accept: { [baseMimeType]: pickerExtensions },
             },
           ],
         });
@@ -2093,22 +2137,84 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
       }
     } catch (err: any) {
       if (err?.name === 'AbortError') return 'cancelled';
-      // Cross-origin iframes or unsupported environments cleanly fall back to Blob download
+      // Cross-origin iframes or unsupported environments cleanly fall back below
+    }
+
+    // Detect non-Capacitor embedded WebViews (LINE, Facebook, Android in-app WebView)
+    // where blob: <a download> is silently blocked by the container.
+    const ua = typeof navigator !== 'undefined' ? navigator.userAgent || '' : '';
+    const isEmbeddedWebView =
+      /\bwv\b|;\s*wv\)|Line\/|FBAN|FBAV|Instagram|MicroMessenger/i.test(ua);
+
+    if (isEmbeddedWebView) {
+      try {
+        if (typeof File !== 'undefined' && typeof navigator !== 'undefined' && navigator.share) {
+          const shareFile = new File([blob], options.filename, { type: baseMimeType });
+          const navAny = navigator as Navigator & {
+            canShare?: (data: { files?: File[] }) => boolean;
+          };
+          if (!navAny.canShare || navAny.canShare({ files: [shareFile] })) {
+            await navigator.share({
+              files: [shareFile],
+              title: options.title,
+              text: options.text,
+            });
+            return 'shared';
+          }
+        }
+      } catch (webShareErr: any) {
+        if (webShareErr?.name === 'AbortError') return 'cancelled';
+      }
+      throw new Error(
+        isEn
+          ? 'This in-app browser does not support saving files directly. Please open Cattery Journal in Chrome or Safari and try again.'
+          : 'เบราว์เซอร์ภายในแอปนี้ไม่รองรับการบันทึกไฟล์ลงเครื่องโดยตรง กรุณาเปิดผ่าน Chrome หรือ Safari แล้วลองใหม่อีกครั้งค่ะ'
+      );
     }
 
     triggerDownload(blob, options.filename);
     return 'downloaded';
   };
 
+  const formatExportOutcomeMessage = (
+    outcome: 'shared' | 'saved_documents' | 'saved_picker' | 'downloaded',
+    filename: string,
+    labelTh: string,
+    labelEn: string
+  ): string => {
+    if (outcome === 'shared') {
+      return isEn
+        ? `${labelEn} (${filename}) is ready to save or share.`
+        : `บันทึก/แชร์${labelTh} (${filename}) เรียบร้อยแล้ว`;
+    }
+    if (outcome === 'saved_documents') {
+      return isEn
+        ? `Saved ${labelEn} to Documents/CatteryJournal/${filename}.`
+        : `บันทึก${labelTh}ไว้ที่ Documents/CatteryJournal/${filename} เรียบร้อยแล้ว`;
+    }
+    if (outcome === 'saved_picker') {
+      return isEn
+        ? `Saved ${labelEn} (${filename}) to your device.`
+        : `บันทึก${labelTh} (${filename}) ลงเครื่องเรียบร้อยแล้ว`;
+    }
+    return isEn
+      ? `Downloaded ${labelEn} (${filename}) successfully.`
+      : `ดาวน์โหลด${labelTh} (${filename}) เรียบร้อยแล้ว`;
+  };
+
   const handleExportPlainJson = async () => {
-    if (backupBusy) return;
+    if (backupBusy || exportingFormat) return;
     setBackupBusy(true);
+    setExportingFormat('json');
     try {
       const filename = `cattery-journal-export-${getLogicalTodayKey(state.customDayStart)}.json`;
       const jsonString = JSON.stringify(buildSanitizedBackupPayload(), null, 2);
       const outcome = await saveOrShareBackupFile({
         content: jsonString,
         filename,
+        mimeType: 'application/json;charset=utf-8',
+        pickerDescription: 'Cattery Journal Backup (.json)',
+        pickerExtensions: ['.json'],
         title: isEn ? 'Cattery Journal Backup (.json)' : 'ไฟล์สำรองข้อมูล Cattery Journal (.json)',
         dialogTitle: isEn ? 'Save or Share Backup (.json)' : 'บันทึกหรือแชร์ไฟล์สำรอง (.json)',
         text: isEn
@@ -2116,18 +2222,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
           : `ไฟล์สำรองข้อมูล ${filename}`,
       });
       if (outcome === 'cancelled') return;
-      const msg =
-        outcome === 'shared'
-          ? isEn
-            ? `Backup file (${filename}) is ready to save or share.`
-            : `บันทึก/แชร์ไฟล์สำรอง (${filename}) เรียบร้อยแล้ว`
-          : outcome === 'saved_picker'
-          ? isEn
-            ? `Saved backup file (${filename}) successfully.`
-            : `บันทึกไฟล์สำรอง (${filename}) ลงเครื่องเรียบร้อยแล้ว`
-          : isEn
-          ? `Downloaded backup file (${filename}) successfully.`
-          : `บันทึกไฟล์สำรอง (${filename}) เรียบร้อยแล้ว`;
+      const msg = formatExportOutcomeMessage(outcome, filename, 'ไฟล์สำรอง', 'backup file');
       notify(msg);
       onActionToast?.(
         isEn ? 'Backup File Saved' : 'บันทึก/แชร์ไฟล์สำรองเรียบร้อยแล้ว',
@@ -2148,125 +2243,305 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
       );
     } finally {
       setBackupBusy(false);
+      setExportingFormat(null);
     }
   };
 
-  const handleExportCsv = () => {
-    const lines: string[] = [];
-    lines.push(['Section', 'Date', 'Type/Dimension', 'Title/Topic', 'Detail/Amount', 'Status/Notes'].join(','));
+  const handleExportCsv = async () => {
+    if (backupBusy || exportingFormat) return;
+    setExportingFormat('csv');
+    try {
+      const dateKey = getLogicalTodayKey(state.customDayStart);
+      const lines: string[] = [];
+      lines.push(['Section', 'Date', 'Type/Dimension', 'Title/Topic', 'Detail/Amount', 'Status/Notes'].join(','));
 
-    state.goals.forEach((g) => {
-      lines.push(
-        [
-          'Goal',
-          g.targetDate,
-          g.dimension,
-          g.title,
-          `${g.currentProgress}/${g.totalTarget} ${g.unit}`,
-          g.actionPlanTitle,
-        ]
-          .map(escapeCsvCell)
-          .join(',')
-      );
-    });
-
-    state.bujoEntries.forEach((e) => {
-      lines.push(
-        [
-          'Note/Journal',
-          e.date,
-          `${e.type} (${getFolderLabel(e.folder || 'หน้าหลัก', state.language)})`,
-          e.topic,
-          e.content,
-          `${e.status}${
-            e.reminderEnabled
-              ? ` · ${isEn ? 'Reminder' : 'เตือน'} ${e.reminderDate || e.date} ${e.reminderTime || '09:00'}`
-              : ''
-          }`,
-        ]
-          .map(escapeCsvCell)
-          .join(',')
-      );
-    });
-
-    state.transactions.forEach((tx) => {
-      lines.push(
-        [
-          'Finance',
-          tx.date,
-          tx.type,
-          getFinanceCategoryLabel(tx.category, state.language),
-          tx.amount,
-          tx.note,
-        ]
-          .map(escapeCsvCell)
-          .join(',')
-      );
-    });
-
-    Object.values(state.dailyLogs).forEach((log) => {
-      const logSleepMins = resolveSleepMinutes(log);
-      if (log.moodScore || logSleepMins !== null) {
+      state.goals.forEach((g) => {
         lines.push(
           [
-            'Mood/Sleep',
-            log.date,
-            `Mood ${log.moodScore || '-'}/5`,
-            log.moodTags.join(' / '),
-            logSleepMins !== null
-              ? `${isEn ? 'Sleep' : 'นอน'} ${formatSleepDuration(logSleepMins, isEn)}`
-              : 'Sleep -',
-            log.moodReason || log.bedtimeStory || '',
+            'Goal',
+            g.targetDate,
+            g.dimension,
+            g.title,
+            `${g.currentProgress}/${g.totalTarget} ${g.unit}`,
+            g.actionPlanTitle,
           ]
             .map(escapeCsvCell)
             .join(',')
         );
-      }
-    });
+      });
 
-    const csvContent = `\uFEFF${lines.join('\n')}`;
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8' });
-    triggerDownload(blob, `cattery-journal-report-${getLogicalTodayKey(state.customDayStart)}.csv`);
-    notify(isEn ? 'Exported CSV spreadsheet file.' : 'ส่งออกไฟล์ตาราง CSV (เปิดใน Excel ได้ทันที) แล้ว');
+      state.bujoEntries.forEach((e) => {
+        lines.push(
+          [
+            'Note/Journal',
+            e.date,
+            `${e.type} (${getFolderLabel(e.folder || 'หน้าหลัก', state.language)})`,
+            e.topic,
+            e.content,
+            `${e.status}${
+              e.reminderEnabled
+                ? ` · ${isEn ? 'Reminder' : 'เตือน'} ${e.reminderDate || e.date} ${e.reminderTime || '09:00'}`
+                : ''
+            }`,
+          ]
+            .map(escapeCsvCell)
+            .join(',')
+        );
+      });
+
+      state.transactions.forEach((tx) => {
+        lines.push(
+          [
+            'Finance',
+            tx.date,
+            tx.type,
+            getFinanceCategoryLabel(tx.category, state.language),
+            tx.amount,
+            tx.note,
+          ]
+            .map(escapeCsvCell)
+            .join(',')
+        );
+      });
+
+      Object.values(state.dailyLogs).forEach((log) => {
+        const logSleepMins = resolveSleepMinutes(log);
+        if (log.moodScore || logSleepMins !== null) {
+          lines.push(
+            [
+              'Mood/Sleep',
+              log.date,
+              `Mood ${log.moodScore || '-'}/5`,
+              log.moodTags.join(' / '),
+              logSleepMins !== null
+                ? `${isEn ? 'Sleep' : 'นอน'} ${formatSleepDuration(logSleepMins, isEn)}`
+                : 'Sleep -',
+              log.moodReason || log.bedtimeStory || '',
+            ]
+              .map(escapeCsvCell)
+              .join(',')
+          );
+        }
+      });
+
+      // UTF-8 BOM (\uFEFF) ensures Microsoft Excel opens Thai characters cleanly
+      const csvContent = `\uFEFF${lines.join('\r\n')}`;
+      const filename = `cattery-journal-report-${dateKey}.csv`;
+      const outcome = await saveOrShareBackupFile({
+        content: csvContent,
+        filename,
+        mimeType: 'text/csv;charset=utf-8',
+        pickerDescription: 'CSV Spreadsheet (.csv)',
+        pickerExtensions: ['.csv'],
+        title: isEn ? 'Cattery Journal CSV Report (.csv)' : 'รายงานตาราง Cattery Journal (.csv)',
+        dialogTitle: isEn ? 'Save or Share CSV (.csv)' : 'บันทึกหรือแชร์ไฟล์ CSV (.csv)',
+        text: isEn ? `CSV spreadsheet ${filename}` : `ไฟล์ตาราง Excel ${filename}`,
+      });
+
+      if (outcome === 'cancelled') return;
+
+      const msg = formatExportOutcomeMessage(
+        outcome,
+        filename,
+        'ไฟล์ตาราง CSV (เปิดใน Excel ได้ทันที)',
+        'CSV spreadsheet'
+      );
+      notify(msg);
+      onActionToast?.(
+        isEn ? 'CSV File Saved' : 'ส่งออกไฟล์ CSV สำเร็จ',
+        msg
+      );
+    } catch (err: any) {
+      console.error('[CatteryExport] Export CSV failed:', err);
+      const errMsg = toFriendlySettingsError(
+        err,
+        'ไม่สามารถบันทึกไฟล์ CSV ได้ในสภาพแวดล้อมนี้ กรุณาลองใหม่อีกครั้งหรือเปิดผ่าน Chrome / Safari ค่ะ',
+        'Could not save the CSV file in this environment. Please try again or open in Chrome / Safari.',
+        isEn
+      );
+      notify(errMsg);
+      onActionToast?.(
+        isEn ? 'CSV Export Failed' : 'ส่งออกไฟล์ CSV ไม่สำเร็จ',
+        errMsg
+      );
+    } finally {
+      setExportingFormat(null);
+    }
   };
 
-  const handleExportMarkdown = () => {
-    const md: string[] = [];
-    md.push(`# Cattery Journal - Daily Trackers Export (${getLogicalTodayKey(state.customDayStart)})\n`);
+  const handleExportMarkdown = async () => {
+    if (backupBusy || exportingFormat) return;
+    setExportingFormat('md');
+    try {
+      const dateKey = getLogicalTodayKey(state.customDayStart);
+      const md: string[] = [];
+      md.push(`# Cattery Journal - Daily Trackers Export (${dateKey})\n`);
 
-    md.push(`## Goals (${state.goals.length})`);
-    state.goals.forEach((g) => {
-      const pct = getGoalProgressPercent(g);
-      md.push(`- **${g.title}** [${g.dimension}] — ${g.currentProgress}/${g.totalTarget} ${g.unit} (${pct}%)`);
-    });
-
-    md.push(`\n## Companion Cats (${state.cats.length})`);
-    state.cats.forEach((c) => {
-      md.push(`- **${c.name}** (${c.coat}) — Unlocked: ${c.unlocked ? 'Yes' : 'Mystery'}, XP: ${c.xp}`);
-    });
-
-    md.push(`\n## Notes & Bullet Journal (${state.bujoEntries.length})`);
-    const byFolder = new Map<string, typeof state.bujoEntries>();
-    state.bujoEntries.forEach((e) => {
-      const folder = e.folder || 'หน้าหลัก';
-      const arr = byFolder.get(folder) || [];
-      arr.push(e);
-      byFolder.set(folder, arr);
-    });
-    byFolder.forEach((items, folder) => {
-      md.push(`\n### Folder: ${folder}`);
-      items.forEach((e) => {
-        const mark = e.status === 'done' ? 'x' : ' ';
-        const reminder = e.reminderEnabled
-          ? ` _(Reminder: ${e.reminderDate || e.date} ${e.reminderTime || '09:00'})_`
-          : '';
-        md.push(`- [${mark}] **${e.date}** [${e.topic}] ${e.content}${reminder}`);
+      md.push(`## Goals (${state.goals.length})`);
+      state.goals.forEach((g) => {
+        const pct = getGoalProgressPercent(g);
+        md.push(`- **${g.title}** [${g.dimension}] — ${g.currentProgress}/${g.totalTarget} ${g.unit} (${pct}%)`);
       });
-    });
 
-    const blob = new Blob([md.join('\n')], { type: 'text/markdown;charset=utf-8' });
-    triggerDownload(blob, `cattery-journal-notes-${getLogicalTodayKey(state.customDayStart)}.md`);
-    notify(isEn ? 'Exported Markdown notes (.md).' : 'ส่งออกไฟล์สมุดบันทึก Markdown (.md) แล้ว');
+      md.push(`\n## Companion Cats (${state.cats.length})`);
+      state.cats.forEach((c) => {
+        md.push(`- **${c.name}** (${c.coat}) — Unlocked: ${c.unlocked ? 'Yes' : 'Mystery'}, XP: ${c.xp}`);
+      });
+
+      md.push(`\n## Notes & Bullet Journal (${state.bujoEntries.length})`);
+      const byFolder = new Map<string, typeof state.bujoEntries>();
+      state.bujoEntries.forEach((e) => {
+        const folder = e.folder || 'หน้าหลัก';
+        const arr = byFolder.get(folder) || [];
+        arr.push(e);
+        byFolder.set(folder, arr);
+      });
+      byFolder.forEach((items, folder) => {
+        md.push(`\n### Folder: ${folder}`);
+        items.forEach((e) => {
+          const mark = e.status === 'done' ? 'x' : ' ';
+          const reminder = e.reminderEnabled
+            ? ` _(Reminder: ${e.reminderDate || e.date} ${e.reminderTime || '09:00'})_`
+            : '';
+          md.push(`- [${mark}] **${e.date}** [${e.topic}] ${e.content}${reminder}`);
+        });
+      });
+
+      const filename = `cattery-journal-notes-${dateKey}.md`;
+      const outcome = await saveOrShareBackupFile({
+        content: md.join('\n'),
+        filename,
+        mimeType: 'text/markdown;charset=utf-8',
+        pickerDescription: 'Markdown Notes (.md)',
+        pickerExtensions: ['.md'],
+        title: isEn ? 'Cattery Journal Notes (.md)' : 'สมุดบันทึก Markdown Cattery Journal (.md)',
+        dialogTitle: isEn ? 'Save or Share Markdown (.md)' : 'บันทึกหรือแชร์ไฟล์ Markdown (.md)',
+        text: isEn ? `Markdown notes ${filename}` : `ไฟล์สมุดบันทึก Markdown ${filename}`,
+      });
+
+      if (outcome === 'cancelled') return;
+
+      const msg = formatExportOutcomeMessage(
+        outcome,
+        filename,
+        'ไฟล์สมุดบันทึก Markdown (.md)',
+        'Markdown notes (.md)'
+      );
+      notify(msg);
+      onActionToast?.(
+        isEn ? 'Markdown File Saved' : 'ส่งออกไฟล์ Markdown สำเร็จ',
+        msg
+      );
+    } catch (err: any) {
+      console.error('[CatteryExport] Export Markdown failed:', err);
+      const errMsg = toFriendlySettingsError(
+        err,
+        'ไม่สามารถบันทึกไฟล์ Markdown (.md) ได้ในสภาพแวดล้อมนี้ กรุณาลองใหม่อีกครั้งหรือเปิดผ่าน Chrome / Safari ค่ะ',
+        'Could not save the Markdown (.md) file in this environment. Please try again or open in Chrome / Safari.',
+        isEn
+      );
+      notify(errMsg);
+      onActionToast?.(
+        isEn ? 'Markdown Export Failed' : 'ส่งออกไฟล์ Markdown ไม่สำเร็จ',
+        errMsg
+      );
+    } finally {
+      setExportingFormat(null);
+    }
+  };
+
+  const handleExportPdf = async () => {
+    if (backupBusy || exportingFormat) return;
+    setExportingFormat('pdf');
+    const dateKey = getLogicalTodayKey(state.customDayStart);
+    const reportOptions = {
+      dateKey,
+      isEn,
+      hideFinancialAmounts: Boolean(safePrivacy.hideFinancialAmounts),
+    };
+
+    try {
+      // 1. Primary path: generate a real, Thai-legible A4 PDF via Canvas + jsPDF
+      // and export through the unified Native Share/Filesystem + Web download pipeline.
+      let pdfBlob: Blob | null = null;
+      try {
+        pdfBlob = await buildJournalPdfReportBlob(state, reportOptions);
+      } catch (pdfBuildErr) {
+        console.warn('[CatteryExport] Canvas/jsPDF build failed, falling back to printable HTML:', pdfBuildErr);
+        pdfBlob = null;
+      }
+
+      if (pdfBlob) {
+        const filename = `cattery-journal-report-${dateKey}.pdf`;
+        const outcome = await saveOrShareBackupFile({
+          blob: pdfBlob,
+          filename,
+          mimeType: 'application/pdf',
+          pickerDescription: 'PDF Report (.pdf)',
+          pickerExtensions: ['.pdf'],
+          title: isEn ? 'Cattery Journal PDF Report (.pdf)' : 'รายงานสรุป Cattery Journal (.pdf)',
+          dialogTitle: isEn ? 'Save or Share PDF Report' : 'บันทึกหรือแชร์ไฟล์รายงาน PDF',
+          text: isEn ? `PDF report ${filename}` : `ไฟล์รายงานสรุป PDF ${filename}`,
+        });
+
+        if (outcome === 'cancelled') return;
+
+        const msg = formatExportOutcomeMessage(
+          outcome,
+          filename,
+          'ไฟล์รายงาน PDF',
+          'PDF report'
+        );
+        notify(msg);
+        onActionToast?.(
+          isEn ? 'PDF Report Saved' : 'ส่งออกไฟล์ PDF สำเร็จ',
+          msg
+        );
+        return;
+      }
+
+      // 2. Fallback: export standalone printable HTML report that opens in any browser for Print -> Save as PDF
+      const htmlContent = buildPrintableHtmlReport(state, reportOptions);
+      const htmlFilename = `cattery-journal-report-${dateKey}.html`;
+      const htmlOutcome = await saveOrShareBackupFile({
+        content: htmlContent,
+        filename: htmlFilename,
+        mimeType: 'text/html;charset=utf-8',
+        pickerDescription: 'Printable HTML Report (.html)',
+        pickerExtensions: ['.html'],
+        title: isEn ? 'Cattery Journal Printable Report (.html)' : 'รายงานสำหรับพิมพ์/บันทึก PDF (.html)',
+        dialogTitle: isEn ? 'Save Printable Report (.html)' : 'บันทึกรายงานสำหรับเปิดพิมพ์ในเบราว์เซอร์ (.html)',
+        text: isEn
+          ? `Open ${htmlFilename} in your browser to print or save as PDF.`
+          : `เปิดไฟล์ ${htmlFilename} ในเบราว์เซอร์เพื่อสั่งพิมพ์หรือบันทึกเป็น PDF ได้ทันที`,
+      });
+
+      if (htmlOutcome === 'cancelled') return;
+
+      const htmlMsg = isEn
+        ? `Saved printable report (${htmlFilename}). Open it in Chrome or Safari and choose Print / Save as PDF.`
+        : `บันทึกรายงานสำหรับพิมพ์ (${htmlFilename}) แล้ว — เปิดไฟล์นี้ในเบราว์เซอร์ Chrome / Safari เพื่อสั่งพิมพ์หรือบันทึกเป็น PDF ได้เลยค่ะ`;
+      notify(htmlMsg);
+      onActionToast?.(
+        isEn ? 'Printable Report Saved' : 'บันทึกรายงานสำหรับพิมพ์สำเร็จ',
+        htmlMsg
+      );
+    } catch (err: any) {
+      console.error('[CatteryExport] Export PDF failed:', err);
+      const errMsg = toFriendlySettingsError(
+        err,
+        'ไม่สามารถบันทึกหรือพิมพ์ไฟล์ PDF ในสภาพแวดล้อมนี้ได้ กรุณาเปิดแอปในเบราว์เซอร์ Chrome หรือ Safari แล้วลองใหม่อีกครั้งค่ะ',
+        'Could not save or print the PDF report in this environment. Please open the app in Chrome or Safari and try again.',
+        isEn
+      );
+      notify(errMsg);
+      onActionToast?.(
+        isEn ? 'PDF Export Failed' : 'ส่งออกไฟล์ PDF ไม่สำเร็จ',
+        errMsg
+      );
+    } finally {
+      setExportingFormat(null);
+    }
   };
 
   const handleExportEncrypted = async () => {
@@ -2709,18 +2984,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
           : `ไฟล์สำรองข้อมูล ${filename}`,
       });
       if (outcome === 'cancelled') return;
-      const msg =
-        outcome === 'shared'
-          ? isEn
-            ? `Shared backup file (${filename}) to your chosen Files / Cloud app.`
-            : `บันทึก/แชร์ไฟล์สำรอง (${filename}) เรียบร้อยแล้ว`
-          : outcome === 'saved_picker'
-          ? isEn
-            ? `Saved backup (${filename}) to your device.`
-            : `บันทึกไฟล์สำรอง (${filename}) ลงเครื่องเรียบร้อยแล้ว`
-          : isEn
-          ? `Downloaded ${filename} to your device.`
-          : `ดาวน์โหลดไฟล์สำรอง ${filename} ลงเครื่องเรียบร้อยแล้ว`;
+      const msg = formatExportOutcomeMessage(outcome, filename, 'ไฟล์สำรอง', 'backup file');
       notify(msg);
       onActionToast?.(
         isEn ? 'Backup File Ready' : 'บันทึก/แชร์ไฟล์สำรองเรียบร้อยแล้ว',
@@ -6403,17 +6667,17 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                       <button
                         type="button"
-                        disabled={backupBusy}
+                        disabled={backupBusy || Boolean(exportingFormat)}
                         onClick={() => void handleExportPlainJson()}
                         className="min-h-[44px] px-3 rounded-xl bg-[#2F6B4F] text-white text-xs font-medium flex items-center justify-center gap-1.5 hover:bg-[#25573F] disabled:opacity-60 transition-colors"
                       >
-                        {backupBusy ? (
+                        {exportingFormat === 'json' || backupBusy ? (
                           <RefreshCw className="w-3.5 h-3.5 animate-spin" />
                         ) : (
                           <Download className="w-3.5 h-3.5" />
                         )}
                         <span>
-                          {backupBusy
+                          {exportingFormat === 'json' || backupBusy
                             ? isEn
                               ? 'Preparing...'
                               : 'กำลังเตรียมไฟล์...'
@@ -6424,40 +6688,58 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                       </button>
                       <button
                         type="button"
+                        disabled={backupBusy || Boolean(exportingFormat)}
                         onClick={() => {
                           if (!isPro) {
                             onRequestPro?.('export');
                             return;
                           }
-                          handleExportCsv();
+                          void handleExportCsv();
                         }}
-                        className="min-h-[44px] px-3 rounded-xl border border-black/12 dark:border-white/15 text-xs font-medium flex items-center justify-center gap-1.5 hover:bg-black/5 dark:hover:bg-white/5"
+                        className="min-h-[44px] px-3 rounded-xl border border-black/12 dark:border-white/15 text-xs font-medium flex items-center justify-center gap-1.5 hover:bg-black/5 dark:hover:bg-white/5 disabled:opacity-60 transition-colors"
                       >
-                        {!isPro ? (
+                        {exportingFormat === 'csv' ? (
+                          <RefreshCw className="w-3.5 h-3.5 animate-spin text-[#2F6B4F]" />
+                        ) : !isPro ? (
                           <Lock className="w-3.5 h-3.5 text-[#B87318] dark:text-[#F2C078]" />
                         ) : (
                           <FileSpreadsheet className="w-3.5 h-3.5 text-[#2F6B4F]" />
                         )}
-                        <span>{isPro ? 'CSV (Excel)' : 'CSV (Excel) · Pro'}</span>
+                        <span>
+                          {exportingFormat === 'csv'
+                            ? isEn
+                              ? 'Preparing CSV...'
+                              : 'กำลังเตรียม CSV...'
+                            : isPro
+                            ? 'CSV (Excel)'
+                            : 'CSV (Excel) · Pro'}
+                        </span>
                       </button>
                       <button
                         type="button"
+                        disabled={backupBusy || Boolean(exportingFormat)}
                         onClick={() => {
                           if (!isPro) {
                             onRequestPro?.('export');
                             return;
                           }
-                          window.print();
+                          void handleExportPdf();
                         }}
-                        className="min-h-[44px] px-3 rounded-xl border border-black/12 dark:border-white/15 text-xs font-medium flex items-center justify-center gap-1.5 hover:bg-black/5 dark:hover:bg-white/5"
+                        className="min-h-[44px] px-3 rounded-xl border border-black/12 dark:border-white/15 text-xs font-medium flex items-center justify-center gap-1.5 hover:bg-black/5 dark:hover:bg-white/5 disabled:opacity-60 transition-colors"
                       >
-                        {!isPro ? (
+                        {exportingFormat === 'pdf' ? (
+                          <RefreshCw className="w-3.5 h-3.5 animate-spin text-[#2F6B4F]" />
+                        ) : !isPro ? (
                           <Lock className="w-3.5 h-3.5 text-[#B87318] dark:text-[#F2C078]" />
                         ) : (
                           <Printer className="w-3.5 h-3.5 text-[#2F6B4F]" />
                         )}
                         <span>
-                          {isPro
+                          {exportingFormat === 'pdf'
+                            ? isEn
+                              ? 'Creating PDF...'
+                              : 'กำลังสร้าง PDF...'
+                            : isPro
                             ? isEn
                               ? 'Print / Save PDF'
                               : 'พิมพ์ / บันทึกเป็น PDF'
@@ -6468,21 +6750,32 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                       </button>
                       <button
                         type="button"
+                        disabled={backupBusy || Boolean(exportingFormat)}
                         onClick={() => {
                           if (!isPro) {
                             onRequestPro?.('export');
                             return;
                           }
-                          handleExportMarkdown();
+                          void handleExportMarkdown();
                         }}
-                        className="min-h-[44px] px-3 rounded-xl border border-black/12 dark:border-white/15 text-xs font-medium flex items-center justify-center gap-1.5 hover:bg-black/5 dark:hover:bg-white/5"
+                        className="min-h-[44px] px-3 rounded-xl border border-black/12 dark:border-white/15 text-xs font-medium flex items-center justify-center gap-1.5 hover:bg-black/5 dark:hover:bg-white/5 disabled:opacity-60 transition-colors"
                       >
-                        {!isPro ? (
+                        {exportingFormat === 'md' ? (
+                          <RefreshCw className="w-3.5 h-3.5 animate-spin text-[#2F6B4F]" />
+                        ) : !isPro ? (
                           <Lock className="w-3.5 h-3.5 text-[#B87318] dark:text-[#F2C078]" />
                         ) : (
                           <FileText className="w-3.5 h-3.5 text-[#2F6B4F]" />
                         )}
-                        <span>{isPro ? 'Markdown (.md)' : 'Markdown (.md) · Pro'}</span>
+                        <span>
+                          {exportingFormat === 'md'
+                            ? isEn
+                              ? 'Preparing .md...'
+                              : 'กำลังเตรียม .md...'
+                            : isPro
+                            ? 'Markdown (.md)'
+                            : 'Markdown (.md) · Pro'}
+                        </span>
                       </button>
                     </div>
                   </div>
