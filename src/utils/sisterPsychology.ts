@@ -128,8 +128,44 @@ export function detectAdaptiveEmotionalTone(params: {
     };
   }
 
-  // Priority 2: Low mood (1-2: เครียด / เหนื่อยล้า) or stressed/exhausted mood tags -> Self-Compassion
-  if ((typeof moodScore === 'number' && moodScore <= 2) || hasLowEnergyTag) {
+  // Priority 2: User's explicitly selected today's moodScore takes precedence over low-sleep & stale moodTags
+  if (typeof moodScore === 'number') {
+    if (moodScore <= 2) {
+      return {
+        tone: 'compassion',
+        reason: 'low-mood',
+        labelTh: 'โทนโอบกอดใจ · พักให้เบาลงหน่อยนะ',
+        labelEn: 'Self-Compassion · Gentle Care',
+        accentTextClass: 'text-[#8E5346] dark:text-[#F0B4A6]',
+        surfaceClass:
+          'bg-[#FDF6F2] dark:bg-[#231B19] border-[#E7CFC4] dark:border-[#6A4A42]/45',
+      };
+    }
+    if (moodScore >= 4) {
+      return {
+        tone: 'momentum',
+        reason: 'high-energy',
+        labelTh: 'โทนเสริมพลัง · วันนี้จังหวะดีมาก',
+        labelEn: 'Growth Momentum · Bright Energy',
+        accentTextClass: 'text-[#2F6B4F] dark:text-[#86CEA6]',
+        surfaceClass:
+          'bg-[#F2F8F3] dark:bg-[#15241C] border-[#CBE0D2] dark:border-[#2F6B4F]/40',
+      };
+    }
+    // moodScore === 3 (เฉยๆ / Neutral)
+    return {
+      tone: 'gentle',
+      reason: 'steady',
+      labelTh: 'โทนเพื่อนข้างกาย · ก้าวเล็กๆ ก็มีความหมาย',
+      labelEn: 'Gentle Companion · Small Steps',
+      accentTextClass: 'text-[#2F6B4F] dark:text-[#7AC49D]',
+      surfaceClass:
+        'bg-[#FBF7F0] dark:bg-[#19221D] border-[#E6DDC8] dark:border-white/10',
+    };
+  }
+
+  // Priority 3 (when today's moodScore is not selected yet): low-energy tags -> Self-Compassion
+  if (hasLowEnergyTag) {
     return {
       tone: 'compassion',
       reason: 'low-mood',
@@ -141,8 +177,8 @@ export function detectAdaptiveEmotionalTone(params: {
     };
   }
 
-  // Priority 3: Short sleep (< 6h) or groggy wake without high mood -> Self-Compassion
-  if (isLowSleep || (isGroggyWake && (!moodScore || moodScore <= 3))) {
+  // Priority 4 (when today's moodScore is not selected yet): short sleep (< 6h) or groggy wake -> Self-Compassion
+  if (isLowSleep || isGroggyWake) {
     return {
       tone: 'compassion',
       reason: 'low-sleep',
@@ -154,17 +190,13 @@ export function detectAdaptiveEmotionalTone(params: {
     };
   }
 
-  // Priority 4: High mood (4-5: สบายใจ / เบิกบาน), upbeat tags, or strong completion momentum -> Momentum & Growth
+  // Priority 5: Upbeat tags or strong completion momentum -> Momentum & Growth
   const strongMomentum =
     totalActiveGoals > 0 &&
     completedGoalsToday > 0 &&
     (completedGoalsToday / totalActiveGoals >= 0.5 || completedGoalsToday >= 2);
 
-  if (
-    (typeof moodScore === 'number' && moodScore >= 4) ||
-    (hasHighEnergyTag && moodScore !== 3) ||
-    strongMomentum
-  ) {
+  if (hasHighEnergyTag || strongMomentum) {
     return {
       tone: 'momentum',
       reason: 'high-energy',
@@ -1778,6 +1810,7 @@ export function getSisterConversation(params: {
   const isEn = language === 'en';
 
   if (chatOffset === 0) {
+    // Priority 1: Rest Day -> warm Rest Day greeting from the primary engine
     if (isRestDay) {
       return isEn
         ? {
@@ -1794,23 +1827,57 @@ export function getSisterConversation(params: {
           };
     }
 
-    if (isLateNight && (period === 'night' || period === 'evening')) {
-      const pair = getAdaptiveSisterGreeting({
-        period,
-        tone,
-        isLateNight,
-        sleepMinutes,
-        sleepHours,
-        subEmotions,
-        dateKey,
-        language,
-      });
-      return {
-        primary: pair.headline,
-        secondary: pair.subtext,
-      };
+    const todayMoodScore = userContext?.moodScore ?? userContext?.todayLog?.moodScore;
+    const hasTodayMood = typeof todayMoodScore === 'number';
+
+    // Priority 2: If user explicitly logged today's mood, skip late-night, short-sleep, & milestone overrides
+    // and go straight to the 3-part dynamic engine tailored to today's mood (1..5).
+    if (!hasTodayMood) {
+      // Priority 3: Past-midnight late-night care (only when today's mood hasn't been logged/changed yet)
+      if (isLateNight && (period === 'night' || period === 'evening')) {
+        const pair = getAdaptiveSisterGreeting({
+          period,
+          tone,
+          isLateNight,
+          sleepMinutes,
+          sleepHours,
+          subEmotions,
+          dateKey,
+          language,
+        });
+        return {
+          primary: pair.headline,
+          secondary: pair.subtext,
+        };
+      }
+
+      // Priority 3b: Morning short-sleep (< 6h) care when today's mood hasn't been logged yet
+      const resolvedSleepMins =
+        resolveSleepMinutes({ sleepMinutes, sleepHours }) ??
+        resolveSleepMinutes(userContext?.todayLog);
+      if (
+        period === 'morning' &&
+        resolvedSleepMins !== null &&
+        resolvedSleepMins > 0 &&
+        resolvedSleepMins < 360
+      ) {
+        const pair = getAdaptiveSisterGreeting({
+          period,
+          tone,
+          isLateNight: false,
+          sleepMinutes: resolvedSleepMins,
+          subEmotions,
+          dateKey,
+          language,
+        });
+        return {
+          primary: pair.headline,
+          secondary: pair.subtext,
+        };
+      }
     }
 
+    // Priority 4 & 5: One-time Milestones (only when !hasTodayMood) -> 3-Part Dynamic Engine
     const dynamic = buildDynamicSisterMessage({
       period,
       tone,

@@ -21,6 +21,10 @@ import {
   writeHiddenGoogleEventIds,
 } from '../services/googleWorkspace';
 import {
+  readSisterShownMilestones,
+  writeSisterShownMilestones,
+} from '../utils/sisterMessageEngine';
+import {
   ACCENT_THEMES,
   CAT_BEDROOM_UNLOCK_THRESHOLD,
   CAT_COATS,
@@ -979,6 +983,18 @@ function migrateState(rawInput: Partial<AppState> | null | undefined): AppState 
         : [];
       return {
         hiddenGoogleEventIds: mergedHiddenIds,
+        shownMilestones: (() => {
+          const hasStateMilestones = isPlainObject(parsed.shownMilestones);
+          const cleanStateMilestones: Record<string, string> = {};
+          if (hasStateMilestones) {
+            for (const [k, v] of Object.entries(parsed.shownMilestones as Record<string, unknown>)) {
+              if (typeof v === 'string' && k.trim() && v.trim()) {
+                cleanStateMilestones[k.trim()] = v.trim();
+              }
+            }
+          }
+          return hasStateMilestones ? cleanStateMilestones : readSisterShownMilestones();
+        })(),
         calendarEvents: rawEvents.filter(
           (ev) => !isGoogleCalendarEventHidden(ev, mergedHiddenIds)
         ),
@@ -5070,6 +5086,9 @@ export function useJournalStore() {
           clearStoredAppPin();
         }
         writeHiddenGoogleEventIds(migrated.hiddenGoogleEventIds || []);
+        if (nextState && isPlainObject(nextState.shownMilestones)) {
+          writeSisterShownMilestones(migrated.shownMilestones || {});
+        }
         // Preserve device-local Health Connect records (both healthData and raw dailyLogs telemetry) & WebAuthn biometrics
         return {
           ...migrated,

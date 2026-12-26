@@ -55,6 +55,7 @@ interface CatLivingRoomProps {
   placedItems?: string[];
   sparkleItemId?: string | null;
   shopCoins?: number;
+  showShopBadge?: boolean;
   onOpenShop?: () => void;
   language?: AppLanguage;
   embedded?: boolean;
@@ -314,6 +315,7 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
   speechBubble = null,
   placedItems = [],
   sparkleItemId = null,
+  showShopBadge = false,
   onOpenShop,
   language = 'th',
   embedded = false,
@@ -1490,6 +1492,12 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
               <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-[#B5721A] text-white flex items-center justify-center shadow-xs">
                 <Lock className="w-2.5 h-2.5" aria-hidden="true" />
               </span>
+            )}
+            {isPro && showShopBadge && (
+              <span
+                aria-hidden="true"
+                className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-amber-500 ring-2 ring-white dark:ring-[#17211C] animate-pulse shadow-xs"
+              />
             )}
           </button>
         )}

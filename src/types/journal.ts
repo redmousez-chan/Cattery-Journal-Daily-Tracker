@@ -728,6 +728,7 @@ export interface AppState {
   emailAccounts: ConnectedEmailAccount[];
   calendarEvents: CalendarEventItem[];
   hiddenGoogleEventIds?: string[];
+  shownMilestones?: Record<string, string>;
   privacy: PrivacySettings;
   theme: 'light' | 'dark';
   accentTheme: AccentTheme;

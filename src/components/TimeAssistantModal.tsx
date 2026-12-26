@@ -375,6 +375,8 @@ interface TimeAssistantModalProps {
   todayTransactionsCount?: number;
   goals: Goal[];
   cats?: CompanionCat[];
+  availableCoins?: number;
+  ownedCatRoomItemsCount?: number;
   budgetSettings?: BudgetSettings;
   customActivities?: CustomActivityItem[];
   routineReminders?: string[];
@@ -522,6 +524,8 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
   todayTransactionsCount = 0,
   goals,
   cats = [],
+  availableCoins = 0,
+  ownedCatRoomItemsCount = 0,
   budgetSettings,
   customActivities = [],
   routineReminders = [],
@@ -784,6 +788,14 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
   const [, setEditingCompletedBedtimeMood] = useState(false);
   const [addingAnotherDream, setAddingAnotherDream] = useState(false);
   const [mindfulOffset, setMindfulOffset] = useState(0);
+  const prevMoodScoreRef = useRef<DailyTrackerLog['moodScore']>(todayLog.moodScore);
+
+  useEffect(() => {
+    if (prevMoodScoreRef.current !== todayLog.moodScore) {
+      prevMoodScoreRef.current = todayLog.moodScore;
+      setMindfulOffset(0);
+    }
+  }, [todayLog.moodScore]);
 
   // Swipe-to-dismiss state for Period/Ovulation alert + Pre-period PMS symptom check-in state
   const [periodAlertDragX, setPeriodAlertDragX] = useState(0);
@@ -1156,6 +1168,8 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
       moodScore: todayLog.moodScore,
       firstActiveDate,
       isDemoMode,
+      availableCoins,
+      ownedCatRoomItemsCount,
     },
   });
   const hasFinanceGoal = unloggedActiveGoals.some((g) => g.dimension === 'finance');
@@ -1636,13 +1650,8 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
               : '';
             const stepIncrementFormatted = stepIncrement.toLocaleString(isEn ? 'en-US' : 'th-TH');
             const nudgeUnitSuffix = dueGoalNudge?.unit ? ` ${dueGoalNudge.unit}` : '';
-            const restDayGreetingLine = isEn
-              ? 'Try sipping a warm drink or listening to some soft music today — I am right here keeping you company 💛'
-              : 'วันนี้ลองหาเครื่องดื่มอุ่นๆ จิบ หรือเปิดเพลงเบาๆ ฟังให้สบายใจนะ พี่อยู่เป็นเพื่อนตรงนี้เสมอค่ะ 💛';
-            const greetingPrimary =
-              todayLog.restDay && mindfulOffset === 0 ? restDayGreetingLine : sisterChat.primary;
-            const greetingSecondary =
-              todayLog.restDay && mindfulOffset === 0 ? undefined : sisterChat.secondary;
+            const greetingPrimary = sisterChat.primary;
+            const greetingSecondary = sisterChat.secondary;
             const showLowMoodRestSuggestion =
               !todayLog.restDay &&
               adaptiveTone.reason === 'low-mood' &&
@@ -1961,6 +1970,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                             const preservedSubs = (todayLog.subEmotions || []).filter((id) =>
                               validSubIds.has(id)
                             );
+                            setMindfulOffset(0);
                             onUpdateDailyLog({ moodScore: score, subEmotions: preservedSubs });
                             setRestSubEmotionOpen(true);
                             showSaved(
@@ -4891,6 +4901,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                             setEditingCompletedBedtimeMood(true);
                             setBedtimeMoodExpanded(true);
                             setBedtimeSubEmotionOpen(true);
+                            setMindfulOffset(0);
                             onUpdateDailyLog({ moodScore: m.score, subEmotions: preserved });
                           }}
                           title={isEn ? meta.labelEn : meta.labelTh}

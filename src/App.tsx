@@ -901,7 +901,7 @@ export default function App() {
 
     clearDemoStorageCache();
     clearDemoModeBackup();
-    clearDemoMilestoneState();
+    clearDemoMilestoneState({ clearAllRealMilestones: true });
     clearGuestUserId();
     isDemoModeRef.current = false;
     setIsDemoMode(false);
@@ -1448,7 +1448,7 @@ export default function App() {
     suppressFishToastUntilRef.current = Date.now() + 1800;
     // Force reset ONLY demo_* cache keys so the latest 30-day demo roster loads immediately
     clearDemoStorageCache();
-    clearDemoMilestoneState();
+    clearDemoMilestoneState({ isDemoTransition: true });
     isDemoModeRef.current = true;
     setIsDemoMode(true);
     setDemoModeStored(true);
@@ -1473,7 +1473,7 @@ export default function App() {
     const realState = readUntouchedRealStorageState() || readRealBackupSnapshot();
     clearDemoStorageCache();
     clearDemoModeBackup();
-    clearDemoMilestoneState();
+    clearDemoMilestoneState({ isDemoTransition: true });
     suppressFishToastUntilRef.current = Date.now() + 1800;
     isDemoModeRef.current = false;
     setIsDemoMode(false);
@@ -7147,6 +7147,8 @@ export default function App() {
         todayTransactionsCount={todayTransactionsCount}
         goals={state.goals}
         cats={state.cats}
+        availableCoins={availableMilestoneCoins}
+        ownedCatRoomItemsCount={(state.ownedCatRoomItems || []).length}
         budgetSettings={state.budgetSettings}
         customActivities={state.customActivities || []}
         routineReminders={state.routineReminders}

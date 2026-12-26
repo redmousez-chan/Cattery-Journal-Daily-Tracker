@@ -361,6 +361,21 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
     | null
   >(null);
   const [showShopModal, setShowShopModal] = useState(false);
+  const [shopViewedInSession, setShopViewedInSession] = useState(() => {
+    try {
+      return typeof window !== 'undefined' && window.sessionStorage?.getItem('cattery_shop_dot_seen_v1') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const markShopViewedInSession = () => {
+    setShopViewedInSession(true);
+    try {
+      window.sessionStorage?.setItem('cattery_shop_dot_seen_v1', '1');
+    } catch {
+      // ignore storage errors
+    }
+  };
   const [shopFeedback, setShopFeedback] = useState<string>('');
   const [selectedShopItemId, setSelectedShopItemId] = useState<string | null>(null);
   const [sparkleItemId, setSparkleItemId] = useState<string | null>(null);
@@ -1828,6 +1843,13 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
     if (s === 'study') return studyRoomUnlocked;
     return true;
   };
+  const hasAffordableUnownedShopItem = CAT_ROOM_SHOP_ITEMS.some(
+    (item) =>
+      !ownedRoomItems.includes(item.id) &&
+      availableMilestoneCoins >= item.priceCoins &&
+      isDedicatedSceneUnlocked(getItemDedicatedScene(item.id))
+  );
+  const showShopAffordableBadge = isPro && !shopViewedInSession && hasAffordableUnownedShopItem;
 
   const getDedicatedSceneUnlockThreshold = (s: CatSanctuaryScene): number => {
     if (s === 'bedroom') return CAT_BEDROOM_UNLOCK_THRESHOLD;
@@ -2211,6 +2233,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                         onRequestPro?.('shop');
                         return;
                       }
+                      markShopViewedInSession();
                       setShowShopModal(true);
                       setSelectedShopItemId((prev) => prev || CAT_ROOM_SHOP_ITEMS[0]?.id || null);
                     }}
@@ -2248,6 +2271,12 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                         ? 'Decor'
                         : 'แต่งสวน'}
                     </span>
+                    {showShopAffordableBadge && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-amber-500 ring-2 ring-white dark:ring-[#17211C] animate-pulse shadow-xs"
+                      />
+                    )}
                   </button>
                   {onOpenFamilyManage && (
                     <button
@@ -5067,11 +5096,13 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                 placedItems={placedRoomItems}
                 sparkleItemId={sparkleItemId}
                 shopCoins={availableMilestoneCoins}
+                showShopBadge={showShopAffordableBadge}
                 onOpenShop={() => {
                   if (!isPro) {
                     onRequestPro?.('shop');
                     return;
                   }
+                  markShopViewedInSession();
                   setShowShopModal(true);
                 }}
                 language={language}

@@ -124,7 +124,7 @@ import {
 } from '../services/familySyncService';
 import {
   detectAdaptiveEmotionalTone,
-  getSisterConversation,
+  getDailyMindfulNote,
 } from '../utils/sisterPsychology';
 import { buildHomeSisterTeaser } from '../utils/sisterMessageEngine';
 import { HomeGoalQuickModal, type HomeGoalModalTarget } from './HomeGoalQuickModal';
@@ -697,14 +697,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const todayIncomeTotal = todayFinanceSummary.income;
   const todaySavingTotal = todayFinanceSummary.saving;
 
-  // Latest mood score (today or most recent logged day)
-  const latestMoodScore = useMemo(() => {
-    if (todayLog.moodScore) return todayLog.moodScore;
-    const recent = Object.values(state.dailyLogs)
-      .filter((l) => Boolean(l.moodScore))
-      .sort((a, b) => b.date.localeCompare(a.date))[0];
-    return recent?.moodScore;
-  }, [todayLog.moodScore, state.dailyLogs]);
+  // Strictly today's logged mood only (never leak yesterday's mood onto Home)
+  const todayMoodScore = todayLog.moodScore;
 
   // Normalized dashboard widget order (always includes Health Connect below todayFocus)
   const orderedWidgets = useMemo(
@@ -723,59 +717,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     [todayLog, completedGoalsToday, activeGoals.length]
   );
 
-  // Single natural spoken message from Daily Sister (silently adapted to time, mood, sleep, weather, steps & milestones)
-  const sisterChat = useMemo(
-    () =>
-      getSisterConversation({
-        period: currentPeriod,
-        tone: adaptiveTone.tone,
-        isLateNight,
-        sleepMinutes:
-          getEffectiveDailyHealthMetrics(todayKey, state.dailyLogs, state.healthData)
-            .sleepMinutes ?? undefined,
-        sleepHours:
-          getEffectiveDailyHealthMetrics(todayKey, state.dailyLogs, state.healthData).sleepHours ??
-          todayLog.sleepHours,
-        subEmotions: todayLog.subEmotions,
-        isRestDay: isRestDayToday,
-        dateKey: todayKey,
-        language: state.language,
-        chatOffset: mindfulOffset,
-        userContext: {
-          userName: state.userName || currentUserName,
-          cats: state.cats,
-          dailyLogs: state.dailyLogs,
-          todayLog,
-          healthData: state.healthData,
-          weather: todayLog.weatherSnapshot,
-          completedGoalsToday,
-          totalActiveGoals: activeGoals.length,
-          moodScore: latestMoodScore,
-          firstActiveDate: state.firstActiveDate,
-          isDemoMode,
-        },
-      }),
-    [
-      currentPeriod,
-      adaptiveTone.tone,
-      isLateNight,
-      todayLog,
-      isRestDayToday,
-      todayKey,
-      state.language,
-      state.userName,
-      currentUserName,
-      state.cats,
-      state.dailyLogs,
-      state.healthData,
-      state.firstActiveDate,
-      isDemoMode,
-      completedGoalsToday,
-      activeGoals.length,
-      latestMoodScore,
-      mindfulOffset,
-    ]
-  );
+  // Pure read-only mindful note exclusively for Rest Day Sanctuary when user taps for an extra cozy line
+  // (Never calls getSisterConversation on Home mount, so localStorage visitDates/slotCache/shownMilestones stay untouched)
+  const restDayExtraNote = useMemo(() => {
+    if (!isRestDayToday || mindfulOffset <= 0) return '';
+    const note = getDailyMindfulNote(todayKey, adaptiveTone.tone, mindfulOffset - 1);
+    return isEn ? note.quoteEn : note.quoteTh;
+  }, [isRestDayToday, mindfulOffset, todayKey, adaptiveTone.tone, isEn]);
 
   // Short 1–2 line Home card teaser from a separate pool so opening Daily Sister modal never repeats the same copy
   const homeSisterTeaser = useMemo(
@@ -795,7 +743,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           weather: todayLog.weatherSnapshot,
           completedGoalsToday,
           totalActiveGoals: activeGoals.length,
-          moodScore: latestMoodScore,
+          moodScore: todayMoodScore,
           firstActiveDate: state.firstActiveDate,
           isDemoMode,
         },
@@ -816,7 +764,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       isDemoMode,
       completedGoalsToday,
       activeGoals.length,
-      latestMoodScore,
+      todayMoodScore,
     ]
   );
 
@@ -1162,9 +1110,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                         ? `Today ${restCatNameEn} is resting quietly beside you. I've protected your Self-Care Days and kept ${restCatNameEn} fed and cozy.`
                         : `วันนี้${restCatNameTh}กำลังนอนพักผ่อนอยู่เป็นเพื่อนนะ พี่ช่วยรักษาวันดูแลตัวเองต่อเนื่องและดูแลความอิ่มให้น้องเรียบร้อยแล้ว`}
                     </p>
-                    {mindfulOffset > 0 && (
+                    {mindfulOffset > 0 && restDayExtraNote && (
                       <p className="text-xs sm:text-sm text-[#23593E] dark:text-[#86CEA6] leading-relaxed break-words pt-1 border-t border-[#2F6B4F]/15 dark:border-[#7AC49D]/15">
-                        {sisterChat.primary}
+                        {restDayExtraNote}
                       </p>
                     )}
                   </div>
@@ -1744,7 +1692,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         if (widget.id === 'heroAssistant') {
           const isComfortMood =
             adaptiveTone.tone === 'compassion' ||
-            (latestMoodScore !== undefined && latestMoodScore <= 2);
+            (todayMoodScore !== undefined && todayMoodScore <= 2);
 
           return renderCardWrapper(
             widget.id,
@@ -1765,10 +1713,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       <img
                         src={getSisterAvatarUrl({
                           isRestDay: isRestDayToday,
-                          moodScore: latestMoodScore,
+                          moodScore: todayMoodScore,
                           isCelebrating:
                             adaptiveTone.tone === 'momentum' ||
-                            (latestMoodScore !== undefined && latestMoodScore >= 4),
+                            (todayMoodScore !== undefined && todayMoodScore >= 4),
                           pose: isComfortMood ? 'comfort' : undefined,
                         })}
                         alt={isEn ? 'Daily Sister' : 'พี่สาวประจำวัน'}

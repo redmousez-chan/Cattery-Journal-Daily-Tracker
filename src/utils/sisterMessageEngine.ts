@@ -28,6 +28,8 @@ export interface SisterUserContext {
   moodScore?: 1 | 2 | 3 | 4 | 5;
   firstActiveDate?: string | number | null;
   isDemoMode?: boolean;
+  availableCoins?: number;
+  ownedCatRoomItemsCount?: number;
 }
 
 export interface DynamicSisterMessage {
@@ -57,6 +59,7 @@ interface PersistedMessageStore {
 interface PartTemplate<T> {
   id: string;
   toneFit?: EmotionalTone | 'any';
+  moodFit?: 1 | 2 | 3 | 4 | 5;
   isEligible?: (ctx: ResolvedContext) => boolean;
   priority?: number;
   render: (ctx: ResolvedContext) => T;
@@ -82,7 +85,7 @@ interface ResolvedContext {
   favoriteCatName: string;
   yesterdaySteps: number;
   todaySteps: number;
-  latestMoodScore: 1 | 2 | 3 | 4 | 5 | null;
+  todayMoodScore: 1 | 2 | 3 | 4 | 5 | null;
   completedGoalsToday: number;
   totalActiveGoals: number;
   yesterdayGoalsCount: number;
@@ -93,6 +96,8 @@ interface ResolvedContext {
   realUsageDays: number;
   isDemoMode: boolean;
   daysSinceLastVisit: number | null;
+  coins: number;
+  ownedDecorCount: number;
 }
 
 const THAI_WEEKDAYS = [
@@ -285,25 +290,74 @@ function resolveRealStartTimeMs(
   return effectiveMs;
 }
 
-/**
- * Clears cached milestone state and demo-polluted visit history when entering or exiting Demo Mode
- * so real milestone triggers are always recalculated strictly from genuine user activity.
- */
-export function clearDemoMilestoneState(): void {
+function sanitizeShownMilestonesMap(raw: unknown): Record<string, string> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const cleaned: Record<string, string> = {};
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    const key = k.trim();
+    if (!key) continue;
+    if (typeof v === 'string' && v.trim()) {
+      cleaned[key] = v.trim();
+    }
+  }
+  return cleaned;
+}
+
+export function readSisterShownMilestones(): Record<string, string> {
+  return sanitizeShownMilestonesMap(loadStore().shownMilestones);
+}
+
+export function writeSisterShownMilestones(
+  milestones: Record<string, string> | undefined,
+  options?: { merge?: boolean }
+): void {
   try {
     if (typeof window === 'undefined' || !window.localStorage) return;
+    const incoming = sanitizeShownMilestonesMap(milestones);
     const store = loadStore();
-    const cleanedShown: Record<string, string> = {};
-    for (const [k, v] of Object.entries(store.shownMilestones)) {
-      if (
-        k !== 'milestone-day-30' &&
-        k !== 'milestone-day-14' &&
-        k !== 'milestone-day-7' &&
-        k !== 'milestone-day-3'
-      ) {
-        cleanedShown[k] = v;
-      }
+    const nextShown = options?.merge
+      ? { ...sanitizeShownMilestonesMap(store.shownMilestones), ...incoming }
+      : incoming;
+    const next: PersistedMessageStore = {
+      ...store,
+      slotCache: {},
+      shownMilestones: nextShown,
+    };
+    window.localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(next));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+/**
+ * Clears cached slot messages and demo-polluted visit history when entering or exiting Demo Mode.
+ * Real user `shownMilestones` are strictly preserved unless `clearAllRealMilestones` is explicitly set
+ * (for a full user-initiated data reset). Outside Demo Mode transitions, this is a safe no-op.
+ */
+export function clearDemoMilestoneState(options?: {
+  isDemoTransition?: boolean;
+  clearAllRealMilestones?: boolean;
+}): void {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return;
+
+    if (options?.clearAllRealMilestones) {
+      const emptyStore: PersistedMessageStore = {
+        records: [],
+        visitDates: [],
+        slotCache: {},
+        shownMilestones: {},
+      };
+      window.localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(emptyStore));
+      return;
     }
+
+    // Never touch real user's milestone state when Demo Mode is not active/transitioning
+    if (!options?.isDemoTransition && !isDemoModeStored()) {
+      return;
+    }
+
+    const store = loadStore();
     const storedStartMs = parseValidTimestampMs(
       window.localStorage.getItem(REAL_FIRST_ACTIVE_MS_KEY)
     );
@@ -315,7 +369,7 @@ export function clearDemoMilestoneState(): void {
       records: store.records.filter((r) => !r.milestoneId),
       visitDates: cleanedVisits,
       slotCache: {},
-      shownMilestones: cleanedShown,
+      shownMilestones: sanitizeShownMilestonesMap(store.shownMilestones),
     };
     window.localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(next));
   } catch {
@@ -426,16 +480,9 @@ function resolveUserContext(params: {
     ? Object.values(yesterdayLog.goalProgress).filter((v) => Number(v) > 0).length
     : 0;
 
-  let latestMoodScore: 1 | 2 | 3 | 4 | 5 | null =
-    userContext?.moodScore || todayLog?.moodScore || null;
-  if (!latestMoodScore && dailyLogs) {
-    const recentMoodLog = Object.values(dailyLogs)
-      .filter((l) => Boolean(l?.moodScore) && l.date <= dateKey)
-      .sort((a, b) => b.date.localeCompare(a.date))[0];
-    if (recentMoodLog?.moodScore) {
-      latestMoodScore = recentMoodLog.moodScore;
-    }
-  }
+  // Strictly use today's logged mood only — never leak yesterday's mood into today
+  const todayMoodScore: 1 | 2 | 3 | 4 | 5 | null =
+    userContext?.moodScore ?? todayLog?.moodScore ?? null;
 
   const rawWeatherSnap = userContext?.weather || todayLog?.weatherSnapshot || null;
   const hasValidLiveWeather = Boolean(
@@ -515,7 +562,7 @@ function resolveUserContext(params: {
     favoriteCatName: pickFavoriteCatName(userContext?.cats),
     yesterdaySteps,
     todaySteps,
-    latestMoodScore,
+    todayMoodScore,
     completedGoalsToday: Math.max(0, userContext?.completedGoalsToday || 0),
     totalActiveGoals: Math.max(0, userContext?.totalActiveGoals || 0),
     yesterdayGoalsCount,
@@ -526,6 +573,8 @@ function resolveUserContext(params: {
     realUsageDays,
     isDemoMode,
     daysSinceLastVisit,
+    coins: Math.max(0, Math.floor(userContext?.availableCoins || 0)),
+    ownedDecorCount: Math.max(0, Math.floor(userContext?.ownedCatRoomItemsCount || 0)),
   };
 
   return { resolved, mergedVisitDates };
@@ -972,27 +1021,116 @@ const PART2_CONTEXT_BRIDGES: PartTemplate<string>[] = [
           } — every small step is adding up.`
         : `เมื่อวานก็แวะดูแลเป้าหมายไปตั้ง ${c.yesterdayGoalsCount} ข้อ ความตั้งใจเล็กๆ กำลังเติบโตเลย`,
   },
-  // Real data: Low mood empathy
+  // Real data: Distinct 5-level today's mood empathy & celebration (1..5)
   {
-    id: 'p2-mood-low',
+    id: 'p2-mood-1-a',
     toneFit: 'compassion',
-    priority: 3,
-    isEligible: (c) => c.latestMoodScore !== null && c.latestMoodScore <= 2,
+    moodFit: 1,
+    priority: 4,
+    isEligible: (c) => c.todayMoodScore === 1,
     render: (c) =>
       c.isEn
-        ? 'I noticed your heart felt tired lately — there is zero need to push hard right now.'
-        : 'พี่เห็นว่าช่วงนี้ดูเหนื่อยๆ หน่อย ไม่ต้องรีบเก่งหรือฝืนตัวเองเลยนะ',
+        ? 'Feeling stressed or under pressure right now? Set the heavy weight down for a moment — you do not have to solve everything at once.'
+        : 'ตอนนี้ดูเครียดและกดดันอยู่ใช่ไหม ค่อยๆ วางเรื่องหนักลงก่อนนะ ไม่ต้องรีบแก้ทุกอย่างให้จบในตอนนี้เลย',
   },
-  // Real data: High mood celebration
   {
-    id: 'p2-mood-high',
-    toneFit: 'momentum',
-    priority: 3,
-    isEligible: (c) => c.latestMoodScore !== null && c.latestMoodScore >= 4,
+    id: 'p2-mood-1-b',
+    toneFit: 'compassion',
+    moodFit: 1,
+    priority: 4,
+    isEligible: (c) => c.todayMoodScore === 1,
     render: (c) =>
       c.isEn
-        ? 'Seeing your bright, calm mood makes my heart smile right alongside yours!'
-        : 'เห็นบันทึกอารมณ์สดใสสบายใจของเธอแล้ว พี่สาวใจฟูตามไปด้วยเลย',
+        ? 'When stress feels loud, pause for three slow exhales with me — your heart matters more than any deadline.'
+        : 'เวลาความเครียดถาโถม ลองหยุดหายใจออกยาวๆ สัก 3 รอบพร้อมพี่สาวนะ ใจเธอสำคัญกว่าทุกเรื่องที่กดดันอยู่เลย',
+  },
+  {
+    id: 'p2-mood-2-a',
+    toneFit: 'compassion',
+    moodFit: 2,
+    priority: 4,
+    isEligible: (c) => c.todayMoodScore === 2,
+    render: (c) =>
+      c.isEn
+        ? 'Your body and heart sound really tired today — no need to push through, let yourself pause and recharge.'
+        : 'วันนี้ร่างกายกับใจคงล้ามากแล้วนะ ไม่ต้องฝืนเก่งเลย แวะพักหายใจเติมแรงให้ตัวเองก่อนได้เลย',
+  },
+  {
+    id: 'p2-mood-2-b',
+    toneFit: 'compassion',
+    moodFit: 2,
+    priority: 4,
+    isEligible: (c) => c.todayMoodScore === 2,
+    render: (c) =>
+      c.isEn
+        ? 'Feeling drained is your body asking for gentleness — move at half speed today and skip anything non-essential.'
+        : 'ความเหนื่อยล้าคือสัญญาณให้เราถนอมตัวเองนะ วันนี้ลดจังหวะลงครึ่งหนึ่งแล้วทำแค่เรื่องที่ไหวก็พอแล้ว',
+  },
+  {
+    id: 'p2-mood-3-a',
+    toneFit: 'any',
+    moodFit: 3,
+    priority: 4,
+    isEligible: (c) => c.todayMoodScore === 3,
+    render: (c) =>
+      c.isEn
+        ? 'An ordinary, steady day is lovely too — take things gently at your own natural pace.'
+        : 'วันเรียบๆ สบายๆ แบบนี้ก็ดีเหมือนกันนะ ค่อยๆ ใช้ชีวิตในจังหวะธรรมดาที่ไม่ต้องเร่งรีบกัน',
+  },
+  {
+    id: 'p2-mood-3-b',
+    toneFit: 'any',
+    moodFit: 3,
+    priority: 4,
+    isEligible: (c) => c.todayMoodScore === 3,
+    render: (c) =>
+      c.isEn
+        ? 'Feeling neutral and balanced today gives you quiet breathing room — pick just one light thing that feels right.'
+        : 'ความรู้สึกเฉยๆ นิ่งๆ แบบนี้แหละที่ทำให้หัวใจได้พัก เลือกทำเรื่องเล็กๆ ที่สบายใจสักอย่างก็พอแล้วค่ะ',
+  },
+  {
+    id: 'p2-mood-4-a',
+    toneFit: 'momentum',
+    moodFit: 4,
+    priority: 4,
+    isEligible: (c) => c.todayMoodScore === 4,
+    render: (c) =>
+      c.isEn
+        ? 'Hearing that you feel calm and at ease warms my heart too — soak in this peaceful mood.'
+        : 'เห็นเธอรู้สึกสบายใจและผ่อนคลายแบบนี้ พี่สาวก็อุ่นใจตามไปด้วยเลย เก็บความสงบดีๆ นี้ไว้นะ',
+  },
+  {
+    id: 'p2-mood-4-b',
+    toneFit: 'momentum',
+    moodFit: 4,
+    priority: 4,
+    isEligible: (c) => c.todayMoodScore === 4,
+    render: (c) =>
+      c.isEn
+        ? 'A calm, comfortable heart makes everything flow smoothly — enjoy this cozy rhythm today.'
+        : 'ใจที่สบายและผ่อนคลายแบบนี้ทำให้ทุกอย่างไหลลื่นดีจัง ใช้จังหวะอบอุ่นนี้ดูแลตัวเองต่อแบบชิลๆ นะ',
+  },
+  {
+    id: 'p2-mood-5-a',
+    toneFit: 'momentum',
+    moodFit: 5,
+    priority: 4,
+    isEligible: (c) => c.todayMoodScore === 5,
+    render: (c) =>
+      c.isEn
+        ? 'You are glowing with joyful energy today! Your bright spirit is contagious — hope big smiles follow you all day.'
+        : 'วันนี้ใจเบิกบานสดใสเต็มเปี่ยมเลย! พลังความสุขของเธอน่ารักมาก ขอให้มีรอยยิ้มกว้างๆ ตลอดวันนะ',
+  },
+  {
+    id: 'p2-mood-5-b',
+    toneFit: 'momentum',
+    moodFit: 5,
+    priority: 4,
+    isEligible: (c) => c.todayMoodScore === 5,
+    render: (c) =>
+      c.isEn
+        ? 'So happy to see you beaming with joy today! Ride this bright wave and celebrate every lovely moment.'
+        : 'ดีใจที่สุดเลยที่เห็นเธอเบิกบานสดใสขนาดนี้! เก็บความสุขวันนี้ไว้เยอะๆ แล้วส่งต่อพลังดีๆ ให้ตัวเองนะ',
   },
   // Real data: Well-rested sleep
   {
@@ -1007,12 +1145,16 @@ const PART2_CONTEXT_BRIDGES: PartTemplate<string>[] = [
         : `ได้นอนพักถึง ${dur} แบบนี้ ร่างกายน่าจะสดชื่นขึ้นเยอะเลยนะ`;
     },
   },
-  // Real data: Short sleep care
+  // Real data: Short sleep care (only when today's mood hasn't been explicitly selected)
   {
     id: 'p2-sleep-short',
     toneFit: 'compassion',
     priority: 3,
-    isEligible: (c) => c.sleepMinutes !== null && c.sleepMinutes > 0 && c.sleepMinutes < 360,
+    isEligible: (c) =>
+      c.todayMoodScore === null &&
+      c.sleepMinutes !== null &&
+      c.sleepMinutes > 0 &&
+      c.sleepMinutes < 360,
     render: (c) => {
       const dur = formatSleepDuration(c.sleepMinutes || 0, c.isEn);
       return c.isEn
@@ -1102,6 +1244,17 @@ const PART2_CONTEXT_BRIDGES: PartTemplate<string>[] = [
       c.isEn
         ? 'Showing up in your own natural rhythm is already a lovely win.'
         : 'แค่ได้ใช้ชีวิตในจังหวะที่พอดีกับหัวใจตัวเอง วันนี้ก็น่ารักมากๆ แล้วค่ะ',
+  },
+  // Occasional gentle/momentum shop invite when user has >= 100 coins and no room decor yet
+  {
+    id: 'p2-shop-invite',
+    toneFit: 'any',
+    priority: 1,
+    isEligible: (c) => c.tone !== 'compassion' && c.coins >= 100 && c.ownedDecorCount === 0,
+    render: (c) =>
+      c.isEn
+        ? `You have ${c.coins.toLocaleString('en-US')} coins saved up — want to pick out a cozy room item for your cats?`
+        : `มีเหรียญสะสมตั้ง ${c.coins.toLocaleString('th-TH')} เหรียญแล้ว แวะไปเลือกของแต่งห้องให้น้องแมวไหม?`,
   },
   // Universal momentum reflections
   {
@@ -1516,12 +1669,10 @@ function detectMilestoneMessage(
     ? `${ctx.favoriteCatName} and I`
     : 'your cats and I';
 
-  // 1. Welcome back after >= 3 days away (can re-trigger if they return again on a new date)
+  // 1. Welcome back after >= 3 days away (shows strictly ONCE per return date)
   if (ctx.daysSinceLastVisit !== null && ctx.daysSinceLastVisit >= 3) {
     const milestoneId = `welcome-back-${ctx.dateKey}`;
-    const alreadyShownEarlierDate =
-      store.shownMilestones[milestoneId] && store.shownMilestones[milestoneId] !== ctx.dateKey;
-    if (!alreadyShownEarlierDate) {
+    if (!store.shownMilestones[milestoneId]) {
       return {
         comboId: `milestone:${milestoneId}`,
         milestoneId,
@@ -1540,10 +1691,10 @@ function detectMilestoneMessage(
     return null;
   }
 
-  // 2. Day 30 Milestone (1 Month) — strictly requires >= 30 real elapsed days since firstActiveDate
+  // 2. Day 30 Milestone (1 Month) — strictly once ever (`!store.shownMilestones[id]`)
   if (ctx.realUsageDays >= 30) {
     const milestoneId = 'milestone-day-30';
-    if (!store.shownMilestones[milestoneId] || store.shownMilestones[milestoneId] === ctx.dateKey) {
+    if (!store.shownMilestones[milestoneId]) {
       return {
         comboId: `milestone:${milestoneId}`,
         milestoneId,
@@ -1557,10 +1708,10 @@ function detectMilestoneMessage(
     }
   }
 
-  // 3. Day 14 Milestone (2 Weeks)
+  // 3. Day 14 Milestone (2 Weeks) — strictly once ever
   if (ctx.totalActiveDays === 14 || ctx.consecutiveDays === 14) {
     const milestoneId = 'milestone-day-14';
-    if (!store.shownMilestones[milestoneId] || store.shownMilestones[milestoneId] === ctx.dateKey) {
+    if (!store.shownMilestones[milestoneId]) {
       return {
         comboId: `milestone:${milestoneId}`,
         milestoneId,
@@ -1574,10 +1725,10 @@ function detectMilestoneMessage(
     }
   }
 
-  // 4. Day 7 Milestone (1 Week)
+  // 4. Day 7 Milestone (1 Week) — strictly once ever
   if (ctx.totalActiveDays === 7 || ctx.consecutiveDays === 7) {
     const milestoneId = 'milestone-day-7';
-    if (!store.shownMilestones[milestoneId] || store.shownMilestones[milestoneId] === ctx.dateKey) {
+    if (!store.shownMilestones[milestoneId]) {
       return {
         comboId: `milestone:${milestoneId}`,
         milestoneId,
@@ -1591,10 +1742,10 @@ function detectMilestoneMessage(
     }
   }
 
-  // 5. Day 3 Milestone (Early Habit Spark)
+  // 5. Day 3 Milestone (Early Habit Spark) — strictly once ever
   if (ctx.totalActiveDays === 3 || ctx.consecutiveDays === 3) {
     const milestoneId = 'milestone-day-3';
-    if (!store.shownMilestones[milestoneId] || store.shownMilestones[milestoneId] === ctx.dateKey) {
+    if (!store.shownMilestones[milestoneId]) {
       return {
         comboId: `milestone:${milestoneId}`,
         milestoneId,
@@ -1673,16 +1824,20 @@ export function buildDynamicSisterMessage(params: {
     store.visitDates = mergedVisitDates;
   }
 
-  // Deterministic slot key so React re-renders during the same day/tab/tone/offset stay stable
-  const slotKey = `${dateKey}::${period}::${tone}::${language}::${chatOffset}`;
+  // Deterministic slot key includes today's moodScore so switching 1<->2 or 4<->5 immediately generates distinct copy
+  const moodKey = resolved.todayMoodScore !== null ? String(resolved.todayMoodScore) : 'none';
+  const slotKey = `${dateKey}::${period}::${tone}::${moodKey}::${language}::${chatOffset}`;
   const cached = store.slotCache[slotKey];
   const cachedInvalidDay30 =
     cached?.milestoneId === 'milestone-day-30' &&
     (resolved.isDemoMode || resolved.realUsageDays < 30);
   const cachedWeatherStale =
-    cached && cached.weatherSig !== undefined && cached.weatherSig !== resolved.weatherSig;
+    cached &&
+    !cached.milestoneId &&
+    cached.weatherSig !== undefined &&
+    cached.weatherSig !== resolved.weatherSig;
   const cachedLegacyWeather =
-    cached && cached.weatherSig === undefined && cached.primary.includes('°C');
+    cached && !cached.milestoneId && cached.weatherSig === undefined && cached.primary.includes('°C');
   if (
     cached &&
     cached.date === dateKey &&
@@ -1704,8 +1859,8 @@ export function buildDynamicSisterMessage(params: {
     saveStore(store, dateKey);
   }
 
-  // Check Milestone & Context Triggers on the first greeting of the day (chatOffset === 0)
-  if (chatOffset === 0) {
+  // Check Milestone & Context Triggers ONLY on chatOffset === 0 AND when user has NOT explicitly logged today's mood
+  if (chatOffset === 0 && resolved.todayMoodScore === null) {
     const milestoneMsg = detectMilestoneMessage(resolved, store);
     if (milestoneMsg && milestoneMsg.milestoneId) {
       store.shownMilestones[milestoneMsg.milestoneId] = dateKey;
@@ -1753,7 +1908,7 @@ export function buildDynamicSisterMessage(params: {
     (t) => (!t.isEligible || t.isEligible(resolved)) && (!t.toneFit || t.toneFit === 'any' || t.toneFit === tone)
   );
 
-  const eligibleP2 = PART2_CONTEXT_BRIDGES.filter((t) => {
+  const eligibleP2All = PART2_CONTEXT_BRIDGES.filter((t) => {
     if (t.isEligible && !t.isEligible(resolved)) return false;
     if (tone === 'compassion') {
       // Never pick momentum-only lines when the user is tired or stressed
@@ -1765,13 +1920,20 @@ export function buildDynamicSisterMessage(params: {
     return t.toneFit !== 'compassion';
   });
 
+  // When user has selected today's mood (1..5), prioritize exact mood-matched Part 2 bridges on chatOffset === 0
+  const exactMoodP2 =
+    chatOffset === 0 && resolved.todayMoodScore !== null
+      ? eligibleP2All.filter((t) => t.moodFit === resolved.todayMoodScore)
+      : [];
+  const eligibleP2 = exactMoodP2.length > 0 ? exactMoodP2 : eligibleP2All;
+
   const eligibleP3 = PART3_CLOSINGS[period].filter((t) => {
     if (t.isEligible && !t.isEligible(resolved)) return false;
     if (tone === 'compassion') return true; // Compassion can use gentle + compassion closings
     return t.toneFit !== 'compassion';
   });
 
-  const baseSeed = stableHash(`${dateKey}|${period}|${tone}|${chatOffset}`);
+  const baseSeed = stableHash(`${dateKey}|${period}|${tone}|${moodKey}|${chatOffset}`);
 
   // Pick Part 1, Part 2, Part 3 avoiding any 14-day repetition
   let p1 = pickFromPool(eligibleP1, usedP1Ids, baseSeed, usageOrderMap);
@@ -1878,6 +2040,65 @@ export function buildHomeSisterTeaser(params: {
           `โหมดพักใจเปิดอยู่${tempTagTh} พักหายใจเบาๆ แล้วค่อยแตะคุยกับพี่สาวเมื่อพร้อมนะ ▾`,
         ];
     return restPool[stableHash(`home-rest|${dateKey}|${period}`) % restPool.length];
+  }
+
+  // Strictly today's selected mood (1..5) gets distinct, immediate Home teasers
+  const todayMoodScore = userContext?.moodScore ?? userContext?.todayLog?.moodScore ?? null;
+  if (todayMoodScore !== null) {
+    const moodTeaserPools: Record<1 | 2 | 3 | 4 | 5, { th: string[]; en: string[] }> = {
+      1: {
+        th: [
+          `ตอนนี้เครียดอยู่ใช่ไหม${tempTagTh} แวะวางเรื่องหนักแล้วพักหายใจกับพี่สาวสักครู่ก่อนนะ ▾`,
+          `ถ้าวันนี้กดดันเกินไป${tempTagTh} แตะเข้ามาคุยเบาๆ หรือเปิดโหมดพักใจกับพี่สาวได้เลยนะ ▾`,
+        ],
+        en: [
+          `Feeling stressed right now${tempTagEn}? Pause, exhale, and tap to unwind with Sister ▾`,
+          `Heavy pressure today${tempTagEn}? Tap inside for a calm breather or Rest Day with Sister ▾`,
+        ],
+      },
+      2: {
+        th: [
+          `วันนี้เหนื่อยล้าหน่อยนะ${tempTagTh} ไม่ต้องฝืนเก่งเลย แตะเข้ามาพักใจคุยกับพี่สาวไหม ▾`,
+          `แบตเหลือน้อยก็ไม่เป็นไรนะ${tempTagTh} พักสายตาจิบน้ำแล้วแวะคุยเบาๆ กับพี่สาวได้เสมอ ▾`,
+        ],
+        en: [
+          `Feeling tired today${tempTagEn}? Take it easy and tap to rest gently with Sister ▾`,
+          `Low battery is okay${tempTagEn} — sip some water and tap to chat softly with Sister ▾`,
+        ],
+      },
+      3: {
+        th: [
+          `วันเฉยๆ เรียบๆ แบบนี้${tempTagTh} ค่อยๆ ไปในจังหวะสบายๆ แวะดูสรุปวันนี้กับพี่สาวไหม ▾`,
+          `จังหวะธรรมดาที่ไม่ต้องเร่งรีบ${tempTagTh} แตะเข้ามาเช็กโฟกัสเบาๆ กับพี่สาวได้เลย ▾`,
+        ],
+        en: [
+          `Steady, quiet day${tempTagEn} — move at your natural pace and tap to check in with Sister ▾`,
+          `Calm, neutral rhythm today${tempTagEn}. Tap inside for a light check-in with Sister ▾`,
+        ],
+      },
+      4: {
+        th: [
+          `วันนี้รู้สึกสบายใจดีจัง${tempTagTh} เก็บความผ่อนคลายนี้ไว้แล้วแวะคุยกับพี่สาวได้เลย ▾`,
+          `ใจสงบสบายแบบนี้${tempTagTh} แตะเปิดดูมุมดูแลตัวเองสบายๆ กับพี่สาวข้างในกันไหม ▾`,
+        ],
+        en: [
+          `Feeling calm and at ease${tempTagEn} — keep this cozy pace and tap to chat with Sister ▾`,
+          `Peaceful mood today${tempTagEn}! Tap inside for a light, happy check-in with Sister ▾`,
+        ],
+      },
+      5: {
+        th: [
+          `วันนี้เบิกบานสดใสสุดๆ เลย${tempTagTh} พลังดีแบบนี้แวะมาต่อยอดความสุขกับพี่สาวกันนะ ▾`,
+          `ใจฟูอารมณ์ดีเต็มเปี่ยม${tempTagTh} แตะเข้ามาเก็บเรื่องดีๆ ของวันนี้กับพี่สาวได้เลย ▾`,
+        ],
+        en: [
+          `Glowing with joy today${tempTagEn}! Ride this bright spark and tap to chat with Sister ▾`,
+          `Such upbeat energy${tempTagEn}! Tap inside to savor today’s wins with Sister ▾`,
+        ],
+      },
+    };
+    const list = isEn ? moodTeaserPools[todayMoodScore].en : moodTeaserPools[todayMoodScore].th;
+    return list[stableHash(`home-mood|${dateKey}|${period}|${todayMoodScore}`) % list.length];
   }
 
   if (tone === 'compassion') {

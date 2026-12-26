@@ -1,5 +1,6 @@
 import type { AppLanguage, AppState } from '../types/journal';
 import { stripRawHealthFieldsFromDailyLogs } from '../services/weatherAndHealth';
+import { readSisterShownMilestones } from './sisterMessageEngine';
 
 export const BACKUP_APP_NAME = 'Cattery Journal' as const;
 export const BACKUP_SCHEMA_VERSION = 1;
@@ -104,8 +105,16 @@ export function buildSafeBackupPayload(state: AppState): SanitizedBackupDocument
   const { healthData: _omittedHealthData, ...restState } = state;
   void _omittedHealthData;
 
+  const mergedShownMilestones: Record<string, string> = {
+    ...(state.shownMilestones && typeof state.shownMilestones === 'object'
+      ? state.shownMilestones
+      : {}),
+    ...readSisterShownMilestones(),
+  };
+
   const basePayload = {
     ...restState,
+    shownMilestones: mergedShownMilestones,
     dailyLogs: stripRawHealthFieldsFromDailyLogs(restState.dailyLogs),
     privacy: {
       ...state.privacy,
@@ -196,6 +205,15 @@ export function validateAndSummarizeBackupPayload(
   const { backupMetadata: _stripMeta, ...restRaw } = raw;
   void _stripMeta;
   const sanitizedPayload = stripSensitiveBackupFields(restRaw) as unknown as AppState;
+  if (isPlainRecord(raw.shownMilestones)) {
+    const cleanMilestones: Record<string, string> = {};
+    for (const [k, v] of Object.entries(raw.shownMilestones)) {
+      if (typeof v === 'string' && k.trim() && v.trim()) {
+        cleanMilestones[k.trim()] = v.trim();
+      }
+    }
+    sanitizedPayload.shownMilestones = cleanMilestones;
+  }
 
   const catsCount = Array.isArray(raw.cats) ? raw.cats.length : 0;
   const goalsCount = Array.isArray(raw.goals) ? raw.goals.length : 0;
