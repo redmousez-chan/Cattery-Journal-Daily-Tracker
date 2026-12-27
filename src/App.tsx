@@ -170,6 +170,7 @@ import {
   type OnboardingSessionMode,
   type OnboardingStartStage,
 } from './components/FirstTimeOnboardingModal';
+import { clearOnboardingLifestyleProfile } from './utils/onboardingProfile';
 import { PageTipsWalkthroughModal } from './components/PageTipsWalkthroughModal';
 import {
   TimeAssistantModal,
@@ -417,6 +418,7 @@ export default function App() {
     dismissGoalReminderToday,
     restoreGoalReminderToday,
     dismissWelcomeOnboarding,
+    updateOnboardingProfile,
     completeFirstTimeOnboarding,
     toggleRestDay,
     updateUserName,
@@ -985,6 +987,7 @@ export default function App() {
       localStorage.removeItem(LANGUAGE_CHOSEN_KEY);
       localStorage.removeItem(HAS_SELECTED_INITIAL_FONT_KEY);
       localStorage.removeItem(ONBOARDING_COMPLETED_KEY);
+      clearOnboardingLifestyleProfile();
     } catch {
       // ignore storage errors
     }
@@ -1148,6 +1151,9 @@ export default function App() {
         }
       }
 
+      if (target.date) {
+        setPlannerSelectedDate(target.date);
+      }
       setPlannerDirectView(resolvedDirect);
       setPlannerLaunchTarget(
         resolvedDirect ? { ...target, directView: resolvedDirect } : target
@@ -5249,6 +5255,16 @@ export default function App() {
     }
   };
 
+  const handleMarkYesterdayRestDay = (yesterdayKey: string) => {
+    toggleRestDay(yesterdayKey, true);
+    showActionToast(
+      isEn ? '🌿 Yesterday Marked as Rest Day' : '🌿 ตั้งเมื่อวานเป็นวันพักใจแล้ว',
+      isEn
+        ? 'Your Self-Care Streak and companion cats are safely protected.'
+        : 'อัปเดตวันดูแลตัวเองต่อเนื่อง (Streak) และดูแลน้องแมวให้เรียบร้อยแล้วค่ะ'
+    );
+  };
+
   const catCareAlerts =
     allAlertsMutedToday || isRestDayToday
       ? []
@@ -5667,6 +5683,7 @@ export default function App() {
               setQuickNoteOpen(true);
             }}
             onToggleRestDay={handleToggleRestDay}
+            onMarkYesterdayRestDay={handleMarkYesterdayRestDay}
             onActionToast={showActionToast}
             familyRoom={activeFamilyRoom}
             currentFamilyUid={effectiveFamilyUid}
@@ -6627,7 +6644,7 @@ export default function App() {
         }}
       />
 
-      {/* Streamlined 3-Step Friendly Onboarding (Meet Daily Sister -> Pick First Cat -> First Check-In +10 Welcome Fish) */}
+      {/* Warm 4-Step Daily Sister Onboarding (Rhythm -> Focus Dimensions -> Easy Goals -> Summary & First Cat Reveal) */}
       <FirstTimeOnboardingModal
         isOpen={onboardingModalOpen && !initialFontModalOpen}
         language={state.language}
@@ -6636,12 +6653,19 @@ export default function App() {
         sessionMode={onboardingSessionMode}
         hasExistingGoals={state.goals.length > 0}
         initialUserName={state.userName || ''}
+        initialOnboardingProfile={state.onboardingProfile}
         cloudUser={cloudUser}
         cloudSyncBusy={cloudSyncBusy}
         isPro={isPro}
         onSignInCloud={() => handleSignInCloud({ fromOnboarding: true })}
         onSelectLanguage={handleChooseInitialLanguage}
         onUpdateUserName={updateUserName}
+        onSaveOnboardingProfile={(profile) => {
+          if (onboardingSessionMode === 'replay' && state.goals.length > 0) {
+            return;
+          }
+          updateOnboardingProfile(profile);
+        }}
         onSelectFontSize={(size) => {
           setFontSize(size);
         }}
@@ -6654,13 +6678,14 @@ export default function App() {
           }
           setInitialFontModalOpen(false);
         }}
-        onSaveFirstGoal={(payload) => {
+        onSaveStarterGoals={(payload) => {
           // Guard: during Replay mode, never create duplicate goals/cats or grant duplicate fish if user already has >= 1 goal
           if (onboardingSessionMode === 'replay' && state.goals.length > 0) {
             return;
           }
-          // Onboarding Step 3 shows its own dedicated "+10 Welcome Fish" celebration pop-up
-          suppressFishToastUntilRef.current = Date.now() + 2000;
+          // Let NewCatRevealModal celebrate the "+10 Welcome Fish" & first cat unboxing cleanly
+          suppressFishToastUntilRef.current = Date.now() + 2500;
+          setRevealFishBonus(payload.welcomeFishAmount || 10);
           completeFirstTimeOnboarding(payload);
         }}
         onPreviewTab={(tab) => {
@@ -6678,21 +6703,19 @@ export default function App() {
           markTutorialSeen();
           setInitialFontModalOpen(false);
           setOnboardingModalOpen(false);
-          setActiveTab('dashboard');
           if (info?.wasDryRunDemo) {
+            setActiveTab('dashboard');
             showActionToast(
               isEn ? 'Welcome guide preview complete' : 'ดูหน้าต้อนรับการใช้งานจบแล้วค่ะ',
               isEn
                 ? 'Back to your real journal — no duplicate data was added.'
                 : 'กลับสู่หน้าหลักเรียบร้อย (ไม่ได้สร้างข้อมูลซ้ำในบัญชีจริงค่ะ)'
             );
+          } else if (info?.createdGoalsCount && info.createdGoalsCount > 0) {
+            // Enter Cat House Living Room immediately so NewCatRevealModal unboxes the first cat right inside the sanctuary
+            setActiveTab('garden');
           } else {
-            showActionToast(
-              isEn ? 'Welcome to Cattery Journal! 🐾' : 'ยินดีต้อนรับสู่ Cattery Journal ค่ะ 🐾',
-              isEn
-                ? 'Your +10 welcome fish are ready whenever you visit the Cat House.'
-                : 'ปลาต้อนรับ +10 ตัวพร้อมแล้ว แวะไปป้อนน้องแมวในบ้านแมวได้ทุกเมื่อเลยนะ'
-            );
+            setActiveTab('dashboard');
           }
         }}
         onSkip={() => {

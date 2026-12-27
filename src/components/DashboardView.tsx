@@ -81,6 +81,7 @@ import { getSisterAvatarUrl } from '../data/githubAssets';
 import {
   getLogicalTodayDate,
   getLogicalTodayKey,
+  getPreviousDateKey,
   isInLateNightCarryover,
 } from '../utils/logicalDate';
 import { WIDGET_LABELS } from '../data/i18n';
@@ -215,6 +216,7 @@ interface DashboardViewProps {
     }>
   ) => void;
   onToggleRestDay?: (enabled?: boolean) => void;
+  onMarkYesterdayRestDay?: (yesterdayKey: string) => void;
   onAddTransaction: (tx: Omit<FinanceTransaction, 'id'>) => void;
   onPetCat: (catId: string) => void;
   onFeedCatQuick?: (catId: string) => boolean;
@@ -427,6 +429,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   onUnsnoozeGoalToday,
   onUpdateDailyLog,
   onToggleRestDay,
+  onMarkYesterdayRestDay,
   onPetCat,
   onFeedCatQuick,
   onToggleWidget,
@@ -587,6 +590,115 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     activities: [],
   };
   const isRestDayToday = Boolean(todayLog.restDay);
+
+  const yesterdayKey = getPreviousDateKey(todayKey);
+  const YESTERDAY_PROMPT_DISMISSED_KEY = 'cattery_yesterday_prompt_dismissed_v1';
+  const [yesterdayPromptDismissed, setYesterdayPromptDismissed] = useState<boolean>(() => {
+    try {
+      return (
+        typeof window !== 'undefined' &&
+        window.localStorage.getItem(YESTERDAY_PROMPT_DISMISSED_KEY) === todayKey
+      );
+    } catch {
+      return false;
+    }
+  });
+
+  useEffect(() => {
+    try {
+      const dismissedDate =
+        typeof window !== 'undefined'
+          ? window.localStorage.getItem(YESTERDAY_PROMPT_DISMISSED_KEY)
+          : null;
+      setYesterdayPromptDismissed(dismissedDate === todayKey);
+    } catch {
+      setYesterdayPromptDismissed(false);
+    }
+  }, [todayKey]);
+
+  const dismissYesterdayPromptForToday = () => {
+    setYesterdayPromptDismissed(true);
+    try {
+      if (typeof window !== 'undefined') {
+        window.localStorage.setItem(YESTERDAY_PROMPT_DISMISSED_KEY, todayKey);
+      }
+    } catch {
+      // Ignore storage errors in private browsing
+    }
+  };
+
+  const showYesterdaySoftBanner = useMemo(() => {
+    if (customizeMode || yesterdayPromptDismissed) return false;
+
+    const yLog = state.dailyLogs[yesterdayKey];
+    const hasYesterdayDailyRecord = Boolean(
+      yLog &&
+        (Boolean(yLog.moodScore) ||
+          Boolean(yLog.restDay) ||
+          Boolean(yLog.tarotDraw) ||
+          Object.values(yLog.goalProgress || {}).some((v) => Number(v) > 0))
+    );
+    if (hasYesterdayDailyRecord) return false;
+
+    const hasYesterdayEntry = state.bujoEntries.some(
+      (e) => e.date === yesterdayKey && (e.status === 'done' || e.content.trim().length > 0)
+    );
+    if (hasYesterdayEntry) return false;
+
+    const hasYesterdayTx = state.transactions.some((tx) => tx.date === yesterdayKey);
+    if (hasYesterdayTx) return false;
+
+    // Only prompt returning users who have prior usage history BEFORE yesterday
+    // so brand-new / first-day users are never asked about yesterday.
+    const hasPriorLog = Object.entries(state.dailyLogs).some(([dk, log]) => {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(dk) || dk >= yesterdayKey || !log) return false;
+      return (
+        Boolean(log.moodScore) ||
+        Boolean(log.restDay) ||
+        Boolean(log.tarotDraw) ||
+        Object.values(log.goalProgress || {}).some((v) => Number(v) > 0)
+      );
+    });
+    const hasPriorEntry = state.bujoEntries.some(
+      (e) => /^\d{4}-\d{2}-\d{2}$/.test(e.date) && e.date < yesterdayKey
+    );
+    const hasPriorTx = state.transactions.some(
+      (tx) => /^\d{4}-\d{2}-\d{2}$/.test(tx.date) && tx.date < yesterdayKey
+    );
+    const hasPriorGoal = state.goals.some((g) => {
+      const createdDay = typeof g.createdAt === 'string' ? g.createdAt.slice(0, 10) : '';
+      return /^\d{4}-\d{2}-\d{2}$/.test(createdDay) && createdDay < yesterdayKey;
+    });
+    const hasPriorCat = state.cats.some((c) => {
+      if (!c.unlocked) return false;
+      const dates = [c.unlockedAt, c.lastFedAt, c.lastProgressAt];
+      return dates.some((d) => {
+        const day = typeof d === 'string' ? d.slice(0, 10) : '';
+        return /^\d{4}-\d{2}-\d{2}$/.test(day) && day < yesterdayKey;
+      });
+    });
+
+    return hasPriorLog || hasPriorEntry || hasPriorTx || hasPriorGoal || hasPriorCat;
+  }, [
+    customizeMode,
+    yesterdayPromptDismissed,
+    yesterdayKey,
+    state.dailyLogs,
+    state.bujoEntries,
+    state.transactions,
+    state.goals,
+    state.cats,
+  ]);
+
+  const yesterdayShortLabel = useMemo(() => {
+    const [yy, mm, dd] = yesterdayKey.split('-').map(Number);
+    const dt = new Date(yy, (mm || 1) - 1, dd || 1);
+    if (isEn) {
+      return dt.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+    }
+    const thaiMonths = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+    return `${dt.getDate()} ${thaiMonths[dt.getMonth()] || ''}`;
+  }, [yesterdayKey, isEn]);
 
   useEffect(() => {
     if (isRestDayToday) {
@@ -993,6 +1105,81 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       {/* First-Time Contextual Tip Banner (Home) */}
       {!customizeMode && !isRestDayToday && (
         <PageTipBanner tipId="home" language={state.language} />
+      )}
+
+      {/* Soft Banner: Gentle Yesterday Backfill / Rest Day Check-In (Non-blocking) */}
+      {showYesterdaySoftBanner && (
+        <section
+          aria-label={isEn ? 'Yesterday check-in reminder' : 'ชวนบันทึกย้อนหลังเมื่อวาน'}
+          className="rounded-2xl sm:rounded-3xl bg-gradient-to-r from-[#FAF6EC] via-[#F4F9F3] to-[#EEF7F0] dark:from-[#1B251F] dark:via-[#17231C] dark:to-[#142019] border border-[#2F6B4F]/20 dark:border-[#7AC49D]/25 px-4 py-3.5 shadow-2xs space-y-3"
+        >
+          <div className="flex items-start gap-2.5">
+            <div
+              aria-hidden="true"
+              className="w-8 h-8 rounded-xl bg-[#2F6B4F]/12 dark:bg-[#7AC49D]/15 text-[#2F6B4F] dark:text-[#86CEA6] flex items-center justify-center shrink-0 mt-0.5"
+            >
+              <CalendarDays className="w-4 h-4" />
+            </div>
+            <div className="flex-1 min-w-0 space-y-0.5">
+              <div className="text-[11px] font-semibold text-[#2F6B4F] dark:text-[#86CEA6]">
+                {isEn
+                  ? `Yesterday · ${yesterdayShortLabel}`
+                  : `บันทึกย้อนหลังเมื่อวาน · ${yesterdayShortLabel}`}
+              </div>
+              <p className="text-sm font-medium text-[#1A2620] dark:text-[#EDF2EE] leading-relaxed break-words">
+                {isEn
+                  ? 'Was yesterday a busy day? Would you like to log yesterday or mark it as a Rest Day?'
+                  : 'เมื่อวานยุ่งๆ หรือเปล่าคะ? อยากแวะไปบันทึกย้อนหลัง หรือตั้งเมื่อวานเป็นวันพักใจไหม?'}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={dismissYesterdayPromptForToday}
+              aria-label={isEn ? 'Skip for today' : 'ข้ามสำหรับวันนี้'}
+              className="min-h-[34px] min-w-[34px] rounded-xl text-[#5E6B63] dark:text-[#98A69D] hover:bg-black/5 dark:hover:bg-white/8 flex items-center justify-center shrink-0 transition-colors"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 pl-0 sm:pl-10">
+            <button
+              type="button"
+              onClick={() => {
+                onOpenPlannerTarget({
+                  horizon: 'day',
+                  date: yesterdayKey,
+                  diaryMode: false,
+                });
+              }}
+              className="min-h-[38px] px-3.5 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs sm:text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 transition-colors active:scale-[0.98]"
+            >
+              <PenLine className="w-3.5 h-3.5 shrink-0" />
+              <span>{isEn ? 'Log Yesterday' : 'จดย้อนหลังเมื่อวาน'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                onMarkYesterdayRestDay?.(yesterdayKey);
+                dismissYesterdayPromptForToday();
+              }}
+              className="min-h-[38px] px-3.5 rounded-xl bg-white/95 dark:bg-[#17211C] border border-[#2F6B4F]/30 dark:border-[#7AC49D]/30 text-[#23593E] dark:text-[#86CEA6] hover:bg-[#EEF7F1] dark:hover:bg-[#1C2D23] text-xs sm:text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 transition-colors active:scale-[0.98]"
+            >
+              <Leaf className="w-3.5 h-3.5 shrink-0" />
+              <span>{isEn ? 'Mark as Rest Day' : 'ตั้งเป็นวันพักใจ'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={dismissYesterdayPromptForToday}
+              className="min-h-[38px] px-3 rounded-xl text-xs font-medium text-[#5E6B63] dark:text-[#98A69D] hover:bg-black/5 dark:hover:bg-white/8 inline-flex items-center justify-center gap-1 transition-colors"
+            >
+              <X className="w-3.5 h-3.5 shrink-0" />
+              <span>{isEn ? 'Skip' : 'ข้าม'}</span>
+            </button>
+          </div>
+        </section>
       )}
 
       {/* Customization Mode Active Banner */}

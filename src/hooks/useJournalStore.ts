@@ -108,6 +108,7 @@ import {
   normalizeCustomDayStart,
   setActiveLogicalDaySettings,
 } from '../utils/logicalDate';
+import { saveOnboardingLifestyleProfile } from '../utils/onboardingProfile';
 import type {
   AccentTheme,
   AppFontSize,
@@ -140,6 +141,7 @@ import type {
   HealthSyncConflict,
   HealthSyncConflictMetric,
   LifeDimension,
+  OnboardingLifestyleProfile,
   PeriodCycleEntry,
   PeriodTrackerSettings,
   PlannerDefaultView,
@@ -5440,13 +5442,16 @@ export function useJournalStore() {
       const nextRestDay =
         typeof explicitValue === 'boolean' ? explicitValue : !Boolean(existing.restDay);
 
-      // Freeze cat hunger decay anchor for today when activating Rest Day
+      // Freeze cat hunger decay anchor when activating Rest Day (never rewind past an already-newer date)
       const nextCats = nextRestDay
-        ? prev.cats.map((c) =>
-            c.unlocked && !c.inHallOfFame && !c.archivedRetired
-              ? { ...c, lastFullnessDecayDate: targetDate }
-              : c
-          )
+        ? prev.cats.map((c) => {
+            if (!c.unlocked || c.inHallOfFame || c.archivedRetired) return c;
+            const nextDecayDate =
+              !c.lastFullnessDecayDate || targetDate > c.lastFullnessDecayDate
+                ? targetDate
+                : c.lastFullnessDecayDate;
+            return { ...c, lastFullnessDecayDate: nextDecayDate };
+          })
         : prev.cats;
 
       return {
@@ -6825,34 +6830,45 @@ export function useJournalStore() {
     }));
   }, []);
 
+  const updateOnboardingProfile = useCallback((profile: OnboardingLifestyleProfile) => {
+    const normalized = saveOnboardingLifestyleProfile(profile);
+    setState((prev) => ({
+      ...prev,
+      onboardingProfile: {
+        ...(prev.onboardingProfile || {}),
+        ...normalized,
+      },
+    }));
+  }, []);
+
   const completeFirstTimeOnboarding = useCallback(
     (payload: {
-      goal: Omit<Goal, 'id' | 'createdAt' | 'currentProgress'>;
-      catName: string;
-      initialAmount: number;
-      fedFirstMeal: boolean;
+      goal?: Omit<Goal, 'id' | 'createdAt' | 'currentProgress'>;
+      catName?: string;
+      goals?: Array<{
+        goal: Omit<Goal, 'id' | 'createdAt' | 'currentProgress'>;
+        catName?: string;
+      }>;
+      initialAmount?: number;
+      fedFirstMeal?: boolean;
       welcomeFishAmount?: number;
+      onboardingProfile?: OnboardingLifestyleProfile;
+      triggerFirstCatReveal?: boolean;
     }) => {
+      const normalizedProfile = payload.onboardingProfile
+        ? saveOnboardingLifestyleProfile(payload.onboardingProfile)
+        : undefined;
+
       setState((prev) => {
         const targetDate = getLogicalTodayKey(prev.customDayStart);
-        const goalId = `goal-${Date.now()}`;
-        const initialAmt = Math.max(0, payload.initialAmount);
-
-        const resolvedStarterCoat: CatCoat = resolveCatCoatForDimension(
-          payload.goal.dimension,
-          payload.goal.catCoat
-        );
-        const canonicalDimension = CAT_COATS[resolvedStarterCoat].dimension;
-
-        const newGoal: Goal = {
-          ...payload.goal,
-          dimension: canonicalDimension,
-          catCoat: resolvedStarterCoat,
-          id: goalId,
-          currentProgress: initialAmt,
-          createdAt: targetDate,
-          createdAtIso: new Date().toISOString(),
-        };
+        const nowTs = Date.now();
+        const nowIso = new Date(nowTs).toISOString();
+        const starterEntries =
+          Array.isArray(payload.goals) && payload.goals.length > 0
+            ? payload.goals.slice(0, 3)
+            : payload.goal
+            ? [{ goal: payload.goal, catName: payload.catName }]
+            : [];
 
         const existingDayLog: DailyTrackerLog = prev.dailyLogs[targetDate] || {
           date: targetDate,
@@ -6863,64 +6879,135 @@ export function useJournalStore() {
         };
 
         const usesCustomWelcomeFish = typeof payload.welcomeFishAmount === 'number';
-        const earnedFood = usesCustomWelcomeFish
+        const initialAmt = Math.max(0, payload.initialAmount || 0);
+        const fedFirstMeal = Boolean(payload.fedFirstMeal);
+        const firstCatEarnedFood = usesCustomWelcomeFish
           ? Math.max(0, payload.welcomeFishAmount || 0)
           : initialAmt > 0
           ? 55
           : 25;
-        const mealCost = payload.fedFirstMeal ? 25 : 0;
-        const remainingFood = Math.max(0, earnedFood - mealCost);
+        const firstMealCost = fedFirstMeal ? 25 : 0;
+        const firstCatRemainingFood = Math.max(0, firstCatEarnedFood - firstMealCost);
 
-        const newCat: CompanionCat = {
-          id: `cat-${Date.now()}`,
-          name: payload.catName.trim() || CAT_COATS[resolvedStarterCoat].defaultNameTh,
-          coat: resolvedStarterCoat,
-          dimension: canonicalDimension,
-          goalId,
-          goalTitle: payload.goal.title,
-          unlocked: true,
-          unlockedAt: targetDate,
-          preferredScene: 'room',
-          lastProgressAt: initialAmt > 0 ? targetDate : undefined,
-          lastFedAt: payload.fedFirstMeal ? targetDate : undefined,
-          lastFullnessDecayDate: targetDate,
-          xp: payload.fedFirstMeal ? 50 : 25,
-          fullness: payload.fedFirstMeal ? 88 : 72,
-          happiness: payload.fedFirstMeal ? 96 : 86,
-          mealsEaten: payload.fedFirstMeal ? 1 : 0,
-          foodUnits: remainingFood,
-          overfedScore: 0,
-          bodyScore: payload.fedFirstMeal ? 56 : DEFAULT_CAT_BODY_SCORE,
-          createdAt: targetDate,
-        };
+        const usedCoats: CatCoat[] = prev.cats.map((c) => c.coat);
+        const usedNames: string[] = prev.cats.map((c) => c.name);
+        const createdGoals: Goal[] = [];
+        const createdCats: CompanionCat[] = [];
+        const goalProgressPatch: Record<string, number> = {};
+        const goalFoodAwardedPatch: Record<string, number> = {};
+
+        starterEntries.forEach((entry, idx) => {
+          const isPrimaryStarter = idx === 0;
+          const goalId = `goal-${nowTs}-${idx}`;
+          const resolvedCoat: CatCoat = entry.goal.catCoat
+            ? resolveCatCoatForDimension(entry.goal.dimension, entry.goal.catCoat)
+            : pickDiverseCatCoat(entry.goal.dimension, usedCoats);
+          const canonicalDimension = CAT_COATS[resolvedCoat].dimension;
+          const catName =
+            entry.catName?.trim() ||
+            pickUniqueCatName(usedNames, prev.language);
+
+          usedCoats.push(resolvedCoat);
+          usedNames.push(catName);
+
+          const entryInitialAmt = isPrimaryStarter ? initialAmt : 0;
+          const newGoal: Goal = {
+            ...entry.goal,
+            dimension: canonicalDimension,
+            catCoat: resolvedCoat,
+            id: goalId,
+            currentProgress: entryInitialAmt,
+            createdAt: targetDate,
+            createdAtIso: nowIso,
+          };
+
+          const newCat: CompanionCat = {
+            id: `cat-${nowTs}-${idx}`,
+            name: catName,
+            coat: resolvedCoat,
+            dimension: canonicalDimension,
+            goalId,
+            goalTitle: entry.goal.title,
+            unlocked: true,
+            unlockedAt: targetDate,
+            preferredScene: 'room',
+            lastProgressAt: entryInitialAmt > 0 ? targetDate : undefined,
+            lastFedAt: isPrimaryStarter && fedFirstMeal ? targetDate : undefined,
+            lastFullnessDecayDate: targetDate,
+            xp: isPrimaryStarter && fedFirstMeal ? 50 : 25,
+            fullness: isPrimaryStarter && fedFirstMeal ? 88 : 76,
+            happiness: isPrimaryStarter && fedFirstMeal ? 96 : 88,
+            mealsEaten: isPrimaryStarter && fedFirstMeal ? 1 : 0,
+            foodUnits: isPrimaryStarter ? firstCatRemainingFood : 0,
+            overfedScore: 0,
+            bodyScore: isPrimaryStarter && fedFirstMeal ? 56 : DEFAULT_CAT_BODY_SCORE,
+            createdAt: targetDate,
+          };
+
+          createdGoals.push(newGoal);
+          createdCats.push(newCat);
+
+          if (entryInitialAmt > 0) {
+            goalProgressPatch[goalId] = entryInitialAmt;
+            goalFoodAwardedPatch[goalId] = Math.min(
+              100,
+              Math.round((entryInitialAmt / Math.max(1, newGoal.dailyTarget)) * 100)
+            );
+          }
+        });
+
+        const nextFocusDims = normalizedProfile?.focusDimensions?.length
+          ? Array.from(
+              new Set([
+                ...(existingDayLog.focusDimensions || []),
+                ...normalizedProfile.focusDimensions,
+              ])
+            )
+          : existingDayLog.focusDimensions || [];
 
         const nextDailyLogs: Record<string, DailyTrackerLog> = {
           ...prev.dailyLogs,
           [targetDate]: {
             ...existingDayLog,
+            focusDimensions: nextFocusDims,
             goalProgress: {
               ...existingDayLog.goalProgress,
-              ...(initialAmt > 0 ? { [goalId]: initialAmt } : {}),
+              ...goalProgressPatch,
             },
             goalFoodAwarded: {
               ...(existingDayLog.goalFoodAwarded || {}),
-              ...(initialAmt > 0 ? { [goalId]: Math.min(100, Math.round((initialAmt / Math.max(1, newGoal.dailyTarget)) * 100)) } : {}),
+              ...goalFoodAwardedPatch,
             },
           },
         };
 
-        const nextCats = [...prev.cats, newCat];
+        const nextCats = [...prev.cats, ...createdCats];
+        const firstCreatedCat = createdCats[0];
+        const existingQueue = prev.pendingUnlockCatIds || [];
+        const nextPendingUnlockCatIds =
+          payload.triggerFirstCatReveal && firstCreatedCat
+            ? [...existingQueue.filter((id) => id !== firstCreatedCat.id), firstCreatedCat.id]
+            : existingQueue;
 
         return {
           ...prev,
-          hasCompletedFirstGoal: true,
+          hasCompletedFirstGoal: createdGoals.length > 0 ? true : prev.hasCompletedFirstGoal,
           hasCompletedWelcomeOnboarding: true,
           hasSeenTutorial: true,
-          goals: [...prev.goals, newGoal],
+          ...(normalizedProfile
+            ? {
+                onboardingProfile: {
+                  ...(prev.onboardingProfile || {}),
+                  ...normalizedProfile,
+                },
+              }
+            : {}),
+          goals: [...prev.goals, ...createdGoals],
           cats: nextCats,
+          pendingUnlockCatIds: nextPendingUnlockCatIds,
           foodUnits: nextCats.reduce((sum, c) => sum + (c.foodUnits || 0), 0),
           sharedTreats: (prev.sharedTreats ?? 0) + (usesCustomWelcomeFish ? 0 : 10),
-          points: prev.points + 50,
+          points: prev.points + (createdGoals.length > 0 ? 50 : 0),
           dailyLogs: nextDailyLogs,
         };
       });
@@ -7310,6 +7397,7 @@ export function useJournalStore() {
     dismissGoalReminderToday,
     restoreGoalReminderToday,
     dismissWelcomeOnboarding,
+    updateOnboardingProfile,
     completeFirstTimeOnboarding,
     toggleRestDay,
     setCloudSyncMeta,

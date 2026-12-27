@@ -769,4 +769,16 @@ export interface AppState {
   localFamilyRoom?: FamilyRoom | null;
   snoozedGoalsUntil?: Record<string, string>; // goalId or `family:${id}` -> YYYY-MM-DD (logical tomorrow)
   pendingUnlockCatIds?: string[]; // Queue of newly unlocked cat IDs waiting for the Gift Box Reveal Modal
+  onboardingProfile?: OnboardingLifestyleProfile;
 }
+
+export type MorningRhythm = 'early_bird' | 'gentle_coffee' | 'relaxed';
+export type AverageSleepBand = 'under_6' | '6_to_8' | 'over_8';
+
+export interface OnboardingLifestyleProfile {
+  morningRhythm?: MorningRhythm;
+  sleepBand?: AverageSleepBand;
+  focusDimensions?: LifeDimension[];
+  updatedAt?: string;
+}
+

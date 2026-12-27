@@ -4,6 +4,7 @@ import {
   buildDynamicSisterMessage,
   type SisterUserContext,
 } from './sisterMessageEngine';
+import { readOnboardingLifestyleProfile } from './onboardingProfile';
 
 export type { SisterUserContext };
 
@@ -184,6 +185,20 @@ export function detectAdaptiveEmotionalTone(params: {
     };
   }
 
+  // Priority 4b: When today's sleep isn't logged yet, respect user's onboarding sleep baseline (< 6h)
+  const onboardingProfile = readOnboardingLifestyleProfile();
+  if (sleepMinutes === null && onboardingProfile?.sleepBand === 'under_6') {
+    return {
+      tone: 'compassion',
+      reason: 'low-sleep',
+      labelTh: 'โทนดูแลพลังงาน · ช่วงนี้นอนน้อย ค่อยๆ ไปนะ',
+      labelEn: 'Low-Sleep Care · Extra Gentle Pace',
+      accentTextClass: 'text-[#8A5A2B] dark:text-[#EBB986]',
+      surfaceClass:
+        'bg-[#FCF7EE] dark:bg-[#221D16] border-[#E8D8BE] dark:border-[#6A563B]/45',
+    };
+  }
+
   // Priority 5: Upbeat tags or strong completion momentum -> Momentum & Growth
   const strongMomentum =
     totalActiveGoals > 0 &&
@@ -280,6 +295,68 @@ export function getAdaptiveSisterGreeting(params: {
           subtext:
             'ในวันที่พักผ่อนน้อย แค่ดูแลตัวเองให้ผ่านวันไปอย่างอ่อนโยนก็เก่งมากๆ แล้วค่ะ',
         };
+  }
+
+  // Morning baseline personalization from onboarding lifestyle profile (when today's sleep is not logged yet)
+  const lifestyle = readOnboardingLifestyleProfile();
+  if (variantOffset === 0 && period === 'morning' && resolvedSleepMins === null && lifestyle) {
+    if (lifestyle.sleepBand === 'under_6') {
+      return isEn
+        ? {
+            headline:
+              'You have been getting under 6 hours of sleep lately — let us take this morning extra gently 💛',
+            subtext:
+              'Sip some water, drop your shoulders, and pick just one tiny step today. No rushing needed.',
+          }
+        : {
+            headline:
+              'ช่วงนี้นอนน้อยกว่า 6 ชม. เช้านี้ค่อยๆ ไปแบบไม่กดดันตัวเองนะ 💛',
+            subtext:
+              'จิบน้ำอุ่นๆ ผ่อนไหล่ลงเบาๆ แล้วเลือกทำแค่ก้าวเล็กๆ ที่ไหวก็เก่งมากๆ แล้วค่ะ',
+          };
+    }
+
+    if (tone === 'gentle' && lifestyle.morningRhythm) {
+      if (lifestyle.morningRhythm === 'early_bird') {
+        return isEn
+          ? {
+              headline: 'Fresh morning energy! Let us start smoothly one small step at a time ☀️',
+              subtext:
+                'Great rhythm this morning — pick one light goal to warm up and remember to pace your rests too.',
+            }
+          : {
+              headline: 'อรุณสวัสดิ์ค่ะคนเก่ง เช้านี้สดใสพร้อมลุยแบบสบายๆ กันทีละก้าวนะ ☀️',
+              subtext:
+                'จังหวะดีเลย ลองเลือกเป้าหมายจิ๋วสักข้อมาวอร์มอัพเช้านี้ แล้วอย่าลืมเผื่อเวลาพักระหว่างวันด้วยนะ',
+            };
+      }
+      if (lifestyle.morningRhythm === 'gentle_coffee') {
+        return isEn
+          ? {
+              headline: 'Slow morning hello — enjoy your coffee and warm up at your own pace ☕',
+              subtext:
+                'No need to rush right out of bed. Take a calm breath and check in whenever you feel ready.',
+            }
+          : {
+              headline: 'อรุณสวัสดิ์ค่ะ ค่อยๆ ตื่นจิบกาแฟหรือน้ำอุ่นให้สบายใจก่อนนะ ☕',
+              subtext:
+                'ไม่ต้องรีบเร่งตั้งแต่เช้า หายใจลึกๆ สักครู่แล้วค่อยๆ เริ่มก้าวแรกในจังหวะที่พอดีกับใจค่ะ',
+            };
+      }
+      if (lifestyle.morningRhythm === 'relaxed') {
+        return isEn
+          ? {
+              headline: 'Easy, unhurried morning — go at whatever rhythm feels kind today 🌿',
+              subtext:
+                'Your day belongs to you. Start with whichever tiny thing feels lightest right now.',
+            }
+          : {
+              headline: 'สวัสดีเช้าวันสบายๆ ค่ะ วันนี้ปล่อยจังหวะไปตามใจแบบไม่ต้องฝืนนะ 🌿',
+              subtext:
+                'เลือกทำแค่เรื่องเล็กๆ ที่รู้สึกเบาสบายใจที่สุดก่อน พี่สาวจะอยู่เป็นเพื่อนตรงนี้เสมอค่ะ',
+            };
+      }
+    }
   }
 
   // Fallback to the active 3-part dynamic engine for any non-override invocation
@@ -624,6 +701,29 @@ export function getSisterConversation(params: {
           tone,
           isLateNight: false,
           sleepMinutes: resolvedSleepMins,
+          subEmotions,
+          dateKey,
+          language,
+        });
+        return {
+          primary: pair.headline,
+          secondary: pair.subtext,
+        };
+      }
+
+      // Priority 3c: Baseline morning greeting from onboarding lifestyle profile when no sleep/mood logged yet
+      const onboardingLifestyle = readOnboardingLifestyleProfile();
+      if (
+        period === 'morning' &&
+        resolvedSleepMins === null &&
+        onboardingLifestyle &&
+        (onboardingLifestyle.sleepBand === 'under_6' ||
+          (tone === 'gentle' && Boolean(onboardingLifestyle.morningRhythm)))
+      ) {
+        const pair = getAdaptiveSisterGreeting({
+          period,
+          tone,
+          isLateNight: false,
           subEmotions,
           dateKey,
           language,
