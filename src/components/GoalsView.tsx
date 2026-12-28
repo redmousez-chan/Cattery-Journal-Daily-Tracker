@@ -4,6 +4,7 @@ import {
   ArrowUp,
   Award,
   BarChart3,
+  Calendar,
   Check,
   CheckCircle2,
   ChevronDown,
@@ -11,9 +12,12 @@ import {
   EyeOff,
   Fish,
   Heart,
+  LayoutGrid,
+  List,
   Lock,
   Plus,
   RotateCcw,
+  Tag,
   Target,
   Trophy,
   X,
@@ -64,6 +68,7 @@ import { PageTipBanner } from './PageTipBanner';
 import { WeeklyInsightsModule } from './WeeklyInsightsModule';
 import { MilestonesSection } from './MilestonesSection';
 import {
+  formatGoalFrequencyTarget,
   getFamilyGoalPeriodStatus,
   getGoalPeriodStatus,
   isActivePersonalGoal,
@@ -71,6 +76,8 @@ import {
   isGoalSnoozedForToday,
 } from '../utils/goalPeriod';
 import { UnifiedGoalCard } from './UnifiedGoalCard';
+import { GoalOverviewGridCard } from './GoalOverviewGridCard';
+import { GoalDetailModal } from './GoalDetailModal';
 import { FamilyStackedProgressBar } from './FamilyStackedProgressBar';
 import {
   FAMILY_PARK_TREAT_COST,
@@ -244,12 +251,45 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
     }
   }, [initialScope]);
   const [subTab, setSubTab] = useState<'goals' | 'insights' | 'milestones'>('goals');
+  const [goalsViewMode, setGoalsViewMode] = useState<'list' | 'overview'>(() => {
+    try {
+      return localStorage.getItem('cattery_goals_view_mode') === 'overview' ? 'overview' : 'list';
+    } catch {
+      return 'list';
+    }
+  });
+  const [heatmapRange, setHeatmapRange] = useState<14 | 28>(() => {
+    try {
+      return localStorage.getItem('cattery_goals_heatmap_days') === '28' ? 28 : 14;
+    } catch {
+      return 14;
+    }
+  });
+  const [overviewDetailGoalId, setOverviewDetailGoalId] = useState<string | null>(null);
   const [horizonFilter, setHorizonFilter] = useState<GoalHorizon | 'all'>('all');
   const [dimensionFilter, setDimensionFilter] = useState<LifeDimension | 'all'>('all');
   const [openFilterMenu, setOpenFilterMenu] = useState<'horizon' | 'dimension' | null>(null);
   const [openMenuGoalId, setOpenMenuGoalId] = useState<string | null>(null);
   const [logFeedback, setLogFeedback] = useState<string>('');
   const [highlightedGoalId, setHighlightedGoalId] = useState<string | null>(null);
+
+  const handleSetGoalsViewMode = (mode: 'list' | 'overview') => {
+    setGoalsViewMode(mode);
+    try {
+      localStorage.setItem('cattery_goals_view_mode', mode);
+    } catch {
+      // ignore storage errors
+    }
+  };
+
+  const handleSetHeatmapRange = (days: 14 | 28) => {
+    setHeatmapRange(days);
+    try {
+      localStorage.setItem('cattery_goals_heatmap_days', String(days));
+    } catch {
+      // ignore storage errors
+    }
+  };
 
   // Close 3-dot card action menu or filter dropdowns when clicking outside or pressing Escape
   useEffect(() => {
@@ -274,9 +314,14 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
 
   // Support Android System Back Gesture & Escape for GoalsView local modals & menus
   useEffect(() => {
-    if (!goalCatModal && !openMenuGoalId && !openFilterMenu) return;
+    if (!goalCatModal && !overviewDetailGoalId && !openMenuGoalId && !openFilterMenu) return;
     const handleCloseTopmost = (e: Event) => {
       if (e.defaultPrevented) return;
+      if (overviewDetailGoalId) {
+        setOverviewDetailGoalId(null);
+        e.preventDefault();
+        return;
+      }
       if (goalCatModal) {
         setGoalCatModal(null);
         e.preventDefault();
@@ -290,7 +335,7 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
     };
     window.addEventListener('cattery:close-topmost-modal', handleCloseTopmost);
     return () => window.removeEventListener('cattery:close-topmost-modal', handleCloseTopmost);
-  }, [goalCatModal, openMenuGoalId, openFilterMenu]);
+  }, [goalCatModal, overviewDetailGoalId, openMenuGoalId, openFilterMenu]);
 
   useEffect(() => {
     if (!focusedGoalId) return;
@@ -422,14 +467,18 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
       : isEn
       ? 'All Horizons'
       : 'ทุกช่วงเวลา';
+    const buttonAriaLabel = isEn
+      ? `Filter by time horizon: ${selectedLabel}`
+      : `ตัวกรองช่วงเวลา: ${selectedLabel}`;
 
     return (
       <div
-        className="relative min-w-0"
+        className="relative shrink-0"
         onClick={(e) => e.stopPropagation()}
       >
         <div
-          className={`w-full min-h-[42px] rounded-xl flex items-center transition-colors border ${
+          data-no-elderly-wrap="true"
+          className={`min-h-[42px] rounded-xl inline-flex items-center transition-colors border ${
             isSelected
               ? 'bg-[#1A2620] text-white dark:bg-[#EDF2EE] dark:text-[#101714] border-transparent shadow-xs'
               : 'bg-white dark:bg-[#17211C] border-black/10 dark:border-white/12 text-[#1A2620] dark:text-[#EDF2EE] hover:border-[#2F6B4F]'
@@ -437,16 +486,24 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
         >
           <button
             type="button"
+            data-elderly-compact="true"
+            data-no-elderly-wrap="true"
             aria-haspopup="listbox"
             aria-expanded={isMenuOpen}
+            aria-label={buttonAriaLabel}
+            title={buttonAriaLabel}
             onClick={() =>
               setOpenFilterMenu((prev) => (prev === 'horizon' ? null : 'horizon'))
             }
-            className="flex-1 min-w-0 min-h-[42px] px-2.5 sm:px-3 flex items-center justify-between gap-1.5 text-xs font-medium whitespace-nowrap cursor-pointer"
+            className="min-h-[42px] px-2.5 sm:px-3 inline-flex items-center justify-center gap-1 text-xs font-medium whitespace-nowrap cursor-pointer"
           >
-            <span data-senior-allow-truncate="true" className="truncate whitespace-nowrap">
-              {selectedLabel}
-            </span>
+            <Calendar className="w-4 h-4 shrink-0" />
+            {isSelected && (
+              <span
+                className="w-2 h-2 rounded-full bg-emerald-400 dark:bg-[#2F6B4F] shrink-0"
+                aria-hidden="true"
+              />
+            )}
             <ChevronDown
               className={`w-3.5 h-3.5 shrink-0 opacity-75 transition-transform ${
                 isMenuOpen ? 'rotate-180' : ''
@@ -456,13 +513,14 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
           {isSelected && (
             <button
               type="button"
+              data-elderly-compact="true"
               onClick={() => {
                 setHorizonFilter('all');
                 setOpenFilterMenu(null);
               }}
               aria-label={isEn ? 'Reset horizon filter' : 'ล้างตัวกรองช่วงเวลา'}
-              title={isEn ? 'All Horizons' : 'ทุกช่วงเวลา'}
-              className="w-8 min-h-[42px] shrink-0 flex items-center justify-center border-l border-white/20 dark:border-black/15 hover:bg-black/10 dark:hover:bg-black/10 rounded-r-xl cursor-pointer"
+              title={isEn ? 'Reset horizon filter' : 'ล้างตัวกรองช่วงเวลา'}
+              className="w-7 min-h-[42px] shrink-0 flex items-center justify-center border-l border-white/20 dark:border-black/15 hover:bg-black/10 rounded-r-xl cursor-pointer"
             >
               <X className="w-3.5 h-3.5" />
             </button>
@@ -473,7 +531,7 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
           <div
             role="listbox"
             aria-label={isEn ? 'Filter by horizon' : 'ตัวกรองช่วงเวลา'}
-            className="absolute left-0 top-full mt-1.5 z-40 min-w-full w-48 sm:w-52 rounded-2xl bg-white dark:bg-[#1B2620] border border-black/10 dark:border-white/15 shadow-xl p-1.5 space-y-0.5"
+            className="absolute left-0 top-full mt-1.5 z-50 min-w-[200px] max-w-[calc(100vw-2rem)] rounded-2xl bg-white dark:bg-[#1B2620] border border-black/10 dark:border-white/15 shadow-xl p-1.5 space-y-0.5"
           >
             <button
               type="button"
@@ -548,38 +606,56 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
   const renderDimensionDropdown = () => {
     const isSelected = dimensionFilter !== 'all';
     const isMenuOpen = openFilterMenu === 'dimension';
-    const selectedLabel = isSelected
+    const activeDimMeta = isSelected ? DIMENSION_MAP[dimensionFilter] : null;
+    const selectedLabel = activeDimMeta
       ? isEn
-        ? DIMENSION_MAP[dimensionFilter].labelEn
-        : DIMENSION_MAP[dimensionFilter].labelTh
+        ? activeDimMeta.labelEn
+        : activeDimMeta.labelTh
       : isEn
       ? 'All Dimensions'
       : 'ทุกมิติ';
+    const buttonAriaLabel = isEn
+      ? `Filter by life dimension: ${selectedLabel}`
+      : `ตัวกรองมิติชีวิต: ${selectedLabel}`;
 
     return (
       <div
-        className="relative min-w-0"
+        className="relative shrink-0"
         onClick={(e) => e.stopPropagation()}
       >
         <div
-          className={`w-full min-h-[42px] rounded-xl flex items-center transition-colors border ${
+          data-no-elderly-wrap="true"
+          className={`min-h-[42px] rounded-xl inline-flex items-center transition-colors border ${
             isSelected
-              ? 'bg-[#2F6B4F] text-white border-transparent shadow-xs'
+              ? 'bg-white dark:bg-[#17211C] text-[#1A2620] dark:text-[#EDF2EE] shadow-xs border-2'
               : 'bg-white dark:bg-[#17211C] border-black/10 dark:border-white/12 text-[#1A2620] dark:text-[#EDF2EE] hover:border-[#2F6B4F]'
           }`}
+          style={activeDimMeta ? { borderColor: activeDimMeta.accentHex } : undefined}
         >
           <button
             type="button"
+            data-elderly-compact="true"
+            data-no-elderly-wrap="true"
             aria-haspopup="listbox"
             aria-expanded={isMenuOpen}
+            aria-label={buttonAriaLabel}
+            title={buttonAriaLabel}
             onClick={() =>
               setOpenFilterMenu((prev) => (prev === 'dimension' ? null : 'dimension'))
             }
-            className="flex-1 min-w-0 min-h-[42px] px-2.5 sm:px-3 flex items-center justify-between gap-1.5 text-xs font-medium whitespace-nowrap cursor-pointer"
+            className="min-h-[40px] px-2.5 sm:px-3 inline-flex items-center justify-center gap-1 text-xs font-medium whitespace-nowrap cursor-pointer"
           >
-            <span data-senior-allow-truncate="true" className="truncate whitespace-nowrap">
-              {selectedLabel}
-            </span>
+            <Tag
+              className="w-4 h-4 shrink-0"
+              style={activeDimMeta ? { color: activeDimMeta.accentHex } : undefined}
+            />
+            {activeDimMeta && (
+              <span
+                className="w-2.5 h-2.5 rounded-full shrink-0"
+                style={{ backgroundColor: activeDimMeta.accentHex }}
+                aria-hidden="true"
+              />
+            )}
             <ChevronDown
               className={`w-3.5 h-3.5 shrink-0 opacity-75 transition-transform ${
                 isMenuOpen ? 'rotate-180' : ''
@@ -589,13 +665,14 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
           {isSelected && (
             <button
               type="button"
+              data-elderly-compact="true"
               onClick={() => {
                 setDimensionFilter('all');
                 setOpenFilterMenu(null);
               }}
               aria-label={isEn ? 'Reset dimension filter' : 'ล้างตัวกรองมิติชีวิต'}
-              title={isEn ? 'All Dimensions' : 'ทุกมิติ'}
-              className="w-8 min-h-[42px] shrink-0 flex items-center justify-center border-l border-white/25 hover:bg-black/10 rounded-r-xl cursor-pointer"
+              title={isEn ? 'Reset dimension filter' : 'ล้างตัวกรองมิติชีวิต'}
+              className="w-7 min-h-[40px] shrink-0 flex items-center justify-center border-l border-black/10 dark:border-white/12 hover:bg-black/5 dark:hover:bg-white/8 rounded-r-xl cursor-pointer"
             >
               <X className="w-3.5 h-3.5" />
             </button>
@@ -606,7 +683,7 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
           <div
             role="listbox"
             aria-label={isEn ? 'Filter by life dimension' : 'ตัวกรอง 6 มิติชีวิต'}
-            className="absolute right-0 top-full mt-1.5 z-40 min-w-full w-48 sm:w-52 rounded-2xl bg-white dark:bg-[#1B2620] border border-black/10 dark:border-white/15 shadow-xl p-1.5 space-y-0.5"
+            className="absolute left-0 top-full mt-1.5 z-50 min-w-[200px] max-w-[calc(100vw-2rem)] rounded-2xl bg-white dark:bg-[#1B2620] border border-black/10 dark:border-white/15 shadow-xl p-1.5 space-y-0.5"
           >
             <button
               type="button"
@@ -647,8 +724,15 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                       : 'text-[#1A2620] dark:text-[#EDF2EE] hover:bg-black/5 dark:hover:bg-white/8'
                   }`}
                 >
-                  <span className="truncate whitespace-nowrap">
-                    {isEn ? d.labelEn : d.labelTh}
+                  <span className="inline-flex items-center gap-2 min-w-0">
+                    <span
+                      className="w-2.5 h-2.5 rounded-full shrink-0"
+                      style={{ backgroundColor: active ? '#FFFFFF' : d.accentHex }}
+                      aria-hidden="true"
+                    />
+                    <span className="truncate whitespace-nowrap">
+                      {isEn ? d.labelEn : d.labelTh}
+                    </span>
                   </span>
                   <span className="inline-flex items-center gap-1.5 shrink-0">
                     <span
@@ -669,19 +753,57 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
     );
   };
 
+  const renderViewModeSwitcher = () => (
+    <div
+      role="group"
+      data-no-elderly-wrap="true"
+      aria-label={isEn ? 'Switch goals view mode' : 'สลับมุมมองรายการและภาพรวม'}
+      className="inline-flex items-center p-1 rounded-xl bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/12 shrink-0 min-h-[42px]"
+    >
+      <button
+        type="button"
+        onClick={() => handleSetGoalsViewMode('list')}
+        aria-pressed={goalsViewMode === 'list'}
+        className={`min-h-[32px] px-2.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap transition-colors cursor-pointer ${
+          goalsViewMode === 'list'
+            ? 'bg-[var(--accent)] text-white shadow-2xs'
+            : 'text-[#5E6B63] dark:text-[#98A69D] hover:text-[#1A2620] dark:hover:text-white'
+        }`}
+      >
+        <List className="w-3.5 h-3.5 shrink-0" />
+        <span>{isEn ? 'List' : 'รายการ'}</span>
+      </button>
+      <button
+        type="button"
+        onClick={() => handleSetGoalsViewMode('overview')}
+        aria-pressed={goalsViewMode === 'overview'}
+        className={`min-h-[32px] px-2.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap transition-colors cursor-pointer ${
+          goalsViewMode === 'overview'
+            ? 'bg-[var(--accent)] text-white shadow-2xs'
+            : 'text-[#5E6B63] dark:text-[#98A69D] hover:text-[#1A2620] dark:hover:text-white'
+        }`}
+      >
+        <LayoutGrid className="w-3.5 h-3.5 shrink-0" />
+        <span>{isEn ? 'Overview' : 'ภาพรวม'}</span>
+      </button>
+    </div>
+  );
+
   const renderSection = (sectionId: GoalsSectionId) => {
     switch (sectionId) {
       case 'horizonFilter':
         return (
-          <div key="horizonFilter" className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <div key="horizonFilter" data-no-elderly-wrap="true" className="flex items-center justify-between gap-2">
             {renderHorizonDropdown()}
+            {renderViewModeSwitcher()}
           </div>
         );
 
       case 'dimensionFilter':
         return (
-          <div key="dimensionFilter" className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <div key="dimensionFilter" data-no-elderly-wrap="true" className="flex items-center justify-between gap-2">
             {renderDimensionDropdown()}
+            {renderViewModeSwitcher()}
           </div>
         );
 
@@ -746,6 +868,79 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                     </button>
                   );
                 })()}
+              </div>
+            ) : goalsViewMode === 'overview' ? (
+              <div className="space-y-3">
+                {/* Heatmap Range Switcher (14d / 28d) + Gentle Legend */}
+                <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
+                    <span className="inline-flex items-center gap-1">
+                      <span className="w-2.5 h-2.5 rounded-[3px] bg-[var(--accent)] inline-block" />
+                      <span>{isEn ? 'Done' : 'ทำสำเร็จ'}</span>
+                    </span>
+                    <span className="inline-flex items-center gap-1">
+                      <span className="w-2.5 h-2.5 rounded-[3px] bg-[#DFF2E6] dark:bg-[#1E3B2B] inline-flex items-center justify-center">
+                        <span className="w-1 h-1 rounded-full bg-[#3A8F66] dark:bg-[#7AC49D]" />
+                      </span>
+                      <span>{isEn ? 'Rest Day' : 'วันพักใจ'}</span>
+                    </span>
+                    <span className="inline-flex items-center gap-1">
+                      <span className="w-2.5 h-2.5 rounded-[3px] bg-black/[0.08] dark:bg-white/[0.12] inline-block" />
+                      <span>{isEn ? 'Not yet' : 'ยังไม่ทำ'}</span>
+                    </span>
+                  </div>
+
+                  <div
+                    role="group"
+                    data-no-elderly-wrap="true"
+                    aria-label={isEn ? 'Heatmap time range' : 'ช่วงเวลาย้อนหลัง'}
+                    className="inline-flex items-center p-0.5 rounded-xl bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/12 shrink-0"
+                  >
+                    {([14, 28] as const).map((days) => {
+                      const active = heatmapRange === days;
+                      return (
+                        <button
+                          key={days}
+                          type="button"
+                          onClick={() => handleSetHeatmapRange(days)}
+                          aria-pressed={active}
+                          className={`min-h-[28px] px-2.5 rounded-lg text-[11px] font-mono-num font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+                            active
+                              ? 'bg-[var(--accent)] text-white shadow-2xs'
+                              : 'text-[#5E6B63] dark:text-[#98A69D] hover:text-[#1A2620] dark:hover:text-white'
+                          }`}
+                        >
+                          {days} {isEn ? 'days' : 'วัน'}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Routine at a Glance Grid */}
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+                  {filteredGoals.map((goal) => {
+                    const isSnoozedToday = isGoalSnoozedForToday(
+                      goal,
+                      dailyLogs,
+                      todayKey,
+                      state?.snoozedGoalsUntil
+                    );
+                    return (
+                      <GoalOverviewGridCard
+                        key={goal.id}
+                        goal={goal}
+                        dailyLogs={dailyLogs}
+                        todayKey={todayKey}
+                        rangeDays={heatmapRange}
+                        language={language}
+                        isSnoozed={isSnoozedToday}
+                        onSelectGoal={(g) => setOverviewDetailGoalId(g.id)}
+                        onQuickLog={(g, amount) => handleLogWithFeedback(g, amount)}
+                      />
+                    );
+                  })}
+                </div>
               </div>
             ) : (() => {
               const completedInPeriodGoals = filteredGoals.filter(
@@ -1114,7 +1309,7 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
   };
 
   return (
-    <div className="space-y-3.5 sm:space-y-4 pb-24">
+    <div className="space-y-3.5 sm:space-y-4 pb-28">
       {/* First-Time Contextual Tip Banner (Goals) */}
       {!customizeMode && <PageTipBanner tipId="goals" language={language} />}
 
@@ -1640,7 +1835,7 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
             let renderedCombinedFilterRow = false;
 
             return (
-              <div className="space-y-4">
+              <div className="space-y-4 pb-24">
                 {visibleSections.map((s) => {
                   if (
                     hasHorizon &&
@@ -1653,11 +1848,23 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                       <div
                         key="combinedFilterRow"
                         data-senior-filter-row="true"
-                        className="grid grid-cols-2 gap-2 items-center"
+                        data-no-elderly-wrap="true"
+                        className="flex items-center justify-between gap-2"
                       >
-                        {renderHorizonDropdown()}
-                        {renderDimensionDropdown()}
+                        <div data-no-elderly-wrap="true" className="flex items-center gap-2 shrink-0">
+                          {renderHorizonDropdown()}
+                          {renderDimensionDropdown()}
+                        </div>
+                        {renderViewModeSwitcher()}
                       </div>
+                    );
+                  }
+                  if (!hasHorizon && !hasDimension && s.id === 'activeGoals') {
+                    return (
+                      <React.Fragment key="activeGoalsWithSwitcher">
+                        <div className="flex justify-end">{renderViewModeSwitcher()}</div>
+                        {renderSection(s.id)}
+                      </React.Fragment>
                     );
                   }
                   return renderSection(s.id);
@@ -1693,6 +1900,42 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
           )}
         </>
       )}
+
+      {/* In-place Goal Detail & Check-in Modal (opened when tapping a card in Overview Grid View) */}
+      {overviewDetailGoalId && (() => {
+        const selectedGoal = goals.find((g) => g.id === overviewDetailGoalId) || null;
+        if (!selectedGoal) return null;
+        const linkedCat =
+          cats.find((c) => !c.archivedRetired && !c.inHallOfFame && c.goalId === selectedGoal.id) ||
+          cats.find((c) => c.goalId === selectedGoal.id);
+        return (
+          <GoalDetailModal
+            goal={selectedGoal}
+            cat={linkedCat}
+            goals={goals}
+            cats={cats}
+            dailyLogs={dailyLogs}
+            todayKey={todayKey}
+            todayLogged={dailyLogs[todayKey]?.goalProgress?.[selectedGoal.id] || 0}
+            language={language}
+            onLogGoalProgress={(goalId, amount) => {
+              const target = goals.find((g) => g.id === goalId);
+              if (target) {
+                handleLogWithFeedback(target, amount);
+              } else {
+                onLogGoalProgress(goalId, amount);
+              }
+            }}
+            onScaleGoalTarget={onScaleGoalTarget}
+            onEditGoal={onEditGoal}
+            onShareGoal={onShareGoal}
+            onOpenGoalCompletion={onOpenGoalCompletion}
+            onNavigateGoals={() => setOverviewDetailGoalId(null)}
+            onActionToast={onActionToast}
+            onClose={() => setOverviewDetailGoalId(null)}
+          />
+        );
+      })()}
 
       {/* In-place Cat Detail Modal Overlay (keeps user on Goals page & exact scroll position on close) */}
       {goalCatModal && (() => {
@@ -1836,12 +2079,15 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                     <div className="text-xs font-semibold text-[#1A2620] dark:text-[#EDF2EE] break-words">
                       🎯 {linkedGoal.title}
                     </div>
+                    <div className="text-[11px] font-mono-num text-[#5E6B63] dark:text-[#98A69D]">
+                      {formatGoalFrequencyTarget(linkedGoal, isEn, { prefix: 'target' })}
+                    </div>
                     <div className="flex items-center justify-between gap-2 text-xs text-[#5E6B63] dark:text-[#98A69D]">
                       <span>
                         {periodStatus
                           ? isEn
-                            ? `This period: ${periodStatus.periodLogged.toLocaleString()}/${periodStatus.periodTarget.toLocaleString()} ${linkedGoal.unit}`
-                            : `รอบนี้: ${periodStatus.periodLogged.toLocaleString()}/${periodStatus.periodTarget.toLocaleString()} ${linkedGoal.unit}`
+                            ? `${periodStatus.periodLabelEn}: ${periodStatus.periodLogged.toLocaleString()}/${periodStatus.periodTarget.toLocaleString()} ${linkedGoal.unit}`
+                            : `${periodStatus.periodLabelTh}: ${periodStatus.periodLogged.toLocaleString()}/${periodStatus.periodTarget.toLocaleString()} ${linkedGoal.unit}`
                           : ''}
                       </span>
                       <span className="font-mono-num font-semibold text-[#2F6B4F] dark:text-[#7AC49D]">

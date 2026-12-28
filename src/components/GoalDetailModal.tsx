@@ -24,11 +24,19 @@ import { resolveCatDisplayProfile } from '../utils/catDisplay';
 import { getLogicalTodayKey } from '../utils/logicalDate';
 import type { AppLanguage, CompanionCat, DailyTrackerLog, Goal } from '../types/journal';
 import {
+  formatGoalFrequencyLabel,
+  formatGoalFrequencyTarget,
   formatGoalReminderSummary,
+  getGoalTargetSpec,
   getGoalTodayDisplayProgress,
   isDailySingleCheckGoal,
 } from '../utils/goalPeriod';
 import { UnifiedCatAvatar } from './UnifiedCatAvatar';
+import {
+  hexToRgba,
+  resolveGoalAccentColor,
+  resolveGoalIcon,
+} from '../utils/goalAppearance';
 
 interface GoalDetailModalProps {
   goal: Goal | null;
@@ -85,6 +93,8 @@ export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({
   };
   const isRestDayToday = Boolean(dailyLogs?.[todayKey]?.restDay);
   const dim = DIMENSION_MAP[goal.dimension];
+  const goalAccentHex = resolveGoalAccentColor(goal);
+  const goalIcon = resolveGoalIcon(goal);
   const care = cat
     ? getCatCareStatus(cat, todayKey, { isRestDay: isRestDayToday, dailyLogs })
     : null;
@@ -106,22 +116,9 @@ export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({
   const periodTarget = todayDisplay.target;
   const periodLabel = isEn ? todayDisplay.labelEn : todayDisplay.labelTh;
 
-  const freqLabel =
-    goal.frequency === 'weekly_once'
-      ? isEn
-        ? 'Once a week'
-        : 'สัปดาห์ละ 1 ครั้ง'
-      : goal.frequency === 'custom_weekly'
-      ? isEn
-        ? `${goal.daysPerWeek || 3} days/week`
-        : `${goal.daysPerWeek || 3} วัน/สัปดาห์`
-      : goal.frequency === 'monthly'
-      ? isEn
-        ? 'Once a month'
-        : 'เดือนละ 1 ครั้ง'
-      : isEn
-      ? 'Daily Target'
-      : 'เป้ารายวัน';
+  const targetSpec = getGoalTargetSpec(goal);
+  const freqLabel = formatGoalFrequencyLabel(goal, isEn);
+  const freqTargetSummary = formatGoalFrequencyTarget(goal, isEn, { prefix: 'target' });
 
   const isMiniHabitToday = goal.miniHabitModeDate === todayKey;
   const miniAmount = getGoalMiniAmount(goal);
@@ -220,14 +217,18 @@ export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({
         <div className="px-5 pt-4 pb-3 border-b border-black/8 dark:border-white/10 space-y-1.5">
           <div className="flex items-center justify-between gap-2">
             <div className="flex-1 min-w-0 text-xs text-[#5E6B63] dark:text-[#98A69D] flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
-              <span className="font-semibold whitespace-nowrap" style={{ color: dim.accentHex }}>
+              <span className="font-semibold whitespace-nowrap" style={{ color: goalAccentHex }}>
                 {isEn ? dim.labelEn : dim.labelTh}
               </span>
               <span aria-hidden="true">·</span>
               <span className="whitespace-nowrap">{isEn ? HORIZON_META[goal.horizon].shortEn : HORIZON_META[goal.horizon].shortTh}</span>
               <span aria-hidden="true">·</span>
               <span className="font-mono-num whitespace-nowrap">
-                {isEn ? `Due ${goal.targetDate}` : `เป้า ${goal.targetDate}`}
+                {freqTargetSummary}
+              </span>
+              <span aria-hidden="true">·</span>
+              <span className="font-mono-num whitespace-nowrap">
+                {isEn ? `Due ${goal.targetDate}` : `ครบกำหนด ${goal.targetDate}`}
               </span>
             </div>
 
@@ -266,17 +267,29 @@ export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({
             </div>
           </div>
 
-          <div className="min-w-0 space-y-0.5">
-            <h2 id="goal-detail-title" className="text-lg font-semibold leading-snug break-words">
-              {goal.title}
-            </h2>
-            <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] inline-flex items-center gap-1 pt-0.5">
-              {goal.reminderDisabled ? (
-                <BellOff className="w-3 h-3 shrink-0" />
-              ) : (
-                <Bell className="w-3 h-3 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
-              )}
-              <span className="break-words">{formatGoalReminderSummary(goal, isEn)}</span>
+          <div className="flex items-start gap-2.5 min-w-0">
+            <span
+              className="w-10 h-10 rounded-xl flex items-center justify-center text-lg shrink-0 border-2 border-dashed mt-0.5"
+              style={{
+                backgroundColor: hexToRgba(goalAccentHex, 0.14),
+                borderColor: hexToRgba(goalAccentHex, 0.45),
+              }}
+              aria-hidden="true"
+            >
+              {goalIcon}
+            </span>
+            <div className="min-w-0 flex-1 space-y-0.5">
+              <h2 id="goal-detail-title" className="text-lg font-semibold leading-snug break-words">
+                {goal.title}
+              </h2>
+              <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] inline-flex items-center gap-1 pt-0.5">
+                {goal.reminderDisabled ? (
+                  <BellOff className="w-3 h-3 shrink-0" />
+                ) : (
+                  <Bell className="w-3 h-3 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
+                )}
+                <span className="break-words">{formatGoalReminderSummary(goal, isEn)}</span>
+              </div>
             </div>
           </div>
         </div>
@@ -384,35 +397,55 @@ export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({
           </div>
 
           {/* Action Plan Cascade */}
-          <div className="grid grid-cols-3 gap-2 text-center bg-[#FAF8F4] dark:bg-white/5 rounded-2xl p-3 border border-black/6 dark:border-white/8">
-            <div>
-              <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
-                {isEn ? 'Monthly' : 'รายเดือน'}
+          {(() => {
+            const monthlyDisplay =
+              targetSpec.periodKind === 'day'
+                ? targetSpec.targetAmount * 30
+                : targetSpec.periodKind === 'week'
+                ? targetSpec.targetAmount * 4
+                : targetSpec.periodKind === 'month'
+                ? targetSpec.targetAmount
+                : goal.monthlyTarget ?? goal.totalTarget;
+            const weeklyDisplay =
+              targetSpec.periodKind === 'day'
+                ? targetSpec.targetAmount * 7
+                : targetSpec.periodKind === 'week'
+                ? targetSpec.targetAmount
+                : targetSpec.periodKind === 'month'
+                ? Math.max(1, Math.ceil(targetSpec.targetAmount / 4))
+                : goal.weeklyTarget ?? Math.min(goal.totalTarget, Math.max(1, goal.dailyTarget * 7));
+            return (
+              <div className="grid grid-cols-3 gap-2 text-center bg-[#FAF8F4] dark:bg-white/5 rounded-2xl p-3 border border-black/6 dark:border-white/8">
+                <div>
+                  <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
+                    {isEn ? 'Monthly' : 'รายเดือน'}
+                  </div>
+                  <div className="text-sm font-mono-num font-semibold">
+                    {monthlyDisplay.toLocaleString(locale)}
+                  </div>
+                  <div className="text-[10px] text-[#5E6B63] dark:text-[#98A69D]">{goal.unit}</div>
+                </div>
+                <div>
+                  <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
+                    {isEn ? 'Weekly' : 'รายสัปดาห์'}
+                  </div>
+                  <div className="text-sm font-mono-num font-semibold">
+                    {weeklyDisplay.toLocaleString(locale)}
+                  </div>
+                  <div className="text-[10px] text-[#5E6B63] dark:text-[#98A69D]">{goal.unit}</div>
+                </div>
+                <div>
+                  <div className="text-[11px] text-[#2F6B4F] dark:text-[#7AC49D] font-medium">
+                    {freqLabel}
+                  </div>
+                  <div className="text-sm font-mono-num font-semibold text-[#2F6B4F] dark:text-[#7AC49D]">
+                    {targetSpec.targetAmount.toLocaleString(locale)}
+                  </div>
+                  <div className="text-[10px] text-[#2F6B4F] dark:text-[#7AC49D]">{goal.unit}</div>
+                </div>
               </div>
-              <div className="text-sm font-mono-num font-semibold">
-                {(goal.monthlyTarget ?? goal.totalTarget).toLocaleString(locale)}
-              </div>
-              <div className="text-[10px] text-[#5E6B63] dark:text-[#98A69D]">{goal.unit}</div>
-            </div>
-            <div>
-              <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
-                {isEn ? 'Weekly' : 'รายสัปดาห์'}
-              </div>
-              <div className="text-sm font-mono-num font-semibold">
-                {(goal.weeklyTarget ?? goal.dailyTarget * 7).toLocaleString(locale)}
-              </div>
-              <div className="text-[10px] text-[#5E6B63] dark:text-[#98A69D]">{goal.unit}</div>
-            </div>
-            <div>
-              <div className="text-[11px] text-[#2F6B4F] dark:text-[#7AC49D] font-medium">
-                {freqLabel}
-              </div>
-              <div className="text-sm font-mono-num font-semibold text-[#2F6B4F] dark:text-[#7AC49D]">
-                {goal.dailyTarget.toLocaleString(locale)}
-              </div>
-              <div className="text-[10px] text-[#2F6B4F] dark:text-[#7AC49D]">{goal.unit}</div>
-            </div>
-          </div>
+            );
+          })()}
 
           {/* Log Progress Section — Direct Numeric Input Primary */}
           <div className="rounded-2xl border border-black/10 dark:border-white/12 p-4 space-y-3">
@@ -481,11 +514,11 @@ export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({
                     placeholder={
                       isLockedDoneToday
                         ? isEn
-                          ? 'Type -1 to undo'
+                          ? 'Enter -1 to undo'
                           : 'กรอก -1 เพื่อลดยอด'
                         : isEn
-                        ? `Type number (${goal.unit}) e.g. ${goal.dailyTarget} or -1`
-                        : `กรอกตัวเลข (${goal.unit}) เช่น ${goal.dailyTarget} หรือ -1`
+                        ? `Enter amount (${goal.unit})`
+                        : `กรอกจำนวน (${goal.unit})`
                     }
                     className="flex-1 min-w-0 min-h-[44px] rounded-xl border border-black/12 dark:border-white/15 bg-[#FAF8F4] dark:bg-[#101714] px-3 text-xs sm:text-sm font-mono-num"
                   />
@@ -494,7 +527,7 @@ export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({
                     disabled={!canSubmit}
                     className="min-h-[44px] px-4 rounded-xl bg-[#2F6B4F] text-white text-xs sm:text-sm font-medium shrink-0 hover:bg-[#25573F] disabled:opacity-45"
                   >
-                    {isEn ? 'Save' : 'บันทึกยอด'}
+                    {isEn ? 'Save' : 'บันทึก'}
                   </button>
                 </form>
               );
@@ -539,14 +572,14 @@ export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({
                       onScaleGoalTarget(goal.id, 'down');
                       setFeedback(
                         isEn
-                          ? 'Target lowered gently so it feels lighter!'
-                          : 'ปรับลดเป้าลงให้เบาขึ้นแล้วนะ ค่อยๆ ไปแบบไม่เหนื่อยเกินไป'
+                          ? 'Target eased gently so it feels lighter!'
+                          : 'ปรับเป้าให้เบาลงแล้วนะ ค่อยๆ ไปแบบไม่เหนื่อยเกินไป'
                       );
                     }}
                     className="min-h-[32px] px-2.5 rounded-lg border border-black/12 dark:border-white/15 text-[11px] font-medium inline-flex items-center gap-1 hover:bg-black/5 dark:hover:bg-white/5"
                   >
                     <ArrowDown className="w-3 h-3" />
-                    <span>{isEn ? 'Easier' : 'ลดเป้าลง'}</span>
+                    <span>{isEn ? 'Ease (-20%)' : 'เบาลง'}</span>
                   </button>
                   <button
                     type="button"
@@ -554,14 +587,14 @@ export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({
                       onScaleGoalTarget(goal.id, 'up');
                       setFeedback(
                         isEn
-                          ? 'Leveled up your target slightly — nice!'
-                          : 'ขยับเป้าเพิ่มขึ้นอีกนิดแล้วนะ เก่งมากเลย!'
+                          ? 'Target boosted slightly — nice!'
+                          : 'เพิ่มเป้าขึ้นอีกนิดแล้วนะ เก่งมากเลย!'
                       );
                     }}
                     className="min-h-[32px] px-2.5 rounded-lg border border-[#2F6B4F]/35 text-[#2F6B4F] dark:text-[#7AC49D] text-[11px] font-medium inline-flex items-center gap-1 hover:bg-[#2F6B4F]/10"
                   >
                     <ArrowUp className="w-3 h-3" />
-                    <span>{isEn ? 'Step Up' : 'ขยับเพิ่มอีกนิด'}</span>
+                    <span>{isEn ? 'Boost (+20%)' : 'เพิ่มเป้า'}</span>
                   </button>
                 </div>
               </div>

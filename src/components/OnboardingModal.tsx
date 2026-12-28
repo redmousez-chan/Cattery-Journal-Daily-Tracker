@@ -54,8 +54,21 @@ import {
 import { getLogicalTodayDate } from '../utils/logicalDate';
 import {
   inferHealthConnectMetricForGoal,
+  isHealthConnectMetricCompatibleWithUnit,
+  isHourGoalUnit,
+  isMinuteGoalUnit,
+  isStepGoalUnit,
   type HealthGoalMetric,
 } from '../services/weatherAndHealth';
+import {
+  DEFAULT_ICON_BY_DIMENSION,
+  GOAL_ACCENT_PALETTE,
+  GOAL_ICON_PRESETS,
+  hexToRgba,
+  resolveGoalAccentColor,
+  resolveGoalIcon,
+  suggestGoalAppearance,
+} from '../utils/goalAppearance';
 import { CatSvg } from './CatSvg';
 
 interface OnboardingModalProps {
@@ -358,9 +371,21 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
     DIMENSION_MAP[initialDimension || 'physical'].defaultCatCoat
   );
   const [catName, setCatName] = useState('');
+  const [accentColor, setAccentColor] = useState<string>(
+    DIMENSION_MAP[initialDimension || 'physical'].accentHex
+  );
+  const [goalIcon, setGoalIcon] = useState<string>(
+    DEFAULT_ICON_BY_DIMENSION[initialDimension || 'physical']
+  );
+  const [autoSuggestedTag, setAutoSuggestedTag] = useState<boolean>(false);
+  const userPickedColorRef = useRef(false);
+  const userPickedIconRef = useRef(false);
   const [healthConnectAutoSync, setHealthConnectAutoSync] = useState<boolean>(false);
-  const [healthConnectMetric, setHealthConnectMetric] = useState<HealthGoalMetric>('steps');
+  const [healthConnectMetric, setHealthConnectMetric] = useState<HealthGoalMetric>('workout');
   const [advancedOpen, setAdvancedOpen] = useState<boolean>(false);
+  const originalEditingTitleRef = useRef<string>('');
+  const [subtitleEditedByUser, setSubtitleEditedByUser] = useState<boolean>(false);
+  const [subtitleClearedByUser, setSubtitleClearedByUser] = useState<boolean>(false);
   const hasSubmittedRef = useRef(false);
   const existingNamesRef = useRef(existingCatNames);
   const existingCoatsRef = useRef(existingCatCoats);
@@ -414,6 +439,9 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
       setDimension(editingGoal.dimension);
       setHorizon(editingGoal.horizon);
       setTitle(editingGoal.title);
+      originalEditingTitleRef.current = editingGoal.title.trim();
+      setSubtitleEditedByUser(false);
+      setSubtitleClearedByUser(false);
       setTargetDate(editingGoal.targetDate);
       setActionPlanTitle(editingGoal.actionPlanTitle);
       setMiniHabitLabel(editingGoal.miniHabitLabel || '');
@@ -457,10 +485,24 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
       }
       setCatCoat(editingGoal.catCoat);
       setCatName(editingCatName === 'น้องแมวปริศนา' ? '' : editingCatName);
+      setAccentColor(resolveGoalAccentColor(editingGoal));
+      setGoalIcon(resolveGoalIcon(editingGoal));
+      setAutoSuggestedTag(false);
+      userPickedColorRef.current = Boolean(editingGoal.accentColor);
+      userPickedIconRef.current = Boolean(editingGoal.icon);
       const inferredEditMetric = inferHealthConnectMetricForGoal(editingGoal);
-      setHealthConnectAutoSync(Boolean(editingGoal.healthConnectAutoSync && inferredEditMetric));
+      setHealthConnectAutoSync(
+        Boolean(
+          editingGoal.healthConnectAutoSync &&
+            inferredEditMetric &&
+            isHealthConnectMetricCompatibleWithUnit(inferredEditMetric, editingGoal.unit)
+        )
+      );
       setHealthConnectMetric(inferredEditMetric || 'workout');
     } else {
+      originalEditingTitleRef.current = '';
+      setSubtitleEditedByUser(false);
+      setSubtitleClearedByUser(false);
       const isFirstEver = isFirstTime || existingCoatsRef.current.length === 0;
       const dim = bindToCat?.dimension || initialTemplate?.dimension || initialDimension || 'physical';
       const activeDupSet = new Set<string>();
@@ -583,8 +625,31 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
               : firstAvailableSample.actionPlanTitle,
           })
         : null;
-      setHealthConnectAutoSync(Boolean(inferredSampleMetric));
-      setHealthConnectMetric(inferredSampleMetric || 'steps');
+      const initialSampleTitle = firstAvailableSample
+        ? isEn
+          ? firstAvailableSample.titleEn || firstAvailableSample.title || ''
+          : firstAvailableSample.title || ''
+        : '';
+      const initialSuggestion = suggestGoalAppearance(initialSampleTitle);
+      setAccentColor(initialSuggestion?.accentColor || DIMENSION_MAP[dim].accentHex);
+      setGoalIcon(initialSuggestion?.icon || DEFAULT_ICON_BY_DIMENSION[dim]);
+      setAutoSuggestedTag(Boolean(initialSuggestion));
+      userPickedColorRef.current = false;
+      userPickedIconRef.current = false;
+      setHealthConnectAutoSync(
+        Boolean(
+          inferredSampleMetric &&
+            isHealthConnectMetricCompatibleWithUnit(
+              inferredSampleMetric,
+              firstAvailableSample
+                ? isEn
+                  ? firstAvailableSample.unitEn || firstAvailableSample.unit
+                  : firstAvailableSample.unit
+                : ''
+            )
+        )
+      );
+      setHealthConnectMetric(inferredSampleMetric || 'workout');
     }
   }, [isOpen, initialDimension, initialTemplate, editingGoal, editingCatName, defaultFamilyShared, language, isFirstTime, isEn, bindToCat]);
 
@@ -702,11 +767,71 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
       unit: locUnit,
       actionPlanTitle: locAction,
     });
-    setHealthConnectAutoSync(Boolean(inferredMetric));
+    setHealthConnectAutoSync(
+      Boolean(inferredMetric && isHealthConnectMetricCompatibleWithUnit(inferredMetric, locUnit))
+    );
     if (inferredMetric) setHealthConnectMetric(inferredMetric);
 
     // Keep starter tip / hint in the optional tip box without overwriting the main target numbers
     setActionPlanTitle(locMini || locAction);
+
+    const tplSuggestion = suggestGoalAppearance(locTitle);
+    if (!userPickedColorRef.current) {
+      setAccentColor(tplSuggestion?.accentColor || DIMENSION_MAP[tpl.dimension].accentHex);
+    }
+    if (!userPickedIconRef.current) {
+      setGoalIcon(tplSuggestion?.icon || DEFAULT_ICON_BY_DIMENSION[tpl.dimension]);
+    }
+    setAutoSuggestedTag(Boolean(tplSuggestion && (!userPickedColorRef.current || !userPickedIconRef.current)));
+  };
+
+  const handleUnitChange = (nextUnit: string) => {
+    setUnit(nextUnit);
+    if (dimension !== 'physical') return;
+    if (isStepGoalUnit(nextUnit)) {
+      setHealthConnectMetric('steps');
+      return;
+    }
+    if (isMinuteGoalUnit(nextUnit)) {
+      setHealthConnectMetric('workout');
+      return;
+    }
+    if (isHourGoalUnit(nextUnit) && /นอน|sleep/i.test(title)) {
+      setHealthConnectMetric('sleep');
+      return;
+    }
+    if (healthConnectAutoSync && !isHealthConnectMetricCompatibleWithUnit(healthConnectMetric, nextUnit)) {
+      const nextInferred = inferHealthConnectMetricForGoal({
+        dimension,
+        title,
+        unit: nextUnit,
+        actionPlanTitle,
+      });
+      if (nextInferred && isHealthConnectMetricCompatibleWithUnit(nextInferred, nextUnit)) {
+        setHealthConnectMetric(nextInferred);
+      } else {
+        setHealthConnectAutoSync(false);
+      }
+    }
+  };
+
+  const handleTitleChange = (nextTitle: string) => {
+    setTitle(nextTitle);
+    const suggestion = suggestGoalAppearance(nextTitle);
+    if (suggestion) {
+      let applied = false;
+      if (!userPickedIconRef.current) {
+        setGoalIcon(suggestion.icon);
+        applied = true;
+      }
+      if (!userPickedColorRef.current) {
+        setAccentColor(suggestion.accentColor);
+        applied = true;
+      }
+      if (applied) {
+        setAutoSuggestedTag(true);
+      }
+    }
   };
 
   const applyNegativePreset = (preset: NegativeHabitPreset) => {
@@ -906,7 +1031,14 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
         ? formattedTargetWord
         : `ทำ ${formattedTargetWord}`;
 
-    const cleanAction = actionPlanTitle.trim() || freqSentence;
+    const titleRenamedWhileEditing =
+      Boolean(editingGoal) &&
+      originalEditingTitleRef.current.length > 0 &&
+      cleanTitle.toLowerCase() !== originalEditingTitleRef.current.toLowerCase();
+    const shouldDropStaleSubtitle =
+      subtitleClearedByUser || (titleRenamedWhileEditing && !subtitleEditedByUser);
+    const effectiveActionInput = shouldDropStaleSubtitle ? '' : actionPlanTitle.trim();
+    const cleanAction = effectiveActionInput || freqSentence;
     const computedMiniTarget = Math.max(
       1,
       Math.min(breakdown.perSession, miniHabitTarget || Math.round(breakdown.perSession * 0.25))
@@ -922,6 +1054,13 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
               habitTrigger.trim() && habitReplacement.trim() ? ' → ' : ''
             }${habitReplacement.trim() ? `เปลี่ยนมาทำ: ${habitReplacement.trim()}` : ''}`
         : vision.trim() || undefined;
+
+    const validatedHealthMetric =
+      dimension === 'physical' &&
+      healthConnectAutoSync &&
+      isHealthConnectMetricCompatibleWithUnit(healthConnectMetric, cleanUnit)
+        ? healthConnectMetric
+        : undefined;
 
     const payload = {
       title: cleanTitle,
@@ -947,22 +1086,24 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
       reminderTime:
         reminderDisabled || !useExactReminderTime ? undefined : reminderTime || undefined,
       miniHabitLabel: (() => {
+        if (shouldDropStaleSubtitle) return '';
         const custom = miniHabitLabel.trim();
         if (custom) return custom;
+        if (!effectiveActionInput) return '';
         const qtyPart = `${computedMiniTarget.toLocaleString(numLocale)} ${cleanUnit}`.trim();
-        if (!cleanAction) return qtyPart;
-        return cleanAction.toLowerCase().includes(qtyPart.toLowerCase())
-          ? cleanAction
-          : `${cleanAction} ${qtyPart}`;
+        return effectiveActionInput.toLowerCase().includes(qtyPart.toLowerCase())
+          ? effectiveActionInput
+          : `${effectiveActionInput} ${qtyPart}`;
       })(),
       miniHabitTarget: computedMiniTarget,
       isNegativeHabit: habitMode === 'negative' ? true : undefined,
       habitTrigger: habitMode === 'negative' ? habitTrigger.trim() || undefined : undefined,
       habitReplacement: habitMode === 'negative' ? habitReplacement.trim() || undefined : undefined,
       isFamilyShared: isFamilyShared ? true : undefined,
-      healthConnectAutoSync: dimension === 'physical' ? healthConnectAutoSync : false,
-      healthConnectMetric:
-        dimension === 'physical' && healthConnectAutoSync ? healthConnectMetric : undefined,
+      healthConnectAutoSync: Boolean(validatedHealthMetric),
+      healthConnectMetric: validatedHealthMetric,
+      accentColor,
+      icon: goalIcon,
       rewardUnitLabel: isEn
         ? 'Log your first progress to unlock your companion cat and earn matching cat treats.'
         : 'เริ่มบันทึกครั้งแรกเพื่อปลดล็อกน้องแมว และรับอาหารตามสัดส่วนเป้า',
@@ -1495,7 +1636,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                         <input
                           type="text"
                           value={title}
-                          onChange={(e) => setTitle(e.target.value)}
+                          onChange={(e) => handleTitleChange(e.target.value)}
                           placeholder={
                             isFamilyShared
                               ? isEn
@@ -1525,17 +1666,169 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                 <label className="block text-xs font-semibold mb-1.5 text-[#1A2620] dark:text-[#EDF2EE]">
                   {isEn ? 'Goal Title' : 'ชื่อเป้าหมายของคุณ'}
                 </label>
-                <input
-                  type="text"
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  placeholder={
-                    isEn
-                      ? 'e.g. Stay hydrated with 8 glasses of water daily'
-                      : 'เช่น ดื่มน้ำให้สดชื่นครบวันละ 8 แก้ว'
+                <div className="flex items-center gap-2">
+                  <span
+                    className="w-11 h-11 rounded-2xl flex items-center justify-center text-xl shrink-0 border-2 border-dashed transition-colors"
+                    style={{
+                      backgroundColor: hexToRgba(accentColor, 0.14),
+                      borderColor: hexToRgba(accentColor, 0.55),
+                    }}
+                    aria-hidden="true"
+                  >
+                    {goalIcon}
+                  </span>
+                  <input
+                    type="text"
+                    value={title}
+                    onChange={(e) => handleTitleChange(e.target.value)}
+                    placeholder={
+                      isEn
+                        ? 'e.g. Stay hydrated with 8 glasses of water daily'
+                        : 'เช่น ดื่มน้ำให้สดชื่นครบวันละ 8 แก้ว'
+                    }
+                    className="flex-1 min-w-0 min-h-[46px] rounded-2xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-4 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-[#2F6B4F]"
+                  />
+                </div>
+                {(() => {
+                  const existingSub = (miniHabitLabel.trim() || actionPlanTitle.trim());
+                  const hasTitleChanged =
+                    isEditing &&
+                    originalEditingTitleRef.current.length > 0 &&
+                    title.trim().toLowerCase() !== originalEditingTitleRef.current.toLowerCase();
+                  if (!isEditing || !existingSub || subtitleEditedByUser || subtitleClearedByUser) {
+                    return null;
                   }
-                  className="w-full min-h-[46px] rounded-2xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-4 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-[#2F6B4F]"
-                />
+                  return (
+                    <div
+                      className={`mt-2 rounded-2xl border px-3 py-2.5 text-xs space-y-2 ${
+                        hasTitleChanged
+                          ? 'bg-amber-50 dark:bg-amber-950/30 border-amber-300/70 dark:border-amber-500/35 text-amber-900 dark:text-amber-100'
+                          : 'bg-[#FAF8F4] dark:bg-white/[0.04] border-black/8 dark:border-white/10 text-[#4A5750] dark:text-[#B8C6BE]'
+                      }`}
+                    >
+                      <div className="leading-relaxed break-words">
+                        <span className="font-semibold">
+                          {hasTitleChanged
+                            ? isEn
+                              ? 'Previous subtitle may not match your new title: '
+                              : 'ข้อความย่อยเดิมอาจไม่ตรงกับชื่อเป้าหมายใหม่: '
+                            : isEn
+                            ? 'Current subtitle / mini-habit: '
+                            : 'ข้อความย่อย / ตัวช่วยเริ่มต้นเดิม: '}
+                        </span>
+                        <span>“{existingSub}”</span>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setActionPlanTitle('');
+                            setMiniHabitLabel('');
+                            setSubtitleClearedByUser(true);
+                          }}
+                          className="min-h-[32px] px-2.5 rounded-xl text-[11px] font-semibold bg-white dark:bg-[#101714] border border-black/12 dark:border-white/15 text-rose-700 dark:text-rose-300 hover:border-rose-400 cursor-pointer"
+                        >
+                          {isEn ? 'Clear old subtitle' : 'ล้างข้อความเดิม'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setActionPlanTitle(existingSub);
+                            setAdvancedOpen(true);
+                          }}
+                          className="min-h-[32px] px-2.5 rounded-xl text-[11px] font-semibold bg-white dark:bg-[#101714] border border-black/12 dark:border-white/15 text-[#2F6B4F] dark:text-[#7AC49D] hover:border-[#2F6B4F] cursor-pointer"
+                        >
+                          {isEn ? 'Edit subtitle' : 'แก้ไขข้อความ'}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })()}
+              </div>
+
+              {/* Goal Accent Color & Emoji Icon Picker (with Smart Suggestion) */}
+              <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/[0.04] border border-black/8 dark:border-white/10 p-3.5 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-[#1A2620] dark:text-[#EDF2EE]">
+                    {isEn ? 'Goal Color & Icon' : 'สีและไอคอนประจำเป้าหมาย'}
+                  </span>
+                  {autoSuggestedTag && (
+                    <span
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold"
+                      style={{
+                        backgroundColor: hexToRgba(accentColor, 0.14),
+                        color: accentColor,
+                      }}
+                    >
+                      <Sparkles className="w-3 h-3 shrink-0" />
+                      <span>{isEn ? 'Smart suggestion' : 'แนะนำอัตโนมัติ'}</span>
+                    </span>
+                  )}
+                </div>
+
+                {/* Color Swatches */}
+                <div className="flex flex-wrap items-center gap-2">
+                  {GOAL_ACCENT_PALETTE.map((swatch) => {
+                    const active = accentColor.toLowerCase() === swatch.hex.toLowerCase();
+                    return (
+                      <button
+                        key={swatch.id}
+                        type="button"
+                        onClick={() => {
+                          userPickedColorRef.current = true;
+                          setAccentColor(swatch.hex);
+                          setAutoSuggestedTag(false);
+                        }}
+                        title={isEn ? swatch.labelEn : swatch.labelTh}
+                        aria-label={isEn ? `Color ${swatch.labelEn}` : `สี${swatch.labelTh}`}
+                        aria-pressed={active}
+                        className={`w-7 h-7 rounded-full flex items-center justify-center transition-transform cursor-pointer ${
+                          active
+                            ? 'scale-110 ring-2 ring-offset-2 ring-black/35 dark:ring-white/60 dark:ring-offset-[#17211C]'
+                            : 'hover:scale-105 opacity-85 hover:opacity-100'
+                        }`}
+                        style={{ backgroundColor: swatch.hex }}
+                      >
+                        {active && <Check className="w-3.5 h-3.5 text-white" strokeWidth={3} />}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Icon / Emoji Picker */}
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {GOAL_ICON_PRESETS.map((emoji) => {
+                    const active = goalIcon === emoji;
+                    return (
+                      <button
+                        key={emoji}
+                        type="button"
+                        onClick={() => {
+                          userPickedIconRef.current = true;
+                          setGoalIcon(emoji);
+                          setAutoSuggestedTag(false);
+                        }}
+                        aria-label={isEn ? `Select icon ${emoji}` : `เลือกไอคอน ${emoji}`}
+                        aria-pressed={active}
+                        className={`w-9 h-9 rounded-xl text-base flex items-center justify-center border transition-all cursor-pointer ${
+                          active
+                            ? 'scale-105 shadow-2xs'
+                            : 'bg-white dark:bg-[#17211C] border-black/8 dark:border-white/10 hover:border-black/25 dark:hover:border-white/25'
+                        }`}
+                        style={
+                          active
+                            ? {
+                                backgroundColor: hexToRgba(accentColor, 0.16),
+                                borderColor: accentColor,
+                              }
+                            : undefined
+                        }
+                      >
+                        <span aria-hidden="true">{emoji}</span>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
 
               {/* Primary Focus 2: Target Number + Unit */}
@@ -1588,7 +1881,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                   <input
                     type="text"
                     value={unit}
-                    onChange={(e) => setUnit(e.target.value)}
+                    onChange={(e) => handleUnitChange(e.target.value)}
                     placeholder={
                       trackingMode === 'cumulative'
                         ? isEn
@@ -1718,17 +2011,41 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                           ? 'Starter Tip / Action Hint (Optional)'
                           : 'ตัวช่วยเริ่มต้น / เคล็ดลับ (ไม่บังคับ)'}
                       </label>
-                      <input
-                        type="text"
-                        value={actionPlanTitle}
-                        onChange={(e) => setActionPlanTitle(e.target.value)}
-                        placeholder={
-                          isEn
-                            ? 'e.g. Start with your first glass after waking up or keep a bottle nearby'
-                            : 'เช่น เริ่มแก้วแรกหลังตื่นนอน หรือวางขวดน้ำไว้ใกล้ตัว'
-                        }
-                        className="w-full min-h-[44px] rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-3.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#2F6B4F]"
-                      />
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          type="text"
+                          value={actionPlanTitle}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setActionPlanTitle(val);
+                            setMiniHabitLabel(val);
+                            setSubtitleEditedByUser(true);
+                            setSubtitleClearedByUser(val.trim().length === 0);
+                          }}
+                          placeholder={
+                            isEn
+                              ? 'e.g. Start with your first glass after waking up or keep a bottle nearby'
+                              : 'เช่น เริ่มแก้วแรกหลังตื่นนอน หรือวางขวดน้ำไว้ใกล้ตัว'
+                          }
+                          className="flex-1 min-w-0 min-h-[44px] rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-3.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#2F6B4F]"
+                        />
+                        {actionPlanTitle.trim() && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setActionPlanTitle('');
+                              setMiniHabitLabel('');
+                              setSubtitleEditedByUser(true);
+                              setSubtitleClearedByUser(true);
+                            }}
+                            aria-label={isEn ? 'Clear starter tip' : 'ล้างตัวช่วยเริ่มต้น'}
+                            title={isEn ? 'Clear starter tip' : 'ล้างตัวช่วยเริ่มต้น'}
+                            className="min-h-[44px] min-w-[40px] rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] flex items-center justify-center text-[#5E6B63] hover:text-rose-600 shrink-0 cursor-pointer"
+                          >
+                            <X className="w-4 h-4" />
+                          </button>
+                        )}
+                      </div>
                       <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] mt-1 leading-relaxed whitespace-normal break-words">
                         {isEn
                           ? 'A gentle reminder or trick to help you start easily without pressuring your main target.'
@@ -2188,27 +2505,52 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                   </label>
 
                   {isPro && healthConnectAutoSync && (
-                    <div className="flex flex-wrap gap-1.5 pt-0.5">
-                      {(
-                        [
-                          { id: 'steps' as const, emoji: '👟', labelTh: 'ก้าวเดิน', labelEn: 'Steps' },
-                          { id: 'sleep' as const, emoji: '😴', labelTh: 'การนอน (ชม.)', labelEn: 'Sleep (hrs)' },
-                          { id: 'workout' as const, emoji: '🏃', labelTh: 'ออกกำลังกาย (นาที)', labelEn: 'Workouts (min)' },
-                        ] as const
-                      ).map((opt) => (
-                        <button
-                          key={opt.id}
-                          type="button"
-                          onClick={() => setHealthConnectMetric(opt.id)}
-                          className={`min-h-[34px] px-2.5 rounded-xl text-[11px] font-semibold border transition-colors ${
-                            healthConnectMetric === opt.id
-                              ? 'bg-[#2F6B4F] text-white border-[#2F6B4F]'
-                              : 'bg-white dark:bg-[#101714] border-black/10 dark:border-white/12 text-[#1A2620] dark:text-[#EDF2EE]'
-                          }`}
-                        >
-                          {opt.emoji} {isEn ? opt.labelEn : opt.labelTh}
-                        </button>
-                      ))}
+                    <div className="space-y-1.5 pt-0.5">
+                      <div className="flex flex-wrap gap-1.5">
+                        {(
+                          [
+                            { id: 'steps' as const, emoji: '👟', labelTh: 'ก้าวเดิน (หน่วย ก้าว)', labelEn: 'Steps (steps unit)' },
+                            { id: 'sleep' as const, emoji: '😴', labelTh: 'การนอน (ชม. / คืน)', labelEn: 'Sleep (hrs / nights)' },
+                            { id: 'workout' as const, emoji: '🏃', labelTh: 'ออกกำลังกาย (นาที)', labelEn: 'Exercise (mins)' },
+                          ] as const
+                        ).map((opt) => {
+                          const compatible = isHealthConnectMetricCompatibleWithUnit(opt.id, unit);
+                          return (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              disabled={!compatible}
+                              title={
+                                compatible
+                                  ? undefined
+                                  : isEn
+                                  ? `Not compatible with current unit "${unit}"`
+                                  : `ไม่รองรับหน่วย "${unit}" (เพื่อป้องกันการซิงก์ข้ามหน่วย)`
+                              }
+                              onClick={() => {
+                                if (!compatible) return;
+                                setHealthConnectMetric(opt.id);
+                              }}
+                              className={`min-h-[34px] px-2.5 rounded-xl text-[11px] font-semibold border transition-colors ${
+                                !compatible
+                                  ? 'bg-black/[0.03] dark:bg-white/[0.03] border-black/8 dark:border-white/8 text-[#5E6B63]/55 dark:text-[#98A69D]/45 cursor-not-allowed'
+                                  : healthConnectMetric === opt.id
+                                  ? 'bg-[#2F6B4F] text-white border-[#2F6B4F] cursor-pointer'
+                                  : 'bg-white dark:bg-[#101714] border-black/10 dark:border-white/12 text-[#1A2620] dark:text-[#EDF2EE] cursor-pointer'
+                              }`}
+                            >
+                              {opt.emoji} {isEn ? opt.labelEn : opt.labelTh}
+                            </button>
+                          );
+                        })}
+                      </div>
+                      {!isHealthConnectMetricCompatibleWithUnit(healthConnectMetric, unit) && (
+                        <p className="text-[11px] text-amber-700 dark:text-amber-300 leading-snug">
+                          {isEn
+                            ? `Current unit "${unit}" does not match any Health Connect metric. Auto-sync will stay off to prevent wrong units.`
+                            : `หน่วย "${unit}" ไม่ตรงกับข้อมูล Health Connect ที่เลือก ระบบจะไม่ซิงก์อัตโนมัติเพื่อกันค่าผิดหน่วย`}
+                        </p>
+                      )}
                     </div>
                   )}
                 </div>

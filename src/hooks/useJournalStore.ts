@@ -83,13 +83,19 @@ import {
   inferHealthConnectMetricForGoal,
   isHealthConnectMetricCompatibleWithUnit,
   isHealthConnectSourceLabel,
+  isHourGoalUnit,
+  isMinuteGoalUnit,
+  isStepGoalUnit,
   mergeLocalHealthFieldsIntoDailyLogs,
+  parseExplicitDailyTargetFromTitle,
   resolveSleepMinutes,
 } from '../services/weatherAndHealth';
-import { getEffectiveDailyHealthMetrics } from '../utils/journalMetrics';
+import { getEffectiveDailyHealthMetrics, isDemoHealthSourceLabel } from '../utils/journalMetrics';
 import { computeMilestones } from '../utils/milestones';
 import {
+  formatGoalFrequencyTarget,
   getGoalPeriodStatus,
+  getGoalTargetSpec,
   isDailySingleCheckDoneToday,
   isDailySingleCheckGoal,
 } from '../utils/goalPeriod';
@@ -264,6 +270,12 @@ function migrateState(rawInput: Partial<AppState> | null | undefined): AppState 
             : migratedIsEn
             ? 'units'
             : 'หน่วย';
+        const accentColor =
+          typeof g.accentColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(g.accentColor.trim())
+            ? g.accentColor.trim()
+            : undefined;
+        const icon =
+          typeof g.icon === 'string' && g.icon.trim().length > 0 ? g.icon.trim() : undefined;
         return {
           ...g,
           id: typeof g.id === 'string' && g.id ? g.id : `goal-migrated-${idx}`,
@@ -279,6 +291,8 @@ function migrateState(rawInput: Partial<AppState> | null | undefined): AppState 
           currentProgress,
           unit,
           catCoat: coat,
+          accentColor,
+          icon,
           rewardUnitLabel:
             typeof g.rewardUnitLabel === 'string' && g.rewardUnitLabel
               ? g.rewardUnitLabel
@@ -423,16 +437,123 @@ function migrateState(rawInput: Partial<AppState> | null | undefined): AppState 
       }
     }
 
-    // Normalize any stale incompatible healthConnectMetric (e.g. 'steps' saved on a minutes-unit goal)
+    // 1. Normalize any stale incompatible healthConnectMetric (e.g. 'steps' saved on a minutes-unit goal)
+    // 2. Keep periodic daily/weekly/monthly targets coherent and auto-repair goals accidentally shrunk to miniHabitTarget
     migratedGoals = migratedGoals.map((g) => {
-      if (!g.healthConnectMetric) return g;
-      if (isHealthConnectMetricCompatibleWithUnit(g.healthConnectMetric, g.unit)) return g;
-      const repairedMetric = inferHealthConnectMetricForGoal(g);
-      return {
-        ...g,
-        healthConnectMetric: repairedMetric || undefined,
-        ...(repairedMetric ? {} : { healthConnectAutoSync: false }),
-      };
+      let nextGoal: Goal = g;
+
+      // Strict Health Connect metric-to-unit repair
+      if (nextGoal.healthConnectMetric || nextGoal.healthConnectAutoSync) {
+        const currentMetric = nextGoal.healthConnectMetric;
+        const isCurrentValid =
+          Boolean(currentMetric) &&
+          isHealthConnectMetricCompatibleWithUnit(currentMetric, nextGoal.unit);
+        if (!isCurrentValid) {
+          const repairedMetric = inferHealthConnectMetricForGoal({
+            ...nextGoal,
+            healthConnectMetric: undefined,
+          });
+          const validRepaired =
+            repairedMetric && isHealthConnectMetricCompatibleWithUnit(repairedMetric, nextGoal.unit)
+              ? repairedMetric
+              : undefined;
+          nextGoal = {
+            ...nextGoal,
+            healthConnectMetric: validRepaired,
+            healthConnectAutoSync: validRepaired ? Boolean(nextGoal.healthConnectAutoSync) : false,
+          };
+        }
+      }
+
+      // Target consistency repair for periodic goals (prevents dailyTarget=3 / weekly=21 / monthly=90 mismatch on a 15-min/day goal)
+      if (nextGoal.trackingMode !== 'cumulative') {
+        const freq = nextGoal.frequency || 'daily';
+        if (freq === 'daily') {
+          let canonicalDaily = Math.max(
+            1,
+            Number(nextGoal.periodTarget ?? nextGoal.dailyTarget) || 1
+          );
+          const explicitDaily = parseExplicitDailyTargetFromTitle(nextGoal.title, nextGoal.unit);
+          const miniTarget = Number(nextGoal.miniHabitTarget) || 0;
+          if (
+            explicitDaily !== null &&
+            miniTarget > 0 &&
+            canonicalDaily === miniTarget &&
+            canonicalDaily < explicitDaily &&
+            canonicalDaily <= explicitDaily * 0.4
+          ) {
+            const oldMonthly = canonicalDaily * 30;
+            canonicalDaily = explicitDaily;
+            const nextTotal =
+              nextGoal.totalTarget === oldMonthly ||
+              nextGoal.totalTarget < canonicalDaily * 30
+                ? canonicalDaily * 30
+                : nextGoal.totalTarget;
+            nextGoal = {
+              ...nextGoal,
+              dailyTarget: canonicalDaily,
+              periodTarget: canonicalDaily,
+              weeklyTarget: canonicalDaily * 7,
+              monthlyTarget: canonicalDaily * 30,
+              totalTarget: nextTotal,
+            };
+          } else {
+            const expectedWeekly = canonicalDaily * 7;
+            const expectedMonthly = canonicalDaily * 30;
+            if (
+              nextGoal.dailyTarget !== canonicalDaily ||
+              (nextGoal.periodTarget !== undefined && nextGoal.periodTarget !== canonicalDaily) ||
+              (nextGoal.weeklyTarget !== undefined && nextGoal.weeklyTarget !== expectedWeekly) ||
+              (nextGoal.monthlyTarget !== undefined && nextGoal.monthlyTarget !== expectedMonthly)
+            ) {
+              nextGoal = {
+                ...nextGoal,
+                dailyTarget: canonicalDaily,
+                periodTarget: canonicalDaily,
+                weeklyTarget: expectedWeekly,
+                monthlyTarget: expectedMonthly,
+              };
+            }
+          }
+        } else if (freq === 'weekly_once' || freq === 'custom_weekly') {
+          const canonicalWeekly = Math.max(
+            1,
+            Number(nextGoal.periodTarget ?? nextGoal.weeklyTarget ?? nextGoal.dailyTarget) || 1
+          );
+          if (
+            nextGoal.periodTarget !== canonicalWeekly ||
+            nextGoal.weeklyTarget !== canonicalWeekly ||
+            nextGoal.monthlyTarget !== canonicalWeekly * 4
+          ) {
+            nextGoal = {
+              ...nextGoal,
+              periodTarget: canonicalWeekly,
+              weeklyTarget: canonicalWeekly,
+              monthlyTarget: canonicalWeekly * 4,
+            };
+          }
+        } else if (freq === 'monthly') {
+          const canonicalMonthly = Math.max(
+            1,
+            Number(nextGoal.periodTarget ?? nextGoal.monthlyTarget ?? nextGoal.dailyTarget) || 1
+          );
+          const expectedWeekly = Math.max(1, Math.ceil(canonicalMonthly / 4));
+          if (
+            nextGoal.periodTarget !== canonicalMonthly ||
+            nextGoal.monthlyTarget !== canonicalMonthly ||
+            nextGoal.weeklyTarget !== expectedWeekly
+          ) {
+            nextGoal = {
+              ...nextGoal,
+              periodTarget: canonicalMonthly,
+              monthlyTarget: canonicalMonthly,
+              weeklyTarget: expectedWeekly,
+            };
+          }
+        }
+      }
+
+      return nextGoal;
     });
 
     // Strict 1-Goal-1-Cat & Stage-1 Kitten Integrity:
@@ -522,7 +643,7 @@ function migrateState(rawInput: Partial<AppState> | null | undefined): AppState 
         ...log,
         date: typeof log.date === 'string' && log.date ? log.date : dateKey,
         goalProgress: isPlainObject(log.goalProgress)
-          ? (log.goalProgress as Record<string, number>)
+          ? { ...(log.goalProgress as Record<string, number>) }
           : {},
         moodTags: Array.isArray(log.moodTags)
           ? log.moodTags.filter((t: unknown): t is string => typeof t === 'string')
@@ -534,6 +655,135 @@ function migrateState(rawInput: Partial<AppState> | null | undefined): AppState 
           : [],
       };
     }
+
+    // Auto-sanitize corrupted goal progress caused by historical cross-unit Health Connect syncs
+    // (e.g., 8,650 steps leaking into a minutes-unit goal like "ยืดเส้นยืดสายหรือเดินเบาๆ วันละ 15 นาที")
+    const rawHealthRecordsForSanitize: Record<string, HealthDailyRecord> =
+      isPlainObject(parsed.healthData) &&
+      isPlainObject((parsed.healthData as Partial<HealthConnectData>).recordsByDate)
+        ? ((parsed.healthData as Partial<HealthConnectData>).recordsByDate as Record<
+            string,
+            HealthDailyRecord
+          >)
+        : {};
+
+    migratedGoals = migratedGoals.map((g) => {
+      const isMinUnit = isMinuteGoalUnit(g.unit);
+      const isHrUnit = isHourGoalUnit(g.unit);
+      if (!isMinUnit && !isHrUnit) return g;
+
+      const canonicalDaily = Math.max(1, Number(g.periodTarget ?? g.dailyTarget) || 1);
+      let removedTotal = 0;
+      let hadCorruptedLog = false;
+      let sanitizedLogsSum = 0;
+
+      for (const [dKey, dLog] of Object.entries(rawDailyLogs)) {
+        const rawVal = Number(dLog.goalProgress?.[g.id] || 0);
+        if (!Number.isFinite(rawVal) || rawVal <= 0) {
+          if (dLog.goalProgress && g.id in dLog.goalProgress && !Number.isFinite(rawVal)) {
+            delete dLog.goalProgress[g.id];
+          }
+          continue;
+        }
+
+        const hcRec = rawHealthRecordsForSanitize[dKey];
+        const daySteps = Math.max(
+          Number(hcRec?.steps) || 0,
+          Number(dLog.googleFitSteps) || 0,
+          Number(dLog.healthConnectSyncedSteps) || 0
+        );
+
+        if (isMinUnit) {
+          const matchesDaySteps = daySteps > 300 && rawVal >= daySteps * 0.9;
+          const exceedsPhysicalDayMins = rawVal > 720; // > 12 hrs/day is impossible for a minute habit
+          const matchesStepSpike = rawVal >= 1000 && rawVal >= canonicalDaily * 15;
+
+          if (matchesDaySteps || exceedsPhysicalDayMins || matchesStepSpike) {
+            hadCorruptedLog = true;
+            const dayWorkout = Math.max(
+              Number(hcRec?.workoutMinutes) || 0,
+              Number(dLog.workoutMinutes) || 0,
+              Number(dLog.healthConnectSyncedWorkoutMinutes) || 0
+            );
+            let replacement = 0;
+            if (matchesDaySteps && rawVal >= daySteps) {
+              const residual = Number((rawVal - daySteps).toFixed(1));
+              if (residual > 0 && residual <= 240) {
+                replacement = residual;
+              } else if (g.healthConnectAutoSync && dayWorkout > 0 && dayWorkout <= 360) {
+                replacement = dayWorkout;
+              }
+            } else if (g.healthConnectAutoSync && dayWorkout > 0 && dayWorkout <= 360) {
+              replacement = dayWorkout;
+            }
+            removedTotal += Math.max(0, rawVal - replacement);
+            if (replacement > 0) {
+              dLog.goalProgress[g.id] = replacement;
+              sanitizedLogsSum += replacement;
+            } else {
+              delete dLog.goalProgress[g.id];
+            }
+            continue;
+          }
+          sanitizedLogsSum += rawVal;
+        } else if (isHrUnit) {
+          // A single day has at most 24 hours; anything > 24 is corrupted (e.g. leaked steps or minutes)
+          if (rawVal > 24) {
+            hadCorruptedLog = true;
+            const daySleepMins = resolveSleepMinutes(hcRec) ?? resolveSleepMinutes(dLog);
+            const replacement =
+              g.healthConnectAutoSync &&
+              g.healthConnectMetric === 'sleep' &&
+              daySleepMins !== null &&
+              daySleepMins > 0 &&
+              daySleepMins <= 1440
+                ? Number((daySleepMins / 60).toFixed(2))
+                : 0;
+            removedTotal += Math.max(0, rawVal - replacement);
+            if (replacement > 0) {
+              dLog.goalProgress[g.id] = replacement;
+              sanitizedLogsSum += replacement;
+            } else {
+              delete dLog.goalProgress[g.id];
+            }
+            continue;
+          }
+          sanitizedLogsSum += rawVal;
+        }
+      }
+
+      const cleanSum = Math.max(0, Number(sanitizedLogsSum.toFixed(1)));
+      let nextProgress = hadCorruptedLog
+        ? Math.max(0, Number((g.currentProgress - removedTotal).toFixed(1)))
+        : g.currentProgress;
+
+      if (isMinUnit) {
+        const absurdCeiling = Math.max(g.totalTarget * 2.5, 1440);
+        if (
+          (nextProgress > absurdCeiling && nextProgress > cleanSum + 500) ||
+          (hadCorruptedLog && nextProgress > cleanSum + 300)
+        ) {
+          nextProgress = cleanSum;
+        }
+      } else if (isHrUnit) {
+        const absurdHrCeiling = Math.max(g.totalTarget * 3, 720);
+        if (
+          (nextProgress > absurdHrCeiling && nextProgress > cleanSum + 48) ||
+          (hadCorruptedLog && nextProgress > cleanSum + 24)
+        ) {
+          nextProgress = cleanSum;
+        }
+      }
+
+      if (nextProgress !== g.currentProgress) {
+        return {
+          ...g,
+          currentProgress: nextProgress,
+        };
+      }
+      return g;
+    });
+
     const isTodayRestDay = Boolean(rawDailyLogs[todayKey]?.restDay);
   const countRestDaysBetween = (startKey: string, endKey: string): number => {
     let count = 0;
@@ -2259,18 +2509,32 @@ export function useJournalStore() {
                 goalPatch.catCoat || existingGoal?.catCoat
               )
             : undefined;
-        const updatedGoals = prev.goals.map((g) =>
-          g.id === goalId
-            ? {
-                ...g,
-                ...goalPatch,
-                ...(resolvedNextCoat ? { catCoat: resolvedNextCoat } : {}),
-                coachDismissedDate: today,
-                lastScaledAt: today,
-                completionAlertDismissedAt: today,
-              }
-            : g
-        );
+        const updatedGoals = prev.goals.map((g) => {
+          if (g.id !== goalId) return g;
+          const merged: Goal = {
+            ...g,
+            ...goalPatch,
+            ...(resolvedNextCoat ? { catCoat: resolvedNextCoat } : {}),
+            coachDismissedDate: today,
+            lastScaledAt: today,
+            completionAlertDismissedAt: today,
+          };
+          // Strictly validate Health Connect metric against the goal's final unit
+          if (merged.healthConnectAutoSync || merged.healthConnectMetric) {
+            const candidateMetric =
+              merged.healthConnectMetric &&
+              isHealthConnectMetricCompatibleWithUnit(merged.healthConnectMetric, merged.unit)
+                ? merged.healthConnectMetric
+                : inferHealthConnectMetricForGoal({ ...merged, healthConnectMetric: undefined });
+            const safeMetric =
+              candidateMetric && isHealthConnectMetricCompatibleWithUnit(candidateMetric, merged.unit)
+                ? candidateMetric
+                : undefined;
+            merged.healthConnectMetric = safeMetric;
+            merged.healthConnectAutoSync = safeMetric ? Boolean(merged.healthConnectAutoSync) : false;
+          }
+          return merged;
+        });
         const updatedCats = prev.cats.map((c) => {
           if (c.goalId !== goalId) return c;
           const nextCoat = resolvedNextCoat || c.coat;
@@ -2789,30 +3053,59 @@ export function useJournalStore() {
       if (!targetGoal) return prev;
 
       const bump = (val: number) => Math.max(val + 1, Math.ceil(val * multiplier));
-      const nextDaily = bump(targetGoal.dailyTarget);
-      const nextTotal = bump(targetGoal.totalTarget);
-      const nextWeekly = targetGoal.weeklyTarget ? bump(targetGoal.weeklyTarget) : undefined;
-      const nextMonthly = targetGoal.monthlyTarget ? bump(targetGoal.monthlyTarget) : undefined;
+      const spec = getGoalTargetSpec(targetGoal);
+      const nextCanonical = bump(spec.targetAmount);
+      const nextDaily =
+        spec.periodKind === 'day' ? nextCanonical : bump(targetGoal.dailyTarget);
+      const nextPeriod =
+        targetGoal.trackingMode === 'cumulative' ? undefined : nextCanonical;
+      const nextWeekly =
+        spec.periodKind === 'day'
+          ? nextCanonical * 7
+          : spec.periodKind === 'week'
+          ? nextCanonical
+          : spec.periodKind === 'month'
+          ? Math.max(1, Math.ceil(nextCanonical / 4))
+          : targetGoal.weeklyTarget
+          ? bump(targetGoal.weeklyTarget)
+          : undefined;
+      const nextMonthly =
+        spec.periodKind === 'day'
+          ? nextCanonical * 30
+          : spec.periodKind === 'week'
+          ? nextCanonical * 4
+          : spec.periodKind === 'month'
+          ? nextCanonical
+          : targetGoal.monthlyTarget
+          ? bump(targetGoal.monthlyTarget)
+          : undefined;
+      const nextTotal =
+        spec.periodKind === 'day' && targetGoal.horizon === 'month'
+          ? nextCanonical * 30
+          : Math.max(nextCanonical, bump(targetGoal.totalTarget));
       const nextYearly = targetGoal.yearlyTarget ? bump(targetGoal.yearlyTarget) : undefined;
 
-      const updatedGoals = prev.goals.map((g) =>
-        g.id === goalId
-          ? {
-              ...g,
-              dailyTarget: nextDaily,
-              totalTarget: nextTotal,
-              weeklyTarget: nextWeekly,
-              monthlyTarget: nextMonthly,
-              yearlyTarget: nextYearly,
-              lastScaledAt: today,
-              coachDismissedDate: today,
-              rewardUnitLabel:
-                prev.language === 'en'
-                  ? `Complete ${nextDaily.toLocaleString('en-US')} ${g.unit}/day to earn food for ${CAT_COATS[g.catCoat].nameEn}`
-                  : `ทำครบ ${nextDaily.toLocaleString('th-TH')} ${g.unit}/วัน รับอาหารให้${CAT_COATS[g.catCoat].nameTh}`,
-            }
-          : g
-      );
+      const updatedGoals = prev.goals.map((g) => {
+        if (g.id !== goalId) return g;
+        const upgradedGoal = {
+          ...g,
+          dailyTarget: nextDaily,
+          periodTarget: nextPeriod,
+          totalTarget: nextTotal,
+          weeklyTarget: nextWeekly,
+          monthlyTarget: nextMonthly,
+          yearlyTarget: nextYearly,
+          lastScaledAt: today,
+          coachDismissedDate: today,
+        };
+        return {
+          ...upgradedGoal,
+          rewardUnitLabel:
+            prev.language === 'en'
+              ? `Complete ${formatGoalFrequencyTarget(upgradedGoal, true)} to earn food for ${CAT_COATS[g.catCoat].nameEn}`
+              : `ทำครบ ${formatGoalFrequencyTarget(upgradedGoal, false)} รับอาหารให้${CAT_COATS[g.catCoat].nameTh}`,
+        };
+      });
 
       const updatedCats = prev.cats.map((c) =>
         c.goalId === goalId
@@ -2871,32 +3164,61 @@ export function useJournalStore() {
           return Math.max(1, Math.min(val - 1, Math.floor(val * factor)));
         };
 
-        const nextDaily = adjust(targetGoal.dailyTarget);
-        const nextTotal = Math.max(nextDaily, adjust(targetGoal.totalTarget));
-        const nextWeekly = targetGoal.weeklyTarget ? adjust(targetGoal.weeklyTarget) : undefined;
-        const nextMonthly = targetGoal.monthlyTarget ? adjust(targetGoal.monthlyTarget) : undefined;
+        const spec = getGoalTargetSpec(targetGoal);
+        const nextCanonical = adjust(spec.targetAmount);
+        const nextDaily =
+          spec.periodKind === 'day' ? nextCanonical : adjust(targetGoal.dailyTarget);
+        const nextPeriod =
+          targetGoal.trackingMode === 'cumulative' ? undefined : nextCanonical;
+        const nextWeekly =
+          spec.periodKind === 'day'
+            ? nextCanonical * 7
+            : spec.periodKind === 'week'
+            ? nextCanonical
+            : spec.periodKind === 'month'
+            ? Math.max(1, Math.ceil(nextCanonical / 4))
+            : targetGoal.weeklyTarget
+            ? adjust(targetGoal.weeklyTarget)
+            : undefined;
+        const nextMonthly =
+          spec.periodKind === 'day'
+            ? nextCanonical * 30
+            : spec.periodKind === 'week'
+            ? nextCanonical * 4
+            : spec.periodKind === 'month'
+            ? nextCanonical
+            : targetGoal.monthlyTarget
+            ? adjust(targetGoal.monthlyTarget)
+            : undefined;
+        const nextTotal =
+          spec.periodKind === 'day' && targetGoal.horizon === 'month'
+            ? nextCanonical * 30
+            : Math.max(nextCanonical, adjust(targetGoal.totalTarget));
         const nextYearly = targetGoal.yearlyTarget ? adjust(targetGoal.yearlyTarget) : undefined;
 
         return {
           ...prev,
-          goals: prev.goals.map((g) =>
-            g.id === goalId
-              ? {
-                  ...g,
-                  dailyTarget: nextDaily,
-                  totalTarget: nextTotal,
-                  weeklyTarget: nextWeekly,
-                  monthlyTarget: nextMonthly,
-                  yearlyTarget: nextYearly,
-                  lastScaledAt: today,
-                  coachDismissedDate: today,
-                  rewardUnitLabel:
-                    prev.language === 'en'
-                      ? `Complete ${nextDaily.toLocaleString('en-US')} ${g.unit}/day to earn food for ${CAT_COATS[g.catCoat].nameEn}`
-                      : `ทำครบ ${nextDaily.toLocaleString('th-TH')} ${g.unit}/วัน รับอาหารให้${CAT_COATS[g.catCoat].nameTh}`,
-                }
-              : g
-          ),
+          goals: prev.goals.map((g) => {
+            if (g.id !== goalId) return g;
+            const scaledGoal = {
+              ...g,
+              dailyTarget: nextDaily,
+              periodTarget: nextPeriod,
+              totalTarget: nextTotal,
+              weeklyTarget: nextWeekly,
+              monthlyTarget: nextMonthly,
+              yearlyTarget: nextYearly,
+              lastScaledAt: today,
+              coachDismissedDate: today,
+            };
+            return {
+              ...scaledGoal,
+              rewardUnitLabel:
+                prev.language === 'en'
+                  ? `Complete ${formatGoalFrequencyTarget(scaledGoal, true)} to earn food for ${CAT_COATS[g.catCoat].nameEn}`
+                  : `ทำครบ ${formatGoalFrequencyTarget(scaledGoal, false)} รับอาหารให้${CAT_COATS[g.catCoat].nameTh}`,
+            };
+          }),
         };
       });
     },
@@ -5963,6 +6285,9 @@ export function useJournalStore() {
         if (stepsDelta > 0) {
           const stepGoals = prev.goals.filter((g) => {
             if (g.trackingEnded) return false;
+            if (!isStepGoalUnit(g.unit) || isMinuteGoalUnit(g.unit) || isHourGoalUnit(g.unit)) {
+              return false;
+            }
             const metric = inferHealthConnectMetricForGoal(g);
             return metric === 'steps' && isHealthConnectMetricCompatibleWithUnit('steps', g.unit);
           });
@@ -6297,6 +6622,18 @@ export function useJournalStore() {
       return false;
     };
 
+    // Never auto-sync Demo Data records into goals
+    if (record.sourceOrigin === 'demo' || isDemoHealthSourceLabel(record.source)) {
+      return {
+        nextState: prev,
+        updatedGoalTitles: [],
+        completedGoalTitles: [],
+        coinsEarned: 0,
+        foodEarned: 0,
+        xpEarned: 0,
+      };
+    }
+
     const candidateGoals = prev.goals.filter((g) => {
       if (g.trackingEnded) return false;
       if (g.healthConnectAutoSync !== true) return false;
@@ -6313,24 +6650,41 @@ export function useJournalStore() {
       if (!metric || !isHealthConnectMetricCompatibleWithUnit(metric, goal.unit)) {
         return;
       }
-      if (metric === 'steps' && typeof record.steps === 'number' && record.steps > 0) {
+      // Strict Unit Guard #1: Steps goals (ก้าว / steps) ONLY accept `record.steps` — NEVER minute/hour goals
+      if (
+        metric === 'steps' &&
+        isStepGoalUnit(goal.unit) &&
+        !isMinuteGoalUnit(goal.unit) &&
+        !isHourGoalUnit(goal.unit) &&
+        typeof record.steps === 'number' &&
+        record.steps > 0
+      ) {
         creditGoalToTargetValue(goal, record.steps);
-      } else if (metric === 'sleep' && recSleepMinutes !== null && recSleepMinutes > 0) {
+      } else if (
+        // Strict Unit Guard #2: Sleep goals ONLY accept sleep hours/sessions — NEVER steps or minute goals
+        metric === 'sleep' &&
+        !isStepGoalUnit(goal.unit) &&
+        !isMinuteGoalUnit(goal.unit) &&
+        recSleepMinutes !== null &&
+        recSleepMinutes > 0
+      ) {
         const unitLower = (goal.unit || '').toLowerCase();
         const wantsSessions = /ครั้ง|วัน|คืน|night|day|time/i.test(unitLower);
-        const wantsMinutes = /นาที|\bmins?\b|\bminutes?\b/i.test(unitLower);
         creditGoalToTargetValue(
           goal,
-          wantsSessions ? 1 : wantsMinutes ? recSleepMinutes : recSleepMinutes / 60
+          wantsSessions ? 1 : Number((recSleepMinutes / 60).toFixed(2))
         );
       } else if (
+        // Strict Unit Guard #3: Minute/workout goals ONLY accept `record.workoutMinutes` (exerciseMinutes) — NEVER steps
         metric === 'workout' &&
+        !isStepGoalUnit(goal.unit) &&
         typeof record.workoutMinutes === 'number' &&
-        record.workoutMinutes > 0
+        record.workoutMinutes > 0 &&
+        record.workoutMinutes <= 720
       ) {
         const unitLower = (goal.unit || '').toLowerCase();
         const wantsSessions = /ครั้ง|รอบ|session|time|วัน|day/i.test(unitLower);
-        const wantsHours = /ชั่วโมง|ชม\.?|\bhrs?\b|\bhours?\b/i.test(unitLower);
+        const wantsHours = isHourGoalUnit(goal.unit);
         const syncedValue = wantsSessions
           ? Math.max(1, record.workoutSessions || 1)
           : wantsHours
@@ -6837,13 +7191,33 @@ export function useJournalStore() {
         const targetDate = dateKey || getLogicalTodayKey(prev.customDayStart);
         const exactTodayRec = prev.healthData?.recordsByDate?.[targetDate] || null;
         const todayLog = prev.dailyLogs[targetDate];
+        const isDemoHealth =
+          exactTodayRec?.sourceOrigin === 'demo' ||
+          isDemoHealthSourceLabel(exactTodayRec?.source) ||
+          isDemoHealthSourceLabel(prev.healthData?.primarySource) ||
+          todayLog?.healthDataSource === 'demo' ||
+          isDemoHealthSourceLabel(todayLog?.healthConnectSource);
+        if (isDemoHealth) return prev;
+
         const dayLogSteps =
-          todayLog?.stepsDataSource !== 'manual' ? todayLog?.googleFitSteps : undefined;
+          todayLog?.stepsDataSource !== 'manual' && todayLog?.stepsDataSource !== 'demo'
+            ? todayLog?.googleFitSteps
+            : undefined;
         const resolvedSteps =
           typeof exactTodayRec?.steps === 'number' && exactTodayRec.steps > 0
             ? exactTodayRec.steps
             : typeof dayLogSteps === 'number' && dayLogSteps > 0
             ? dayLogSteps
+            : undefined;
+        const dayLogWorkout =
+          todayLog?.workoutDataSource !== 'manual' && todayLog?.workoutDataSource !== 'demo'
+            ? todayLog?.workoutMinutes
+            : undefined;
+        const resolvedWorkout =
+          typeof exactTodayRec?.workoutMinutes === 'number' && exactTodayRec.workoutMinutes > 0
+            ? exactTodayRec.workoutMinutes
+            : typeof dayLogWorkout === 'number' && dayLogWorkout > 0
+            ? dayLogWorkout
             : undefined;
 
         const record: HealthDailyRecord | null = exactTodayRec
@@ -6852,11 +7226,20 @@ export function useJournalStore() {
               ...(typeof resolvedSteps === 'number' && resolvedSteps > 0
                 ? { steps: resolvedSteps }
                 : {}),
+              ...(typeof resolvedWorkout === 'number' && resolvedWorkout > 0
+                ? { workoutMinutes: resolvedWorkout }
+                : {}),
             }
-          : typeof resolvedSteps === 'number' && resolvedSteps > 0
+          : (typeof resolvedSteps === 'number' && resolvedSteps > 0) ||
+            (typeof resolvedWorkout === 'number' && resolvedWorkout > 0)
           ? {
               date: targetDate,
-              steps: resolvedSteps,
+              ...(typeof resolvedSteps === 'number' && resolvedSteps > 0
+                ? { steps: resolvedSteps }
+                : {}),
+              ...(typeof resolvedWorkout === 'number' && resolvedWorkout > 0
+                ? { workoutMinutes: resolvedWorkout }
+                : {}),
               source: todayLog?.healthConnectSource || 'Health Connect',
               updatedAt:
                 todayLog?.healthConnectUpdatedAt ||

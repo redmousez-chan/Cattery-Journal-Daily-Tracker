@@ -38,6 +38,7 @@ import {
   inferHealthConnectMetricForGoal,
   resolveSleepMinutes,
 } from '../services/weatherAndHealth';
+import { isDemoHealthSourceLabel } from '../utils/journalMetrics';
 import {
   getFamilyGoalPeriodStatus,
   getFamilyGoalSwipeIncrement,
@@ -58,6 +59,12 @@ import { UnifiedCatAvatar } from './UnifiedCatAvatar';
 import { FamilyStackedProgressBar } from './FamilyStackedProgressBar';
 import { UnifiedSwipeCard } from './UnifiedSwipeCard';
 import { buildFamilyGoalStackedProgress } from '../utils/familyMemberColors';
+import {
+  buildGoalColorVars,
+  hexToRgba,
+  resolveGoalAccentColor,
+  resolveGoalIcon,
+} from '../utils/goalAppearance';
 
 const DIMENSION_ACCENT: Record<
   LifeDimension,
@@ -253,8 +260,15 @@ export const UnifiedGoalCard: React.FC<UnifiedGoalCardProps> = (props) => {
       const isHealthConnectEnabled = Boolean(
         props.healthData?.enabled || props.healthData?.nativeAutoSyncEnabled
       );
+      const isDemoHealth =
+        exactTodayHealthRec?.sourceOrigin === 'demo' ||
+        isDemoHealthSourceLabel(exactTodayHealthRec?.source) ||
+        isDemoHealthSourceLabel(props.healthData?.primarySource) ||
+        isDemoHealthSourceLabel(todayLog?.healthConnectSource) ||
+        todayLog?.healthDataSource === 'demo';
       const isHealthSynced = Boolean(
-        isHealthConnectEnabled &&
+        !isDemoHealth &&
+          isHealthConnectEnabled &&
           healthMetric &&
           goal.healthConnectAutoSync !== false &&
           (goal.healthConnectAutoSync ||
@@ -532,6 +546,14 @@ export const UnifiedGoalCard: React.FC<UnifiedGoalCardProps> = (props) => {
   const isSimpleSingleCheck = !derived.dashDone && derived.dashTarget <= 1 && derived.quickStep === 1;
   const quickBtnLabel = `+${derived.quickStep.toLocaleString(numLocale)}`;
 
+  const personalAccentHex =
+    props.variant === 'personal' ? resolveGoalAccentColor(props.goal) : null;
+  const personalIcon = props.variant === 'personal' ? resolveGoalIcon(props.goal) : null;
+  const personalColorVars = useMemo(
+    () => (personalAccentHex ? buildGoalColorVars(personalAccentHex) : undefined),
+    [personalAccentHex]
+  );
+
   const cardSurfaceClass = isSnoozed
     ? 'bg-[#F8F6F1] dark:bg-white/[0.03] border border-dashed border-black/15 dark:border-white/15 opacity-85'
     : collapsedDone
@@ -545,6 +567,8 @@ export const UnifiedGoalCard: React.FC<UnifiedGoalCardProps> = (props) => {
 
   const cardContent = (
     <div
+      data-goal-pastel-card={props.variant === 'personal' && !isSnoozed ? 'true' : undefined}
+      style={personalColorVars as React.CSSProperties | undefined}
       className={`rounded-2xl transition-all duration-200 ${cardSurfaceClass} ${highlightRing}`}
     >
       {/* COLLAPSED HEADER ROW (Standardized everywhere) */}
@@ -607,6 +631,16 @@ export const UnifiedGoalCard: React.FC<UnifiedGoalCardProps> = (props) => {
               ? 'bg-white dark:bg-[#1A241E] border-2 border-[#D27D2C] text-[#A85A14] dark:text-[#F0B46E] hover:bg-[#D27D2C] hover:text-white active:scale-95'
               : 'bg-white dark:bg-[#1A241E] border-2 border-[#2F6B4F]/65 dark:border-[#7AC49D]/70 text-[#2F6B4F] dark:text-[#7AC49D] hover:bg-[#2F6B4F] hover:text-white active:scale-95'
           }`}
+          style={
+            !derived.isFamily && personalAccentHex
+              ? isLockedDoneToday || derived.dashDone
+                ? { backgroundColor: personalAccentHex, color: '#FFFFFF' }
+                : {
+                    borderColor: hexToRgba(personalAccentHex, 0.72),
+                    color: personalAccentHex,
+                  }
+              : undefined
+          }
         >
           {isLockedDoneToday ? (
             <Check className="w-4 h-4 stroke-[2.5] shrink-0" />
@@ -662,6 +696,11 @@ export const UnifiedGoalCard: React.FC<UnifiedGoalCardProps> = (props) => {
                   : 'text-[#1A1A1A] dark:text-[#EDF2EE]'
               }`}
             >
+              {personalIcon && (
+                <span className="mr-1.5 inline-block" aria-hidden="true">
+                  {personalIcon}
+                </span>
+              )}
               {derived.title}
             </span>
           </div>
@@ -685,7 +724,10 @@ export const UnifiedGoalCard: React.FC<UnifiedGoalCardProps> = (props) => {
                 } rounded-full bg-black/8 dark:bg-white/10 overflow-hidden`}
               >
                 <div
-                  style={{ width: `${collapsedBarPct}%` }}
+                  style={{
+                    width: `${collapsedBarPct}%`,
+                    ...(personalAccentHex ? { backgroundColor: personalAccentHex } : {}),
+                  }}
                   className={`h-full rounded-full transition-all duration-300 ${
                     collapsedDone ? 'bg-[#2F6B4F] dark:bg-[#7AC49D]' : derived.accent.bar
                   }`}
@@ -1000,15 +1042,11 @@ export const UnifiedGoalCard: React.FC<UnifiedGoalCardProps> = (props) => {
                       ? isEn
                         ? 'Enter -1 to undo'
                         : 'กรอก -1 เพื่อลดยอด'
-                      : props.variant === 'personal'
-                      ? isEn
-                        ? `Enter ${derived.unit} (e.g. ${derived.quickStep} or -1)`
-                        : `ระบุ (${derived.unit}) เช่น ${derived.quickStep} หรือ -1`
                       : isEn
-                      ? `Enter ${derived.unit} (e.g. ${derived.quickStep})`
-                      : `ระบุจำนวน (${derived.unit}) เช่น ${derived.quickStep}`
+                      ? `Enter amount (${derived.unit})`
+                      : `กรอกจำนวน (${derived.unit})`
                   }
-                  aria-label={isEn ? 'Custom progress amount' : 'ระบุจำนวนความคืบหน้า'}
+                  aria-label={isEn ? `Enter amount (${derived.unit})` : `กรอกจำนวน (${derived.unit})`}
                   className="flex-1 min-w-0 min-h-[40px] rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-3 text-xs font-mono-num text-[#1A2620] dark:text-white focus:outline-none focus:border-[#2F6B4F]"
                 />
                 <button

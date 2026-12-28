@@ -215,13 +215,27 @@
   border: 2px dashed var(--pastel-cream-border) !important;
 }
 
-/* เป้าหมาย (Goals) = ฟ้ามิ้นต์ */
+/* เป้าหมาย (Goals) = ฟ้ามิ้นต์ (หรือสีประจำเป้าหมายเมื่อกำหนดไว้) */
 :root[data-theme="pastel"] #widget-quickHabits > section,
 :root[data-theme="pastel"] #widget-todayFocus > section,
 :root[data-theme="pastel"] [data-pastel-card="goals"],
 :root[data-theme="pastel"] [data-pastel-section="goals"] section.rounded-3xl {
   background-color: var(--pastel-goals-bg) !important;
   border: 2px dashed var(--pastel-goals-border) !important;
+}
+
+:root[data-theme="pastel"] [data-goal-pastel-card="true"] {
+  background-color: var(--goal-pastel-bg, var(--pastel-goals-bg));
+  border-width: 2px;
+  border-style: dashed;
+  border-color: var(--goal-pastel-border, var(--pastel-goals-border));
+}
+
+:root[data-theme="pastel"].dark [data-goal-pastel-card="true"] {
+  background-color: var(--goal-pastel-bg-dark, var(--pastel-goals-bg));
+  border-width: 2px;
+  border-style: dashed;
+  border-color: var(--goal-pastel-border-dark, var(--pastel-goals-border));
 }
 
 /* ไดอารี่ (Diary) = ม่วงอ่อน */

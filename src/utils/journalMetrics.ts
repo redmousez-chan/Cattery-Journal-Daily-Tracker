@@ -297,13 +297,18 @@ export interface EffectiveDailyHealthMetrics {
   workoutMinutes: number | null;
   workoutMinutesOrZero: number;
   workoutSource: HealthDataOrigin | null;
-  overallSource: 'manual' | 'health_connect' | 'mixed' | null;
+  overallSource: 'manual' | 'health_connect' | 'mixed' | 'demo' | null;
   bloodPressure?: string;
   heartRateBpm?: number;
 }
 
+export function isDemoHealthSourceLabel(source?: string): boolean {
+  if (!source || typeof source !== 'string') return false;
+  return /demo|จำลอง|ตัวอย่าง|simulated/i.test(source);
+}
+
 export function formatHealthSourceLabel(
-  origin: 'manual' | 'health_connect' | 'mixed' | null | undefined,
+  origin: 'manual' | 'health_connect' | 'mixed' | 'demo' | null | undefined,
   isEn = false
 ): string {
   if (origin === 'manual') {
@@ -315,6 +320,9 @@ export function formatHealthSourceLabel(
   if (origin === 'mixed') {
     return isEn ? 'Manual + Health Connect' : 'กรอกเอง + Health Connect';
   }
+  if (origin === 'demo') {
+    return isEn ? 'Demo Data' : 'ข้อมูลจำลอง';
+  }
   return '';
 }
 
@@ -322,7 +330,8 @@ export function formatHealthSourceLabel(
  * Single Source of Truth for resolving a day's effective health metrics
  * across DashboardView, WeeklyInsightsModule, weekendWeeklySummary,
  * TimeAssistantModal, and HistoryInsightsModal (both live charts and exported reports).
- * Respects manual vs Health Connect origin so manual entries are never shadowed by stale HC records.
+ * Respects manual vs Health Connect vs demo origin so manual entries are never shadowed
+ * and demo records never masquerade as Health Connect syncs.
  */
 export function getEffectiveDailyHealthMetrics(
   dateKey: string,
@@ -331,6 +340,10 @@ export function getEffectiveDailyHealthMetrics(
 ): EffectiveDailyHealthMetrics {
   const hcRec = healthData?.recordsByDate?.[dateKey];
   const log = dailyLogs?.[dateKey];
+  const isDemoHealthRecord =
+    hcRec?.sourceOrigin === 'demo' ||
+    isDemoHealthSourceLabel(hcRec?.source) ||
+    isDemoHealthSourceLabel(healthData?.primarySource);
 
   const resolveMins = (src?: { sleepMinutes?: number; sleepHours?: number } | null): number | null => {
     if (!src) return null;
@@ -365,12 +378,20 @@ export function getEffectiveDailyHealthMetrics(
       ? Math.round(log.googleFitSteps)
       : null;
 
+  const logStepsIsDemo =
+    log?.stepsDataSource === 'demo' ||
+    log?.healthDataSource === 'demo' ||
+    isDemoHealthSourceLabel(log?.healthConnectSource);
   const logStepsIsManual =
-    log?.stepsDataSource === 'manual' ||
-    (logSteps !== null &&
-      log?.stepsDataSource !== 'health_connect' &&
-      !log?.healthConnectSource &&
-      hcSteps === null);
+    !logStepsIsDemo &&
+    (log?.stepsDataSource === 'manual' ||
+      (logSteps !== null &&
+        log?.stepsDataSource !== 'health_connect' &&
+        !log?.healthConnectSource &&
+        hcSteps === null));
+  const hcStepsIsDemo =
+    hcRec?.stepsSourceOrigin === 'demo' ||
+    (isDemoHealthRecord && hcRec?.stepsSourceOrigin !== 'manual');
   const hcStepsIsManual =
     hcRec?.stepsSourceOrigin === 'manual' ||
     (hcRec?.sourceOrigin === 'manual' && hcRec?.stepsSourceOrigin !== 'health_connect');
@@ -382,22 +403,33 @@ export function getEffectiveDailyHealthMetrics(
     stepsSource = 'manual';
   } else if (hcSteps !== null) {
     steps = hcSteps;
-    stepsSource = hcStepsIsManual ? 'manual' : 'health_connect';
+    stepsSource = hcStepsIsManual ? 'manual' : hcStepsIsDemo ? 'demo' : 'health_connect';
   } else if (logSteps !== null) {
     steps = logSteps;
-    stepsSource = log?.stepsDataSource || (log?.healthConnectSource ? 'health_connect' : 'manual');
+    stepsSource = logStepsIsDemo
+      ? 'demo'
+      : log?.stepsDataSource || (log?.healthConnectSource ? 'health_connect' : 'manual');
   }
 
   // --- SLEEP ---
   const hcSleepMins = resolveMins(hcRec);
   const logSleepMins = resolveMins(log);
 
+  const logSleepIsDemo =
+    log?.sleepDataSource === 'demo' ||
+    log?.healthDataSource === 'demo' ||
+    isDemoHealthSourceLabel(log?.sleepSource) ||
+    isDemoHealthSourceLabel(log?.healthConnectSource);
   const logSleepIsManual =
-    log?.sleepDataSource === 'manual' ||
-    (logSleepMins !== null &&
-      log?.sleepDataSource !== 'health_connect' &&
-      Boolean(log?.sleepSource) &&
-      !isHealthConnectSourceLabel(log?.sleepSource));
+    !logSleepIsDemo &&
+    (log?.sleepDataSource === 'manual' ||
+      (logSleepMins !== null &&
+        log?.sleepDataSource !== 'health_connect' &&
+        Boolean(log?.sleepSource) &&
+        !isHealthConnectSourceLabel(log?.sleepSource)));
+  const hcSleepIsDemo =
+    hcRec?.sleepSourceOrigin === 'demo' ||
+    (isDemoHealthRecord && hcRec?.sleepSourceOrigin !== 'manual');
   const hcSleepIsManual =
     hcRec?.sleepSourceOrigin === 'manual' ||
     (hcRec?.sourceOrigin === 'manual' && hcRec?.sleepSourceOrigin !== 'health_connect');
@@ -409,15 +441,16 @@ export function getEffectiveDailyHealthMetrics(
     sleepSource = 'manual';
   } else if (hcSleepMins !== null) {
     sleepMinutes = hcSleepMins;
-    sleepSource = hcSleepIsManual ? 'manual' : 'health_connect';
+    sleepSource = hcSleepIsManual ? 'manual' : hcSleepIsDemo ? 'demo' : 'health_connect';
   } else if (logSleepMins !== null) {
     sleepMinutes = logSleepMins;
-    sleepSource =
-      log?.sleepDataSource ||
-      (isHealthConnectSourceLabel(log?.sleepSource) ||
-      (!log?.sleepSource && Boolean(log?.healthConnectSource))
-        ? 'health_connect'
-        : 'manual');
+    sleepSource = logSleepIsDemo
+      ? 'demo'
+      : log?.sleepDataSource ||
+        (isHealthConnectSourceLabel(log?.sleepSource) ||
+        (!log?.sleepSource && Boolean(log?.healthConnectSource))
+          ? 'health_connect'
+          : 'manual');
   }
   const sleepHours = sleepMinutes !== null ? sleepMinutes / 60 : null;
 
@@ -435,12 +468,20 @@ export function getEffectiveDailyHealthMetrics(
       ? Math.round(log.workoutMinutes)
       : null;
 
+  const logWorkoutIsDemo =
+    log?.workoutDataSource === 'demo' ||
+    log?.healthDataSource === 'demo' ||
+    isDemoHealthSourceLabel(log?.healthConnectSource);
   const logWorkoutIsManual =
-    log?.workoutDataSource === 'manual' ||
-    (logWorkout !== null &&
-      log?.workoutDataSource !== 'health_connect' &&
-      !log?.healthConnectSource &&
-      hcWorkout === null);
+    !logWorkoutIsDemo &&
+    (log?.workoutDataSource === 'manual' ||
+      (logWorkout !== null &&
+        log?.workoutDataSource !== 'health_connect' &&
+        !log?.healthConnectSource &&
+        hcWorkout === null));
+  const hcWorkoutIsDemo =
+    hcRec?.workoutSourceOrigin === 'demo' ||
+    (isDemoHealthRecord && hcRec?.workoutSourceOrigin !== 'manual');
   const hcWorkoutIsManual =
     hcRec?.workoutSourceOrigin === 'manual' ||
     (hcRec?.sourceOrigin === 'manual' && hcRec?.workoutSourceOrigin !== 'health_connect');
@@ -452,11 +493,12 @@ export function getEffectiveDailyHealthMetrics(
     workoutSource = 'manual';
   } else if (hcWorkout !== null) {
     workoutMinutes = hcWorkout;
-    workoutSource = hcWorkoutIsManual ? 'manual' : 'health_connect';
+    workoutSource = hcWorkoutIsManual ? 'manual' : hcWorkoutIsDemo ? 'demo' : 'health_connect';
   } else if (logWorkout !== null) {
     workoutMinutes = logWorkout;
-    workoutSource =
-      log?.workoutDataSource || (log?.healthConnectSource ? 'health_connect' : 'manual');
+    workoutSource = logWorkoutIsDemo
+      ? 'demo'
+      : log?.workoutDataSource || (log?.healthConnectSource ? 'health_connect' : 'manual');
   }
 
   const activeOrigins = new Set<HealthDataOrigin>();
@@ -464,11 +506,13 @@ export function getEffectiveDailyHealthMetrics(
   if (sleepMinutes !== null && sleepSource) activeOrigins.add(sleepSource);
   if (workoutMinutes !== null && workoutSource) activeOrigins.add(workoutSource);
 
-  const overallSource: 'manual' | 'health_connect' | 'mixed' | null =
+  const overallSource: 'manual' | 'health_connect' | 'mixed' | 'demo' | null =
     activeOrigins.size === 0
       ? null
       : activeOrigins.size === 1
       ? Array.from(activeOrigins)[0]
+      : activeOrigins.has('demo') && !activeOrigins.has('health_connect')
+      ? 'manual'
       : 'mixed';
 
   const bloodPressure = hcRec?.bloodPressure || log?.googleFitBloodPressure;

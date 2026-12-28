@@ -1769,6 +1769,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                           className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md text-[9.5px] font-semibold leading-none ${
                             healthOrigin === 'manual'
                               ? 'bg-amber-500/12 text-amber-800 dark:text-amber-300 border border-amber-500/25'
+                              : healthOrigin === 'demo'
+                              ? 'bg-stone-500/10 text-stone-600 dark:text-stone-300 border border-stone-400/25'
                               : healthOrigin === 'health_connect'
                               ? 'bg-emerald-500/12 text-[#2F6B4F] dark:text-[#7AC49D] border border-emerald-500/25'
                               : 'bg-sky-500/12 text-sky-800 dark:text-sky-300 border border-sky-500/25'
@@ -1776,7 +1778,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                         >
                           {healthOrigin === 'manual' ? (
                             <PenLine className="w-2.5 h-2.5 shrink-0" />
-                          ) : (
+                          ) : healthOrigin === 'demo' ? null : (
                             <RefreshCw className="w-2.5 h-2.5 shrink-0" />
                           )}
                           <span>{healthOriginLabel}</span>

@@ -25,7 +25,7 @@ export const DEMO_MODE_ACTIVE_KEY = 'cattery_demo_mode_active_v1';
 export const DEMO_BACKUP_STATE_KEY = 'cattery_demo_real_backup_v1';
 export const DEMO_STATE_STORAGE_KEY = 'demo_app_state_v1';
 export const DEMO_SEED_VERSION_KEY = 'demo_seed_version_v1';
-export const DEMO_SEED_VERSION = '2026-12-14-v3';
+export const DEMO_SEED_VERSION = '2026-12-28-v5';
 const REAL_USER_STORAGE_KEY = 'bloomnote_journal_state_v1';
 
 export function isDemoModeStored(): boolean {
@@ -471,8 +471,7 @@ export function buildDemoAppState(baseState: AppState, language: AppLanguage): A
       reminderPeriods: ['evening'],
       miniHabitLabel: isEn ? 'Walk 1,000 light steps' : 'เดินเบาๆ 1,000 ก้าว',
       miniHabitTarget: 1,
-      healthConnectAutoSync: true,
-      healthConnectMetric: 'steps',
+      healthConnectAutoSync: false,
       createdAt: dateOffsetKey(todayDate, -18),
     },
 
@@ -1018,10 +1017,29 @@ export function buildDemoAppState(baseState: AppState, language: AppLanguage): A
   ];
 
   const sleepQualities: Array<'ดีมาก' | 'ดี' | 'ปานกลาง'> = ['ดีมาก', 'ดี', 'ดีมาก', 'ดี', 'ปานกลาง'];
+  const demoSourceLabel = isEn ? 'Demo Data' : 'ข้อมูลจำลอง';
+
+  // Realistic varied 30-day step & sleep patterns (index = daysAgo 0..29, no duplicate adjacent days)
+  const DEMO_DAILY_STEPS = [
+    8650, 7420, 9180, 6240, 10340, 7890, 5680, 8910, 11260, 6750,
+    8320, 9540, 7110, 6480, 10820, 7960, 5940, 8470, 9730, 6890,
+    11450, 7280, 8150, 6120, 9410, 10180, 7640, 6530, 8820, 9290,
+  ];
+  const DEMO_DAILY_SLEEP_MINS = [
+    471, 428, 452, 388, 486, 415, 498, 434, 461, 392,
+    445, 476, 408, 438, 492, 421, 378, 456, 468, 404,
+    483, 429, 441, 385, 464, 495, 418, 449, 432, 474,
+  ];
+  const DEMO_DAILY_WORKOUT_MINS = [
+    32, 24, 40, 18, 45, 28, 20, 35, 50, 22,
+    30, 42, 25, 15, 48, 34, 20, 38, 44, 26,
+    52, 29, 36, 18, 41, 46, 27, 23, 33, 39,
+  ];
 
   // Historical streak days (-100..-30) so 100-day streak milestone is also unlocked!
   for (let daysAgo = 100; daysAgo >= 30; daysAgo -= 1) {
     const dk = dateOffsetKey(todayDate, -daysAgo);
+    const histSleepMins = DEMO_DAILY_SLEEP_MINS[daysAgo % DEMO_DAILY_SLEEP_MINS.length];
     dailyLogs[dk] = {
       date: dk,
       goalProgress: {
@@ -1031,9 +1049,12 @@ export function buildDemoAppState(baseState: AppState, language: AppLanguage): A
       moodScore: DEMO_MOOD_SCORES[daysAgo % DEMO_MOOD_SCORES.length],
       moodTags: [],
       focusDimensions: ['physical'],
-      sleepMinutes: 444,
-      sleepHours: 444 / 60,
-      waterGlasses: 8,
+      sleepMinutes: histSleepMins,
+      sleepHours: histSleepMins / 60,
+      sleepSource: demoSourceLabel,
+      healthDataSource: 'demo',
+      sleepDataSource: 'demo',
+      waterGlasses: 7 + (daysAgo % 3),
     };
   }
 
@@ -1042,11 +1063,12 @@ export function buildDemoAppState(baseState: AppState, language: AppLanguage): A
     const dk = dateOffsetKey(todayDate, -daysAgo);
     const bp = BP_READINGS[daysAgo % BP_READINGS.length];
     const bpText = `${bp.sys}/${bp.dia}`;
-    const steps = daysAgo === 0 ? 8650 : 6900 + ((daysAgo * 430) % 4500);
-    const sleepMinutes = daysAgo === 0 ? 471 : 396 + ((daysAgo * 19) % 102);
+    const steps = DEMO_DAILY_STEPS[daysAgo % DEMO_DAILY_STEPS.length];
+    const sleepMinutes = DEMO_DAILY_SLEEP_MINS[daysAgo % DEMO_DAILY_SLEEP_MINS.length];
     const sleepHours = sleepMinutes / 60;
-    const sleepQuality = sleepQualities[daysAgo % sleepQualities.length];
-    const workoutMins = 20 + ((daysAgo * 7) % 30);
+    const sleepQuality =
+      sleepMinutes >= 450 ? 'ดีมาก' : sleepMinutes >= 410 ? 'ดี' : sleepQualities[daysAgo % sleepQualities.length];
+    const workoutMins = DEMO_DAILY_WORKOUT_MINS[daysAgo % DEMO_DAILY_WORKOUT_MINS.length];
     const waterGlasses = daysAgo === 0 ? 6 : 6 + (daysAgo % 4); // today 6/8 so user can test +1 button!
     const sugarFreeDone = daysAgo >= 2 && daysAgo % 2 === 0 ? 1 : 0;
     const moodScore = DEMO_MOOD_SCORES[daysAgo % DEMO_MOOD_SCORES.length];
@@ -1085,7 +1107,11 @@ export function buildDemoAppState(baseState: AppState, language: AppLanguage): A
       sleepMinutes,
       sleepHours,
       sleepQuality,
-      sleepSource: 'Health Connect',
+      sleepSource: demoSourceLabel,
+      healthDataSource: 'demo',
+      sleepDataSource: 'demo',
+      stepsDataSource: 'demo',
+      workoutDataSource: 'demo',
       wakeFeeling: sleepMinutes >= 432 ? 'refreshed' : 'neutral',
       waterGlasses,
       noSpendingDay: isNoSpend,
@@ -1096,11 +1122,9 @@ export function buildDemoAppState(baseState: AppState, language: AppLanguage): A
       workoutMinutes: workoutMins,
       workoutSessions: 1,
       workoutTypes: [isEn ? 'Brisk Walking' : 'เดินเร็ว'],
-      healthConnectSource: 'Health Connect',
-      healthConnectUpdatedAt: nowIso,
     };
 
-    // Health Connect daily record
+    // Simulated Demo daily health record (explicitly marked 'demo', never Health Connect)
     healthRecordsByDate[dk] = {
       date: dk,
       steps,
@@ -1113,7 +1137,11 @@ export function buildDemoAppState(baseState: AppState, language: AppLanguage): A
       calories: 1820 + (daysAgo % 6) * 65,
       heartRateBpm: bp.pulse,
       bloodPressure: bpText,
-      source: 'Health Connect',
+      source: demoSourceLabel,
+      sourceOrigin: 'demo',
+      sleepSourceOrigin: 'demo',
+      stepsSourceOrigin: 'demo',
+      workoutSourceOrigin: 'demo',
       updatedAt: nowIso,
     };
 
@@ -1296,10 +1324,9 @@ export function buildDemoAppState(baseState: AppState, language: AppLanguage): A
     transactions,
     healthData: {
       enabled: true,
-      autoSyncGoals: true,
-      primarySource: 'Health Connect',
+      autoSyncGoals: false,
+      primarySource: demoSourceLabel,
       lastSyncedAt: nowIso,
-      lastSyncMode: 'file_import',
       recordsByDate: healthRecordsByDate,
     },
     trackSleepEnabled: true,

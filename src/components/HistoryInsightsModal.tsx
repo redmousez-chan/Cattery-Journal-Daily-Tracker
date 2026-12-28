@@ -60,6 +60,7 @@ import { isActivePersonalGoal } from '../utils/goalPeriod';
 import {
   formatHealthSourceLabel,
   getEffectiveDailyHealthMetrics,
+  isDemoHealthSourceLabel,
   summarizeTransactions,
 } from '../utils/journalMetrics';
 
@@ -837,31 +838,102 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
   // ============================================================================
   const { stepsTarget, workoutTarget, sleepTarget, waterTarget } = useMemo(() => {
     const activeGoals = state.goals.filter(isActivePersonalGoal);
-    const findMetricTarget = (
-      metric: 'steps' | 'workout' | 'sleep',
-      fallback: number
-    ): number => {
+
+    const resolveSleepHoursTarget = (): number => {
+      const sleepGoals = activeGoals.filter(
+        (g) =>
+          inferHealthConnectMetricForGoal(g) === 'sleep' &&
+          isHealthConnectMetricCompatibleWithUnit('sleep', g.unit)
+      );
+      for (const g of sleepGoals) {
+        const unitStr = (g.unit || '').trim();
+        const isHourUnit = /(ชั่วโมง|ชม\.?|\bhrs?\b|\bhours?\b)/i.test(unitStr);
+        const isDailyGoal =
+          g.trackingMode !== 'cumulative' && (!g.frequency || g.frequency === 'daily');
+        if (isHourUnit && isDailyGoal) {
+          const val = Number(g.periodTarget ?? g.dailyTarget);
+          if (Number.isFinite(val) && val >= 4 && val <= 14) {
+            return val;
+          }
+        }
+        // If the goal tracks sessions/days/times (e.g. "นอนให้ครบ 7 ชั่วโมง" 4 ครั้ง/สัปดาห์),
+        // extract the explicit hour threshold from title/actionPlanTitle rather than misusing 4 times/week as 4 hours!
+        const textHay = `${g.title || ''} ${g.actionPlanTitle || ''}`;
+        const hourMatch = textHay.match(/(\d+(?:\.\d+)?)\s*(?:ชั่วโมง|ชม\.?|hrs?|hours?)/i);
+        if (hourMatch) {
+          const parsedHrs = Number(hourMatch[1]);
+          if (Number.isFinite(parsedHrs) && parsedHrs >= 4 && parsedHrs <= 14) {
+            return parsedHrs;
+          }
+        }
+      }
+      return 7;
+    };
+
+    const resolveStepsTarget = (): number => {
       const match = activeGoals.find(
         (g) =>
-          inferHealthConnectMetricForGoal(g) === metric &&
-          isHealthConnectMetricCompatibleWithUnit(metric, g.unit)
+          inferHealthConnectMetricForGoal(g) === 'steps' &&
+          isHealthConnectMetricCompatibleWithUnit('steps', g.unit)
       );
-      if (!match) return fallback;
-      const val = match.dailyTarget || match.periodTarget || match.totalTarget;
-      return val > 0 ? val : fallback;
+      if (!match) return 6000;
+      const isDailyGoal =
+        match.trackingMode !== 'cumulative' && (!match.frequency || match.frequency === 'daily');
+      if (isDailyGoal && /(ก้าว|\bsteps?\b)/i.test(match.unit || '')) {
+        const val = Number(match.periodTarget ?? match.dailyTarget);
+        if (Number.isFinite(val) && val >= 500) return val;
+      }
+      const stepMatch = `${match.title || ''} ${match.actionPlanTitle || ''}`
+        .replace(/,/g, '')
+        .match(/(\d{3,6})\s*(?:ก้าว|steps?)/i);
+      if (stepMatch) {
+        const parsed = Number(stepMatch[1]);
+        if (Number.isFinite(parsed) && parsed >= 500) return parsed;
+      }
+      return 6000;
     };
+
+    const resolveWorkoutTarget = (): number => {
+      const match = activeGoals.find(
+        (g) =>
+          inferHealthConnectMetricForGoal(g) === 'workout' &&
+          isHealthConnectMetricCompatibleWithUnit('workout', g.unit)
+      );
+      if (!match) return 30;
+      const unitStr = (match.unit || '').trim();
+      const isDailyGoal =
+        match.trackingMode !== 'cumulative' && (!match.frequency || match.frequency === 'daily');
+      if (isDailyGoal && /(นาที|\bmins?\b|\bminutes?\b)/i.test(unitStr)) {
+        const val = Number(match.periodTarget ?? match.dailyTarget);
+        if (Number.isFinite(val) && val >= 5 && val <= 360) return val;
+      }
+      if (isDailyGoal && /(ชั่วโมง|ชม\.?|\bhrs?\b|\bhours?\b)/i.test(unitStr)) {
+        const val = Number(match.periodTarget ?? match.dailyTarget);
+        if (Number.isFinite(val) && val > 0 && val <= 6) return Math.round(val * 60);
+      }
+      const minMatch = `${match.title || ''} ${match.actionPlanTitle || ''}`.match(
+        /(\d+(?:\.\d+)?)\s*(?:นาที|mins?|minutes?)/i
+      );
+      if (minMatch) {
+        const parsed = Number(minMatch[1]);
+        if (Number.isFinite(parsed) && parsed >= 5 && parsed <= 360) return Math.round(parsed);
+      }
+      return 30;
+    };
+
     const waterGoal = activeGoals.find(
       (g) =>
         /น้ำ|ดื่ม|water|hydrat/i.test(`${g.title} ${g.unit} ${g.dimension}`) &&
         /แก้ว|glass|cup/i.test(g.unit || '')
     );
-    const waterVal = waterGoal
-      ? waterGoal.dailyTarget || waterGoal.periodTarget || waterGoal.totalTarget
-      : 0;
+    const waterVal =
+      waterGoal && (!waterGoal.frequency || waterGoal.frequency === 'daily')
+        ? waterGoal.periodTarget || waterGoal.dailyTarget
+        : 0;
     return {
-      stepsTarget: findMetricTarget('steps', 6000),
-      workoutTarget: findMetricTarget('workout', 30),
-      sleepTarget: findMetricTarget('sleep', 7),
+      stepsTarget: resolveStepsTarget(),
+      workoutTarget: resolveWorkoutTarget(),
+      sleepTarget: resolveSleepHoursTarget(),
       waterTarget: waterVal > 0 ? waterVal : 8,
     };
   }, [state.goals]);
@@ -878,13 +950,25 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
       if (parsed) {
         const key = `${dk}:${parsed.systolic}/${parsed.diastolic}`;
         seenDaySource.add(key);
+        const isDemoBp =
+          hdRec?.sourceOrigin === 'demo' ||
+          isDemoHealthSourceLabel(hdRec?.source) ||
+          isDemoHealthSourceLabel(state.healthData?.primarySource);
         list.push({
           id: `health-${dk}`,
           date: dk,
           systolic: parsed.systolic,
           diastolic: parsed.diastolic,
           pulse,
-          source: hdRec?.bloodPressure ? 'Health Connect' : isEn ? 'Daily Log' : 'บันทึกรายวัน',
+          source: isDemoBp
+            ? isEn
+              ? 'Demo Data'
+              : 'ข้อมูลจำลอง'
+            : hdRec?.bloodPressure
+            ? 'Health Connect'
+            : isEn
+            ? 'Daily Log'
+            : 'บันทึกรายวัน',
         });
       }
     });
@@ -3185,6 +3269,8 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
                                 className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md text-[9.5px] font-semibold leading-none ${
                                   item.overallSource === 'manual'
                                     ? 'bg-amber-500/12 text-amber-800 dark:text-amber-300 border border-amber-500/25'
+                                    : item.overallSource === 'demo'
+                                    ? 'bg-stone-500/10 text-stone-600 dark:text-stone-300 border border-stone-400/25'
                                     : item.overallSource === 'health_connect'
                                     ? 'bg-emerald-500/12 text-[#2F6B4F] dark:text-[#7AC49D] border border-emerald-500/25'
                                     : 'bg-sky-500/12 text-sky-800 dark:text-sky-300 border border-sky-500/25'
@@ -3192,7 +3278,7 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
                               >
                                 {item.overallSource === 'manual' ? (
                                   <PenLine className="w-2.5 h-2.5 shrink-0" />
-                                ) : (
+                                ) : item.overallSource === 'demo' ? null : (
                                   <RefreshCw className="w-2.5 h-2.5 shrink-0" />
                                 )}
                                 <span>{srcLabel}</span>
@@ -3447,12 +3533,14 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
                                   className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md text-[9.5px] font-semibold leading-none ${
                                     sleepOrigin === 'manual'
                                       ? 'bg-amber-500/12 text-amber-800 dark:text-amber-300 border border-amber-500/25'
+                                      : sleepOrigin === 'demo'
+                                      ? 'bg-stone-500/10 text-stone-600 dark:text-stone-300 border border-stone-400/25'
                                       : 'bg-emerald-500/12 text-[#2F6B4F] dark:text-[#7AC49D] border border-emerald-500/25'
                                   }`}
                                 >
                                   {sleepOrigin === 'manual' ? (
                                     <PenLine className="w-2.5 h-2.5 shrink-0" />
-                                  ) : (
+                                  ) : sleepOrigin === 'demo' ? null : (
                                     <RefreshCw className="w-2.5 h-2.5 shrink-0" />
                                   )}
                                   <span>{sleepSrcLabel}</span>

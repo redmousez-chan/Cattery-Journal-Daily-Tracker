@@ -102,6 +102,10 @@ import {
   type ProPaywallReason,
 } from '../services/proEntitlement';
 import { FOOD_PORTIONS, type FeedPortionType } from '../hooks/useJournalStore';
+import {
+  formatGoalFrequencyTarget,
+  getGoalTargetSpec,
+} from '../utils/goalPeriod';
 import type {
   AppLanguage,
   CatCoat,
@@ -5753,9 +5757,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                               {activeGoal.totalTarget.toLocaleString(locale)} {activeGoal.unit}
                             </span>
                             <span>
-                              {isEn
-                                ? `Daily ${activeGoal.dailyTarget.toLocaleString(locale)} ${activeGoal.unit}`
-                                : `เป้ารายวัน ${activeGoal.dailyTarget.toLocaleString(locale)} ${activeGoal.unit}`}
+                              {formatGoalFrequencyTarget(activeGoal, isEn, { prefix: 'target' })}
                             </span>
                           </div>
                         </>
@@ -6913,9 +6915,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
 
                 <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[11px] font-mono-num text-[#5E6B63] dark:text-[#98A69D]">
                   <span>
-                    {isEn
-                      ? `Daily target ${activeGoal.dailyTarget} ${activeGoal.unit}`
-                      : `เป้าวันละ ${activeGoal.dailyTarget} ${activeGoal.unit}`}
+                    {formatGoalFrequencyTarget(activeGoal, isEn, { prefix: 'target' })}
                   </span>
                   <span>
                     {isEn ? `Due ${activeGoal.targetDate}` : `ครบกำหนด ${activeGoal.targetDate}`}
@@ -6929,19 +6929,24 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                         <button
                           type="button"
                           onClick={() => {
-                            const nextDaily = Math.max(
+                            const currentSpec = getGoalTargetSpec(activeGoal);
+                            const nextTarget = Math.max(
                               1,
                               Math.min(
-                                activeGoal.dailyTarget - 1,
-                                Math.floor(activeGoal.dailyTarget * 0.8)
+                                currentSpec.targetAmount - 1,
+                                Math.floor(currentSpec.targetAmount * 0.8)
                               )
                             );
+                            const nextSummary = formatGoalFrequencyTarget(activeGoal, isEn, {
+                              prefix: 'none',
+                              overrideAmount: nextTarget,
+                            });
                             onScaleGoalTarget(activeGoal.id, 'down');
                             onActionToast?.(
                               isEn ? 'Goal eased (-20%)' : 'ปรับเป้าให้เบาลงแล้ว (-20%)',
                               isEn
-                                ? `${activeGoal.title} · now ${nextDaily} ${activeGoal.unit}/day`
-                                : `${activeGoal.title} · เหลือวันละ ${nextDaily} ${activeGoal.unit}`
+                                ? `${activeGoal.title} · now ${nextSummary}`
+                                : `${activeGoal.title} · เหลือ${nextSummary}`
                             );
                           }}
                           className="min-h-[40px] px-3.5 rounded-xl bg-white dark:bg-[#17211C] border border-black/15 dark:border-white/15 hover:border-[#2F6B4F] text-xs font-semibold text-[#1A2620] dark:text-[#EDF2EE] transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"

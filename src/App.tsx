@@ -119,11 +119,14 @@ import {
   fetchLiveWeather,
   formatSleepDuration,
   inferHealthConnectMetricForGoal,
+  isHealthConnectMetricCompatibleWithUnit,
+  isStepGoalUnit,
   isWeatherSnapshotFresh,
   playGentleAlertChime,
   resolveSleepMinutes,
   stripRawHealthFieldsFromDailyLogs,
 } from './services/weatherAndHealth';
+import { isDemoHealthSourceLabel } from './utils/journalMetrics';
 import {
   isAndroidNativeHealthConnectPlatform,
   syncHealthConnectData,
@@ -5146,19 +5149,30 @@ export default function App() {
   const todayEntries = state.bujoEntries.filter((e) => doesEntryOccurOnDate(e, todayKey));
   const todayTransactionsCount = state.transactions.filter((tx) => tx.date === todayKey).length;
 
-  // Auto-sync today's latest Health Connect step count ONLY for opted-in goals with newer post-creation data
+  // Auto-sync today's latest Health Connect step count ONLY for opted-in step-unit goals with newer post-creation real data
   const todayHealthRecord = state.healthData?.recordsByDate?.[todayKey];
-  const todayHealthConnectSteps =
-    todayHealthRecord?.steps ?? todayLog.googleFitSteps ?? 0;
+  const isTodayHealthDemo =
+    todayHealthRecord?.sourceOrigin === 'demo' ||
+    isDemoHealthSourceLabel(todayHealthRecord?.source) ||
+    isDemoHealthSourceLabel(state.healthData?.primarySource) ||
+    todayLog.healthDataSource === 'demo' ||
+    isDemoHealthSourceLabel(todayLog.healthConnectSource);
+  const todayHealthConnectSteps = isTodayHealthDemo
+    ? 0
+    : todayHealthRecord?.steps ??
+      (todayLog.stepsDataSource !== 'manual' ? todayLog.googleFitSteps : 0) ??
+      0;
   const todayHealthUpdatedAt =
     todayHealthRecord?.updatedAt || todayLog.healthConnectUpdatedAt || '';
 
   useEffect(() => {
-    if (todayHealthConnectSteps <= 0) return;
+    if (isTodayHealthDemo || todayHealthConnectSteps <= 0) return;
     const recMs = todayHealthUpdatedAt ? Date.parse(todayHealthUpdatedAt) : NaN;
     const stepGoalsNeedingUpdate = state.goals.filter((g) => {
       if (g.trackingEnded) return false;
       if (g.healthConnectAutoSync !== true) return false;
+      if (!isStepGoalUnit(g.unit)) return false;
+      if (!isHealthConnectMetricCompatibleWithUnit('steps', g.unit)) return false;
       if (inferHealthConnectMetricForGoal(g) !== 'steps') return false;
       if (g.createdAt && g.createdAt > todayKey) return false;
       if (g.createdAt === todayKey) {

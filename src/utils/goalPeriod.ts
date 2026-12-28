@@ -221,6 +221,223 @@ export function getGoalPeriodStatus(
   };
 }
 
+export interface GoalTargetSpec {
+  trackingMode: 'cumulative' | 'periodic';
+  periodKind: GoalPeriodKind;
+  targetAmount: number;
+  unit: string;
+}
+
+/**
+ * Single Source of Truth for resolving a goal's canonical frequency cycle & target amount.
+ * Prevents weekly/monthly goals (e.g. 4 times/week) from ever being misread as daily targets.
+ */
+export function getGoalTargetSpec(
+  goal: Pick<
+    Goal,
+    | 'trackingMode'
+    | 'frequency'
+    | 'periodTarget'
+    | 'dailyTarget'
+    | 'weeklyTarget'
+    | 'monthlyTarget'
+    | 'totalTarget'
+    | 'daysPerWeek'
+    | 'unit'
+  >
+): GoalTargetSpec {
+  const trackingMode = goal.trackingMode === 'cumulative' ? 'cumulative' : 'periodic';
+  const unit = (goal.unit || '').trim() || 'ครั้ง';
+
+  if (trackingMode === 'cumulative') {
+    return {
+      trackingMode: 'cumulative',
+      periodKind: 'cumulative',
+      targetAmount: Math.max(1, Number(goal.totalTarget) || 1),
+      unit,
+    };
+  }
+
+  if (goal.frequency === 'monthly') {
+    return {
+      trackingMode: 'periodic',
+      periodKind: 'month',
+      targetAmount: Math.max(
+        1,
+        Number(goal.periodTarget ?? goal.monthlyTarget ?? goal.dailyTarget) || 1
+      ),
+      unit,
+    };
+  }
+
+  if (goal.frequency === 'weekly_once' || goal.frequency === 'custom_weekly') {
+    const fallbackWeekly =
+      goal.frequency === 'custom_weekly'
+        ? Math.max(1, Number(goal.dailyTarget) || 1) * Math.max(1, Number(goal.daysPerWeek) || 1)
+        : Math.max(1, Number(goal.dailyTarget) || 1);
+    return {
+      trackingMode: 'periodic',
+      periodKind: 'week',
+      targetAmount: Math.max(
+        1,
+        Number(goal.periodTarget ?? goal.weeklyTarget ?? fallbackWeekly) || 1
+      ),
+      unit,
+    };
+  }
+
+  return {
+    trackingMode: 'periodic',
+    periodKind: 'day',
+    targetAmount: Math.max(1, Number(goal.periodTarget ?? goal.dailyTarget) || 1),
+    unit,
+  };
+}
+
+/**
+ * Canonical short cadence label for stat grids (e.g. เป้ารายวัน / เป้ารายสัปดาห์ / เป้ารายเดือน / เป้ารวม).
+ */
+export function formatGoalFrequencyLabel(
+  goal: Pick<
+    Goal,
+    | 'trackingMode'
+    | 'frequency'
+    | 'periodTarget'
+    | 'dailyTarget'
+    | 'weeklyTarget'
+    | 'monthlyTarget'
+    | 'totalTarget'
+    | 'daysPerWeek'
+    | 'unit'
+  >,
+  isEn = false
+): string {
+  const { periodKind } = getGoalTargetSpec(goal);
+  if (periodKind === 'cumulative') return isEn ? 'Total Target' : 'เป้ารวม';
+  if (periodKind === 'month') return isEn ? 'Monthly Target' : 'เป้ารายเดือน';
+  if (periodKind === 'week') return isEn ? 'Weekly Target' : 'เป้ารายสัปดาห์';
+  return isEn ? 'Daily Target' : 'เป้ารายวัน';
+}
+
+/**
+ * Single Source of Truth for converting a goal's frequency + target + unit into a consistent
+ * Thai or English summary across CatDetailModal, GoalDetailModal, GoalsView, HomeGoalQuickModal, etc.
+ *
+ * Examples (TH):
+ * - Daily:   "วันละ 8 แก้ว" / with prefix: "เป้าวันละ 8 แก้ว" (or "ทุกวัน" for 1 วัน)
+ * - Weekly:  "สัปดาห์ละ 4 ครั้ง" / with prefix: "เป้าสัปดาห์ละ 4 ครั้ง"
+ * - Monthly: "เดือนละ 2 เล่ม" / with prefix: "เป้าเดือนละ 2 เล่ม"
+ * - Total:   "รวม 50,000 บาท" / with prefix: "เป้ารวม 50,000 บาท"
+ */
+export function formatGoalFrequencyTarget(
+  goal: Pick<
+    Goal,
+    | 'trackingMode'
+    | 'frequency'
+    | 'periodTarget'
+    | 'dailyTarget'
+    | 'weeklyTarget'
+    | 'monthlyTarget'
+    | 'totalTarget'
+    | 'daysPerWeek'
+    | 'unit'
+  >,
+  isEn = false,
+  options?: {
+    prefix?: 'target' | 'none';
+    style?: 'phrase' | 'slash';
+    overrideAmount?: number;
+  }
+): string {
+  const spec = getGoalTargetSpec(goal);
+  const amount = Math.max(1, Number(options?.overrideAmount ?? spec.targetAmount) || 1);
+  const locale = isEn ? 'en-US' : 'th-TH';
+  const formattedAmt = amount.toLocaleString(locale);
+  const unit = spec.unit;
+  const prefix = options?.prefix ?? 'none';
+  const style = options?.style ?? 'phrase';
+
+  if (spec.periodKind === 'cumulative') {
+    if (isEn) {
+      return prefix === 'target'
+        ? `Total target ${formattedAmt} ${unit}`
+        : `Total ${formattedAmt} ${unit}`;
+    }
+    return prefix === 'target'
+      ? `เป้ารวม ${formattedAmt} ${unit}`
+      : `รวม ${formattedAmt} ${unit}`;
+  }
+
+  // If the unit already contains a slash cycle (e.g. "ครั้ง/สัปดาห์"), don't duplicate
+  if (unit.includes('/')) {
+    if (isEn) {
+      return prefix === 'target'
+        ? `Target ${formattedAmt} ${unit}`
+        : `${formattedAmt} ${unit}`;
+    }
+    return prefix === 'target' ? `เป้า ${formattedAmt} ${unit}` : `${formattedAmt} ${unit}`;
+  }
+
+  const lowerUnit = unit.toLowerCase();
+  const isDayUnit = unit === 'วัน' || lowerUnit === 'day' || lowerUnit === 'days';
+  const isNightUnit = unit === 'คืน' || lowerUnit === 'night' || lowerUnit === 'nights';
+
+  if (style === 'slash') {
+    if (spec.periodKind === 'day' && amount === 1 && (isDayUnit || isNightUnit)) {
+      if (isEn) return isNightUnit ? 'Every night' : 'Every day';
+      return isNightUnit ? 'ทุกคืน' : 'ทุกวัน';
+    }
+    const slashSuffix =
+      spec.periodKind === 'month'
+        ? isEn
+          ? '/month'
+          : '/เดือน'
+        : spec.periodKind === 'week'
+        ? isEn
+          ? '/week'
+          : '/สัปดาห์'
+        : isEn
+        ? '/day'
+        : '/วัน';
+    return `${formattedAmt} ${unit}${slashSuffix}`;
+  }
+
+  // Natural phrase style
+  if (isEn) {
+    if (spec.periodKind === 'day' && amount === 1 && (isDayUnit || isNightUnit)) {
+      const phrase = isNightUnit ? 'Every night' : 'Every day';
+      return prefix === 'target' ? `Target: ${phrase}` : phrase;
+    }
+    if (prefix === 'target') {
+      const label =
+        spec.periodKind === 'month'
+          ? 'Monthly target'
+          : spec.periodKind === 'week'
+          ? 'Weekly target'
+          : 'Daily target';
+      return `${label} ${formattedAmt} ${unit}`;
+    }
+    const suffix =
+      spec.periodKind === 'month' ? '/month' : spec.periodKind === 'week' ? '/week' : '/day';
+    return `${formattedAmt} ${unit}${suffix}`;
+  }
+
+  if (spec.periodKind === 'day' && amount === 1 && (isDayUnit || isNightUnit)) {
+    const phrase = isNightUnit ? 'ทุกคืน' : 'ทุกวัน';
+    return prefix === 'target' ? `เป้า${phrase}` : phrase;
+  }
+
+  const cadenceTh =
+    spec.periodKind === 'month'
+      ? 'เดือนละ'
+      : spec.periodKind === 'week'
+      ? 'สัปดาห์ละ'
+      : 'วันละ';
+  return prefix === 'target'
+    ? `เป้า${cadenceTh} ${formattedAmt} ${unit}`
+    : `${cadenceTh} ${formattedAmt} ${unit}`;
+}
+
 /**
  * Smart Step Increment tailored to the goal's unit and target size:
  * - Discrete count units (แก้ว, ครั้ง, ชิ้น, ข้อ, วัน) OR target <= 10 -> ALWAYS +1

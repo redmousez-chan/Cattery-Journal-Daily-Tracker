@@ -97,6 +97,8 @@ export interface Goal {
   linkedFamilyGoalId?: string; // Linked FamilySharedGoal ID
   healthConnectAutoSync?: boolean; // Auto-pull today's metric from Health Connect
   healthConnectMetric?: 'steps' | 'sleep' | 'workout'; // Which Health Connect metric updates this goal
+  accentColor?: string; // Custom hex accent color for goal card, heatmap & pastel dashed border
+  icon?: string; // Custom emoji icon for goal card & overview grid
   createdAt: string;
   createdAtIso?: string; // Exact ISO creation timestamp to prevent pre-creation same-day health auto-sync
 }
@@ -234,7 +236,7 @@ export interface TarotDraw {
   date: string; // YYYY-MM-DD
 }
 
-export type HealthDataOrigin = 'manual' | 'health_connect';
+export type HealthDataOrigin = 'manual' | 'health_connect' | 'demo';
 
 export interface HealthSyncConflictMetric {
   metric: 'sleep' | 'steps' | 'workout';

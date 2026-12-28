@@ -26,11 +26,13 @@ import {
   inferHealthConnectMetricForGoal,
 } from '../services/weatherAndHealth';
 import {
+  formatGoalFrequencyTarget,
   getFamilyGoalPeriodStatus,
   getGoalTodayDisplayProgress,
   getSmartGoalStep,
   isDailySingleCheckDoneToday,
 } from '../utils/goalPeriod';
+import { isDemoHealthSourceLabel } from '../utils/journalMetrics';
 import { UnifiedCatAvatar } from './UnifiedCatAvatar';
 import { FamilyStackedProgressBar } from './FamilyStackedProgressBar';
 import { extractContributionAmount } from '../utils/familyMemberColors';
@@ -200,11 +202,19 @@ export const HomeGoalQuickModal: React.FC<HomeGoalQuickModalProps> = ({
       dailyLogs[todayKey]?.healthConnectUpdatedAt ||
       exactTodayHcRecord?.updatedAt ||
       healthData?.lastSyncedAt;
+    const isDemoHealth =
+      exactTodayHcRecord?.sourceOrigin === 'demo' ||
+      isDemoHealthSourceLabel(exactTodayHcRecord?.source) ||
+      isDemoHealthSourceLabel(healthData?.primarySource) ||
+      isDemoHealthSourceLabel(dailyLogs[todayKey]?.healthConnectSource) ||
+      dailyLogs[todayKey]?.healthDataSource === 'demo';
     const isHealthSynced = Boolean(
-      goal.healthConnectAutoSync &&
+      !isDemoHealth &&
+        goal.healthConnectAutoSync &&
         hcMetric &&
         (exactTodayHcRecord || dailyLogs[todayKey]?.healthConnectSource)
     );
+    const freqTargetSummary = formatGoalFrequencyTarget(goal, isEn, { prefix: 'target' });
     const hcAutoSyncEnabled = Boolean(goal.healthConnectAutoSync);
 
     const handleCustomSubmit = (e: React.FormEvent) => {
@@ -267,6 +277,10 @@ export const HomeGoalQuickModal: React.FC<HomeGoalQuickModalProps> = ({
                 <div className="flex flex-wrap items-center gap-1.5">
                   <span className="text-[14px] font-semibold text-[#5E6B63] dark:text-[#A4B3AA]">
                     {dimMeta ? (isEn ? dimMeta.labelEn : dimMeta.labelTh) : ''}
+                  </span>
+                  <span className="text-[#5E6B63]/50 dark:text-[#A4B3AA]/50" aria-hidden="true">·</span>
+                  <span className="text-[13px] font-mono-num font-semibold text-[#2F6B4F] dark:text-[#7AC49D]">
+                    {freqTargetSummary}
                   </span>
                   {isLockedDoneToday && (
                     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[#2F6B4F]/15 text-[#2F6B4F] dark:text-[#7AC49D] text-[13px] font-bold">
@@ -367,8 +381,8 @@ export const HomeGoalQuickModal: React.FC<HomeGoalQuickModalProps> = ({
               className="block text-[15px] font-semibold text-[#4B5A52] dark:text-[#B8C6BE]"
             >
               {isEn
-                ? `Log custom amount (${goal.unit})`
-                : `กรอกจำนวนเอง (${goal.unit})`}
+                ? `Enter amount (${goal.unit})`
+                : `กรอกจำนวน (${goal.unit})`}
             </label>
             <div className="flex items-center gap-2.5">
               <input
@@ -378,7 +392,7 @@ export const HomeGoalQuickModal: React.FC<HomeGoalQuickModalProps> = ({
                 step="any"
                 value={customAmount}
                 onChange={(e) => setCustomAmount(e.target.value)}
-                placeholder={isEn ? 'e.g. 5 or -1' : 'เช่น 5 หรือ -1'}
+                placeholder={isEn ? `Enter amount (${goal.unit})` : `กรอกจำนวน (${goal.unit})`}
                 className="flex-1 min-w-0 min-h-[52px] px-4 rounded-2xl bg-[#FAF8F4] dark:bg-[#111915] border border-black/15 dark:border-white/15 text-[18px] font-mono-num font-semibold text-[#1A1A1A] dark:text-white placeholder:text-[#7A877F] focus:outline-none focus:border-[var(--accent)]"
               />
               <button
