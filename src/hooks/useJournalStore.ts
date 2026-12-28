@@ -171,6 +171,7 @@ export const HAS_SELECTED_INITIAL_FONT_KEY = 'hasSelectedInitialFontSize';
 
 function isValidAppFontSize(value: unknown): value is AppFontSize {
   return (
+    value === 'compact' ||
     value === 'small' ||
     value === 'normal' ||
     value === 'large' ||

@@ -19,15 +19,18 @@ export interface FontChoiceOption {
   previewRootPx: number;
   badgeTh: string;
   badgeEn: string;
+  isCompact?: boolean;
   isElderly?: boolean;
 }
 
-export function normalizeAppFontSize(size?: AppFontSize): 'normal' | 'elderly' {
+export function normalizeAppFontSize(size?: AppFontSize): 'compact' | 'normal' | 'elderly' {
+  if (size === 'compact') return 'compact';
   if (size === 'elderly' || size === 'xxlarge') return 'elderly';
   return 'normal';
 }
 
 export const FONT_SIZE_ROOT_PX: Record<AppFontSize, number> = {
+  compact: 16,
   small: 18,
   normal: 18,
   large: 18,
@@ -40,9 +43,10 @@ export function applyRootFontSizeToDocument(size: AppFontSize): void {
   if (typeof document === 'undefined') return;
   const root = document.documentElement;
   const normalized = normalizeAppFontSize(size);
-  const px = normalized === 'elderly' ? 20 : 18;
+  const px = normalized === 'elderly' ? 20 : normalized === 'compact' ? 16 : 18;
   root.dataset.fontSize = normalized;
   root.style.fontSize = `${px}px`;
+  root.classList.toggle('font-compact', normalized === 'compact');
   if (normalized === 'elderly') {
     root.dataset.uiMode = 'senior';
     root.dataset.fontScale = 'elderly';
@@ -53,6 +57,17 @@ export function applyRootFontSizeToDocument(size: AppFontSize): void {
 }
 
 export const FONT_CHOICE_OPTIONS: FontChoiceOption[] = [
+  {
+    id: 'compact',
+    labelTh: 'ขนาดกะทัดรัด (Compact)',
+    labelEn: 'Compact Size',
+    subTh: 'ตัวอักษรและการ์ดกระชับขึ้น เห็นข้อมูลเต็มหน้าจอแบบมินิมอล แต่ยังแตะปุ่มได้ถนัดมือ',
+    subEn: 'Minimal, tighter text and card spacing to view more at once with comfortable tap targets',
+    previewRootPx: 16,
+    badgeTh: 'กะทัดรัด • 16px',
+    badgeEn: 'Compact • 16px',
+    isCompact: true,
+  },
   {
     id: 'normal',
     labelTh: 'ขนาดปกติ (Standard)',
@@ -77,7 +92,10 @@ export const FONT_CHOICE_OPTIONS: FontChoiceOption[] = [
 ];
 
 export function getPreviewPxForFontSize(size: AppFontSize): number {
-  return normalizeAppFontSize(size) === 'elderly' ? 22 : 18;
+  const normalized = normalizeAppFontSize(size);
+  if (normalized === 'elderly') return 22;
+  if (normalized === 'compact') return 16;
+  return 18;
 }
 
 export const FirstTimeFontSizeModal: React.FC<FirstTimeFontSizeModalProps> = ({
@@ -88,7 +106,7 @@ export const FirstTimeFontSizeModal: React.FC<FirstTimeFontSizeModalProps> = ({
   onConfirm,
 }) => {
   const isEn = language === 'en';
-  const [selected, setSelected] = useState<'normal' | 'elderly'>(() =>
+  const [selected, setSelected] = useState<'compact' | 'normal' | 'elderly'>(() =>
     normalizeAppFontSize(currentFontSize)
   );
 
@@ -194,6 +212,8 @@ export const FirstTimeFontSizeModal: React.FC<FirstTimeFontSizeModalProps> = ({
                         className={`inline-block text-[12px] font-mono-num font-semibold px-[8px] py-[2px] rounded-[7px] whitespace-nowrap ${
                           opt.isElderly
                             ? 'bg-amber-500/15 text-[#9C5410] dark:text-[#F2C078]'
+                            : opt.isCompact
+                            ? 'bg-sky-500/12 text-[#23597A] dark:text-[#8BC9EA]'
                             : 'bg-black/6 dark:bg-white/10 text-[#5E6B63] dark:text-[#98A69D]'
                         }`}
                       >

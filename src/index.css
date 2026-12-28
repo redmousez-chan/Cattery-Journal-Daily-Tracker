@@ -2551,3 +2551,98 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+/* ============================================================================
+   COMPACT MODE (16px Minimal Density)
+   Strictly scoped to html.font-compact / :root[data-font-size="compact"] only.
+   Zero side effects on Standard (18px) or Senior / Extra Large (22px) modes.
+   ============================================================================ */
+html.font-compact,
+:root[data-font-size="compact"] {
+  font-size: 16px;
+  --compact-scale: 0.89;
+}
+
+html.font-compact body,
+:root[data-font-size="compact"] body {
+  line-height: 1.5;
+}
+
+/* Gently scale fixed-px body/heading classes inside main content (never altering font picker preview cards) */
+html.font-compact main .text-\[20px\]:not([data-font-picker-title]):not([data-senior-keep-size]),
+:root[data-font-size="compact"] main .text-\[20px\]:not([data-font-picker-title]):not([data-senior-keep-size]) {
+  font-size: 17.5px;
+}
+html.font-compact main .text-\[18px\]:not([data-font-picker-title]):not([data-senior-keep-size]),
+:root[data-font-size="compact"] main .text-\[18px\]:not([data-font-picker-title]):not([data-senior-keep-size]) {
+  font-size: 16px;
+}
+html.font-compact main .text-\[17px\]:not([data-font-picker-title]):not([data-senior-keep-size]),
+:root[data-font-size="compact"] main .text-\[17px\]:not([data-font-picker-title]):not([data-senior-keep-size]) {
+  font-size: 15px;
+}
+html.font-compact main .text-\[16px\]:not([data-font-picker-title]):not([data-senior-keep-size]),
+:root[data-font-size="compact"] main .text-\[16px\]:not([data-font-picker-title]):not([data-senior-keep-size]) {
+  font-size: 14.5px;
+}
+html.font-compact main .text-\[15px\]:not([data-font-picker-title]):not([data-senior-keep-size]),
+:root[data-font-size="compact"] main .text-\[15px\]:not([data-font-picker-title]):not([data-senior-keep-size]) {
+  font-size: 13.5px;
+}
+html.font-compact main .text-\[14px\]:not([data-font-picker-title]):not([data-senior-keep-size]),
+:root[data-font-size="compact"] main .text-\[14px\]:not([data-font-picker-title]):not([data-senior-keep-size]) {
+  font-size: 13px;
+}
+
+/* Balanced card padding & vertical rhythm tightening for minimal full-screen visibility */
+html.font-compact main .rounded-3xl.p-5,
+:root[data-font-size="compact"] main .rounded-3xl.p-5 {
+  padding: 0.95rem;
+}
+html.font-compact main .rounded-3xl.p-4,
+:root[data-font-size="compact"] main .rounded-3xl.p-4,
+html.font-compact main .rounded-2xl.p-4,
+:root[data-font-size="compact"] main .rounded-2xl.p-4 {
+  padding: 0.78rem;
+}
+html.font-compact main .rounded-2xl.p-3\.5,
+:root[data-font-size="compact"] main .rounded-2xl.p-3\.5 {
+  padding: 0.68rem;
+}
+html.font-compact main .space-y-4 > :not([hidden]) ~ :not([hidden]),
+:root[data-font-size="compact"] main .space-y-4 > :not([hidden]) ~ :not([hidden]) {
+  margin-top: 0.75rem;
+}
+html.font-compact main .space-y-3\.5 > :not([hidden]) ~ :not([hidden]),
+:root[data-font-size="compact"] main .space-y-3\.5 > :not([hidden]) ~ :not([hidden]) {
+  margin-top: 0.65rem;
+}
+html.font-compact main .gap-3\.5,
+:root[data-font-size="compact"] main .gap-3\.5 {
+  gap: 0.65rem;
+}
+html.font-compact main .gap-3,
+:root[data-font-size="compact"] main .gap-3 {
+  gap: 0.6rem;
+}
+
+/* Preserve comfortable mobile touch targets (>= 36px-40px) for key action buttons */
+html.font-compact main button[class*="min-h-[44px]"],
+:root[data-font-size="compact"] main button[class*="min-h-[44px]"],
+html.font-compact [role="dialog"] button[class*="min-h-[44px]"],
+:root[data-font-size="compact"] [role="dialog"] button[class*="min-h-[44px]"] {
+  min-height: 40px;
+}
+html.font-compact main button[class*="min-h-[40px]"],
+:root[data-font-size="compact"] main button[class*="min-h-[40px]"],
+html.font-compact [role="dialog"] button[class*="min-h-[40px]"],
+:root[data-font-size="compact"] [role="dialog"] button[class*="min-h-[40px]"] {
+  min-height: 36px;
+}
+html.font-compact main button[class*="min-h-[36px]"],
+:root[data-font-size="compact"] main button[class*="min-h-[36px]"],
+html.font-compact [role="dialog"] button[class*="min-h-[36px]"],
+:root[data-font-size="compact"] [role="dialog"] button[class*="min-h-[36px]"] {
+  min-height: 36px;
+}
+

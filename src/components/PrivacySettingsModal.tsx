@@ -3051,7 +3051,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
     notify(isEn ? `Added folder "${cleaned}".` : `เพิ่มโฟลเดอร์ "${cleaned}" เรียบร้อยแล้ว`);
   };
 
-  const currentFontSize: 'normal' | 'elderly' = normalizeAppFontSize(state.fontSize);
+  const currentFontSize: 'compact' | 'normal' | 'elderly' = normalizeAppFontSize(state.fontSize);
   const currentPlannerDefaultView: PlannerDefaultView = state.plannerDefaultView || 'day';
 
   // Reusable compact layout row with Eye-icon-only toggle so report names have full horizontal space
@@ -3459,7 +3459,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
 
                   <hr className="border-black/8 dark:border-white/10" />
 
-                  {/* Font Size Setting (2 Options: Standard vs Extra Large) */}
+                  {/* Font Size Setting (3 Options: Compact vs Standard vs Extra Large) */}
                   <div className="space-y-2.5">
                     <div className="space-y-1">
                       <div className="flex items-center gap-2 text-sm font-semibold">
@@ -3467,7 +3467,11 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                         <span className="break-words">{isEn ? 'Text Size' : 'ขนาดตัวอักษร'}</span>
                       </div>
                       <div className="inline-flex items-center text-xs font-mono-num font-semibold px-2.5 py-0.5 rounded-full bg-[#2F6B4F]/10 text-[#2F6B4F] dark:text-[#7AC49D]">
-                        {currentFontSize === 'elderly'
+                        {currentFontSize === 'compact'
+                          ? isEn
+                            ? 'Compact • 16px'
+                            : 'ขนาดกะทัดรัด • 16px'
+                          : currentFontSize === 'elderly'
                           ? isEn
                             ? 'Extra Large • 22px'
                             : 'ขนาดใหญ่พิเศษ • 22px'
@@ -3534,6 +3538,8 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                                   className={`inline-block text-[12px] font-mono-num font-semibold px-[8px] py-[2px] rounded-[7px] whitespace-nowrap ${
                                     opt.isElderly
                                       ? 'bg-amber-500/15 text-[#9C5410] dark:text-[#F2C078]'
+                                      : opt.isCompact
+                                      ? 'bg-sky-500/12 text-[#23597A] dark:text-[#8BC9EA]'
                                       : 'bg-black/6 dark:bg-white/10 text-[#5E6B63] dark:text-[#98A69D]'
                                   }`}
                                 >
