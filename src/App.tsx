@@ -7413,6 +7413,11 @@ export default function App() {
           });
           setQuickNoteOpen(true);
         }}
+        onOpenMoodCheckin={() => {
+          setAssistantOpen(false);
+          recordFeatureUsage('mood');
+          setMoodModalOpen(true);
+        }}
         onOpenPeriodTracker={() => {
           setAssistantOpen(false);
           openPlannerTarget(

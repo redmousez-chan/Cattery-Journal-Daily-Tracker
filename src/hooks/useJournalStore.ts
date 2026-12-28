@@ -105,6 +105,7 @@ import {
   getLogicalTodayDate,
   getLogicalTodayKey,
   getNextDateKey,
+  isInLateNightCarryover,
   normalizeCustomDayStart,
   setActiveLogicalDaySettings,
 } from '../utils/logicalDate';
@@ -4034,12 +4035,58 @@ export function useJournalStore() {
           focusDimensions: [],
         };
         const mysticMult = hasSecretBuff(prev.cats, 'secret_mystic') ? 1.1 : 1;
-        const mergedMoodByPeriod = patch.moodByPeriod
+        let mergedMoodByPeriod: DailyTrackerLog['moodByPeriod'] = patch.moodByPeriod
           ? {
               ...(existing.moodByPeriod || {}),
               ...patch.moodByPeriod,
             }
           : existing.moodByPeriod;
+
+        // Bidirectional consistency: if moodScore is updated directly (e.g. Home, MoodCheckinModal,
+        // PlannerMoodWorkspace, or YesterdayCatchupModal) without an explicit moodByPeriod patch,
+        // keep the active/latest moodByPeriod slot synchronized so no screen ever shows a stale mood.
+        if (patch.moodScore != null && !patch.moodByPeriod) {
+          const nowDate = new Date();
+          const todayLogicalKey = getLogicalTodayKey(prev.customDayStart, nowDate);
+          let targetSlot: 'morning' | 'midday' | 'evening' | 'night' | 'weekend' | null = null;
+
+          if (dateKey === todayLogicalKey) {
+            if (isInLateNightCarryover(prev.customDayStart, nowDate)) {
+              targetSlot = 'night';
+            } else {
+              const { morningStart, middayStart, eveningStart, nightStart } =
+                normalizeTimePeriodSchedule(prev.timePeriodSchedule);
+              const hour = nowDate.getHours();
+              if (hour >= morningStart && hour < middayStart) targetSlot = 'morning';
+              else if (hour >= middayStart && hour < eveningStart) targetSlot = 'midday';
+              else if (hour >= eveningStart && hour < nightStart) targetSlot = 'evening';
+              else targetSlot = 'night';
+            }
+          } else if (existing.moodByPeriod) {
+            let latestTs = -1;
+            for (const [slotKey, entry] of Object.entries(existing.moodByPeriod)) {
+              if (!entry) continue;
+              const ts = Date.parse(entry.updatedAt || '');
+              const comparableTs = Number.isFinite(ts) ? ts : 0;
+              if (comparableTs >= latestTs) {
+                latestTs = comparableTs;
+                targetSlot = slotKey as 'morning' | 'midday' | 'evening' | 'night' | 'weekend';
+              }
+            }
+          }
+
+          if (targetSlot) {
+            mergedMoodByPeriod = {
+              ...(existing.moodByPeriod || {}),
+              [targetSlot]: {
+                score: patch.moodScore,
+                note: existing.moodByPeriod?.[targetSlot]?.note,
+                updatedAt: nowDate.toISOString(),
+              },
+            };
+          }
+        }
+
         let derivedLatestMoodScore: DailyTrackerLog['moodScore'] = patch.moodScore;
         if (derivedLatestMoodScore == null && patch.moodByPeriod && mergedMoodByPeriod) {
           let latestTs = -1;

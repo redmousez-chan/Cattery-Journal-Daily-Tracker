@@ -31,13 +31,11 @@ import {
   PenLine,
   Pencil,
   Heart,
-  Smile,
   ChevronDown,
   ChevronUp,
   ShoppingBag,
 } from 'lucide-react';
 import {
-  ACTIVITY_CATEGORY_META,
   AUSPICIOUS_COLORS_BY_DAY,
   DIMENSIONS,
   EXPENSE_CATEGORIES,
@@ -50,7 +48,6 @@ import {
   formatLocalDateKey,
   formatPeriodRangeLabel,
   formatSleepQualityLabel,
-  getAllActivityItems,
   getGentleReminderMessage,
   getThaiFullDate,
   inferAutoTags,
@@ -90,7 +87,6 @@ import {
   getEffectiveDailyHealthMetrics,
 } from '../utils/journalMetrics';
 import { SaturdaySisterTarot } from './SaturdaySisterTarot';
-import { SubEmotionPicker } from './SubEmotionPicker';
 import { UnifiedSwipeCard } from './UnifiedSwipeCard';
 import {
   PERIOD_SYMPTOM_OPTIONS,
@@ -411,6 +407,7 @@ interface TimeAssistantModalProps {
   onDismissGoalToday?: (goalId: string) => void;
   onSelectGoalDetail?: (goalId: string) => void;
   onQuickNoteForGoal?: (goal: Goal) => void;
+  onOpenMoodCheckin?: () => void;
   onOpenPeriodTracker?: () => void;
   onQuickLogPeriodToday?: () => void;
   onDismissPeriodAlert?: () => void;
@@ -533,7 +530,6 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
   availableCoins = 0,
   ownedCatRoomItemsCount = 0,
   budgetSettings,
-  customActivities = [],
   routineReminders = [],
   periodSettings,
   periodLogs = [],
@@ -553,6 +549,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
   onUpdateDailyLog,
   onToggleRestDay,
   onLogGoalProgress,
+  onOpenMoodCheckin,
   onOpenPeriodTracker,
   onQuickLogPeriodToday,
   onDismissPeriodAlert,
@@ -727,21 +724,18 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
   const [shoppingItemText, setShoppingItemText] = useState('');
 
   // Night reflection + Bedtime finance check-in
-  const [moodReason, setMoodReason] = useState(todayLog.moodReason || '');
   const [bedtimeStory, setBedtimeStory] = useState(todayLog.bedtimeStory || '');
   const [savedNotice, setSavedNotice] = useState('');
   const [bedtimeTxType, setBedtimeTxType] = useState<'expense' | 'income' | 'saving'>('expense');
   const [bedtimeTxAmount, setBedtimeTxAmount] = useState('');
   const [bedtimeTxNote, setBedtimeTxNote] = useState('');
   const bedtimeFinanceDismissed = completedCards.includes('bedtime-finance');
-  const [bedtimeMoodExpanded, setBedtimeMoodExpanded] = useState(false);
-  const [bedtimeSubEmotionOpen, setBedtimeSubEmotionOpen] = useState(false);
   // Collapsible Quick Action Pill panel per period (keeps modal short & scannable)
   const [openQuickPanel, setOpenQuickPanel] = useState<string | null>(null);
   const [showExtraRestTools, setShowExtraRestTools] = useState(false);
   const [confirmExitRestDayOpen, setConfirmExitRestDayOpen] = useState(false);
-  const [restSubEmotionOpen, setRestSubEmotionOpen] = useState(false);
   const [restEncouragementAccepted, setRestEncouragementAccepted] = useState(false);
+  const periodMoodBarRef = useRef<HTMLDivElement | null>(null);
 
   // Close inner confirmation dialog first on Android back gesture / Escape before closing P'Sao modal
   useEffect(() => {
@@ -791,7 +785,6 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
   const [bedtimeWorkoutDraft, setBedtimeWorkoutDraft] = useState(
     todayLog.workoutMinutes != null ? String(todayLog.workoutMinutes) : ''
   );
-  const [, setEditingCompletedBedtimeMood] = useState(false);
   const [addingAnotherDream, setAddingAnotherDream] = useState(false);
   const [mindfulOffset, setMindfulOffset] = useState(0);
   const [activeQuickPromptId, setActiveQuickPromptId] = useState<
@@ -849,14 +842,11 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
         432;
       setSleepHoursDraft(String(Math.floor(openingSleepMins / 60)));
       setSleepMinutesDraft(String(openingSleepMins % 60));
-      setMoodReason(todayLog.moodReason || '');
       setBedtimeStory(todayLog.bedtimeStory || '');
       setMiddayText('');
       setFollowUpText('');
       setShoppingItemText('');
       setWeekendCustomText('');
-      setBedtimeMoodExpanded(false);
-      setEditingCompletedBedtimeMood(false);
       setAddingAnotherDream(false);
       setBedtimeStepsEditing(false);
       setBedtimeWorkoutEditing(false);
@@ -897,7 +887,6 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
     todayLog.sleepMinutes,
     todayLog.sleepHours,
     healthData?.recordsByDate,
-    todayLog.moodReason,
     todayLog.bedtimeStory,
   ]);
 
@@ -1151,8 +1140,16 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
     effectiveDailyLogs,
     healthData
   );
+  const liveCurrentPeriod = detectCurrentTimePeriod(new Date(), normSchedule, customDayStart);
   const currentPeriodMoodEntry = todayLog.moodByPeriod?.[period];
   const effectivePeriodMoodScore = currentPeriodMoodEntry?.score ?? todayLog.moodScore;
+
+  const scrollToTopPeriodMoodBar = () => {
+    setGreetingCollapsedForSlot(`${todayKey}::${period}`, false);
+    window.setTimeout(() => {
+      periodMoodBarRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 60);
+  };
 
   const handleSelectPeriodMood = (score: 1 | 2 | 3 | 4 | 5) => {
     const meta = MOOD_META[score];
@@ -2326,7 +2323,10 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                     )}
 
                     {/* Compact Period Mood Check-in Bar (1–5) + Previous Periods Summary Trail */}
-                    <div className="mt-3 pt-2.5 border-t border-[#E5D4C1]/70 dark:border-white/10 space-y-2">
+                    <div
+                      ref={periodMoodBarRef}
+                      className="mt-3 pt-2.5 border-t border-[#E5D4C1]/70 dark:border-white/10 space-y-2 scroll-mt-4"
+                    >
                       <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
                         <span className="text-[11px] sm:text-xs font-semibold text-[#5E4A39] dark:text-[#D5C3B3]">
                           {isEn
@@ -2372,7 +2372,10 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                       <div className="grid grid-cols-5 gap-1">
                         {MOOD_LEVELS.map((meta) => {
                           const score = meta.score;
-                          const isSelectedForPeriod = currentPeriodMoodEntry?.score === score;
+                          const isSelectedForPeriod =
+                            (currentPeriodMoodEntry?.score ??
+                              (period === liveCurrentPeriod ? todayLog.moodScore : undefined)) ===
+                            score;
                           return (
                             <button
                               key={score}
@@ -2517,31 +2520,10 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
             );
           })()}
 
-          {/* Rest Day Calm Quick Actions: Only 3 gentle activities + subtle "More tools" expander */}
+          {/* Rest Day Calm Quick Actions (Mood check-in lives in the single period bar above) */}
           {todayLog.restDay && (
             <div className="space-y-3">
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                <button
-                  type="button"
-                  onClick={() => toggleQuickPanel('rest-mood')}
-                  className={`min-h-[44px] px-3.5 rounded-2xl border text-xs sm:text-[13px] font-semibold inline-flex items-center justify-center gap-2 transition-colors ${
-                    openQuickPanel === 'rest-mood'
-                      ? 'bg-[var(--accent)] text-white border-[var(--accent)] shadow-2xs'
-                      : 'bg-[#FFFDF9] dark:bg-white/5 border-[#E5D4C1] dark:border-white/12 text-[#4A3525] dark:text-[#F4ECE4] hover:border-[var(--accent)]'
-                  }`}
-                >
-                  <Smile className="w-4 h-4 shrink-0" />
-                  <span>
-                    {todayLog.moodScore
-                      ? isEn
-                        ? 'Mood Check-in ✓'
-                        : 'เช็กอินความรู้สึก ✓'
-                      : isEn
-                      ? 'Mood Check-in'
-                      : 'เช็กอินความรู้สึก'}
-                  </span>
-                </button>
-
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <button
                   type="button"
                   onClick={openQuickDailyNotePanel}
@@ -2570,89 +2552,6 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                   <span>{isEn ? 'Pet Your Cats' : 'ไปลูบหัวน้องแมว'}</span>
                 </button>
               </div>
-
-              {openQuickPanel === 'rest-mood' && (
-                <div className="p-3.5 rounded-2xl bg-[#FFFDF9] dark:bg-[#17211C] border border-[#E5D4C1] dark:border-white/12 space-y-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-semibold text-[#4A3525] dark:text-[#F4ECE4]">
-                      {isEn ? 'How does your heart feel right now?' : 'ตอนนี้ใจของเรารู้สึกแบบไหนคะ?'}
-                    </span>
-                    <span className="text-[11px] text-[#7A5E48] dark:text-[#C8B7A6]">
-                      {isEn ? 'Tap gently' : 'แตะเลือกเบาๆ ได้เลย'}
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-5 gap-1">
-                    {MOOD_LEVELS.map((meta) => {
-                      const score = meta.score;
-                      const active = todayLog.moodScore === score;
-                      return (
-                        <button
-                          key={score}
-                          type="button"
-                          onClick={() => {
-                            const validSubIds = new Set(
-                              SUB_EMOTION_GROUPS[score].options.map((o) => o.id)
-                            );
-                            const preservedSubs = (todayLog.subEmotions || []).filter((id) =>
-                              validSubIds.has(id)
-                            );
-                            setMindfulOffset(0);
-                            onUpdateDailyLog({
-                              moodScore: score,
-                              subEmotions: preservedSubs,
-                              moodByPeriod: {
-                                [period]: {
-                                  score,
-                                  note: todayLog.moodByPeriod?.[period]?.note,
-                                  updatedAt: new Date().toISOString(),
-                                },
-                              },
-                            });
-                            setRestSubEmotionOpen(true);
-                            showSaved(
-                              isEn
-                                ? `Saved mood: ${meta.emoji} ${meta.shortEn}`
-                                : `เช็กอินความรู้สึกแล้ว: ${meta.emoji} ${meta.shortTh}`
-                            );
-                          }}
-                          className={`min-h-[58px] px-0.5 rounded-2xl border-2 flex flex-col items-center justify-center gap-1 transition-all ${
-                            active
-                              ? 'shadow-xs'
-                              : 'border-black/8 dark:border-white/10 bg-[#FAF5EC]/70 dark:bg-white/5 hover:border-[var(--accent)]'
-                          }`}
-                          style={
-                            active
-                              ? {
-                                  borderColor: meta.colorHex,
-                                  backgroundColor: `${meta.colorHex}1F`,
-                                }
-                              : undefined
-                          }
-                        >
-                          <span className="text-xl leading-none" aria-hidden="true">
-                            {meta.emoji}
-                          </span>
-                          <span className="text-[11px] font-medium leading-tight text-center whitespace-nowrap">
-                            {isEn ? meta.shortEn : meta.shortTh}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                  {todayLog.moodScore && (
-                    <SubEmotionPicker
-                      moodScore={todayLog.moodScore}
-                      selected={todayLog.subEmotions || []}
-                      isOpen={restSubEmotionOpen}
-                      language={language}
-                      compact
-                      onChange={(nextSubs) => onUpdateDailyLog({ subEmotions: nextSubs })}
-                      onSkip={() => setRestSubEmotionOpen(false)}
-                      onDone={() => setRestSubEmotionOpen(false)}
-                    />
-                  )}
-                </div>
-              )}
 
               {openQuickPanel === 'quick-daily-note' && !showExtraRestTools && (
                 <div className="p-3.5 rounded-2xl bg-[#FFFDF9] dark:bg-[#17211C] border border-[#E5D4C1] dark:border-white/12 space-y-2.5">
@@ -4884,22 +4783,22 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                   </div>
                   <button
                     type="button"
-                    onClick={() => toggleQuickPanel('night-mood')}
+                    onClick={scrollToTopPeriodMoodBar}
                     className="rounded-xl bg-[#FAF5EC] dark:bg-white/5 hover:border-[var(--accent)] border border-transparent px-2.5 py-2 text-left transition-colors min-w-0"
                   >
                     <div className="text-[10px] text-[#7A5E48] dark:text-[#C8B7A6] whitespace-nowrap">
                       {isEn ? 'Mood' : 'อารมณ์'}
                     </div>
                     <div className="text-xs font-bold text-[#4A3525] dark:text-[#F4ECE4] mt-0.5 leading-snug break-words">
-                      {todayLog.moodScore
-                        ? `${MOOD_META[todayLog.moodScore].emoji} ${
+                      {effectivePeriodMoodScore
+                        ? `${MOOD_META[effectivePeriodMoodScore].emoji} ${
                             isEn
-                              ? MOOD_META[todayLog.moodScore].shortEn
-                              : MOOD_META[todayLog.moodScore].shortTh
+                              ? MOOD_META[effectivePeriodMoodScore].labelEn
+                              : MOOD_META[effectivePeriodMoodScore].labelTh
                           }`
                         : isEn
-                        ? 'Check in →'
-                        : 'รอเช็กอิน →'}
+                        ? 'Check in ↑'
+                        : 'เช็กอินด้านบน ↑'}
                     </div>
                   </button>
                 </div>
@@ -5302,12 +5201,20 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                     label: isEn ? '+ Note' : '+ โน้ต',
                   },
                 ].map((pill) => {
-                  const active = openQuickPanel === pill.id;
+                  const active = pill.id !== 'night-mood' && openQuickPanel === pill.id;
                   return (
                     <button
                       key={pill.id}
                       type="button"
                       onClick={() => {
+                        if (pill.id === 'night-mood') {
+                          if (onOpenMoodCheckin) {
+                            onOpenMoodCheckin();
+                          } else {
+                            scrollToTopPeriodMoodBar();
+                          }
+                          return;
+                        }
                         if (pill.id === 'quick-daily-note') {
                           openQuickDailyNotePanel();
                           return;
@@ -5515,137 +5422,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
               )}
 
               {/* Steps tracker is now displayed directly at the top of Bedtime when enabled */}
-
-              {/* Expanded Bedtime Panel: Mood & Activities */}
-              {openQuickPanel === 'night-mood' && (
-                <div className="p-3.5 rounded-2xl bg-[#FFFDF9] dark:bg-[#17211C] border border-[#E5D4C1] dark:border-white/12 space-y-3">
-                  <div className="grid grid-cols-5 gap-1">
-                    {MOOD_LEVELS.map((meta) => {
-                      const m = meta;
-                      const selected = todayLog.moodScore === m.score;
-                      return (
-                        <button
-                          key={m.score}
-                          type="button"
-                          onClick={() => {
-                            const validIds = new Set(
-                              SUB_EMOTION_GROUPS[m.score].options.map((o) => o.id)
-                            );
-                            const preserved = (todayLog.subEmotions || []).filter((id) =>
-                              validIds.has(id)
-                            );
-                            setEditingCompletedBedtimeMood(true);
-                            setBedtimeMoodExpanded(true);
-                            setBedtimeSubEmotionOpen(true);
-                            setMindfulOffset(0);
-                            onUpdateDailyLog({
-                              moodScore: m.score,
-                              subEmotions: preserved,
-                              moodByPeriod: {
-                                [period]: {
-                                  score: m.score,
-                                  note: todayLog.moodByPeriod?.[period]?.note,
-                                  updatedAt: new Date().toISOString(),
-                                },
-                              },
-                            });
-                          }}
-                          title={isEn ? meta.labelEn : meta.labelTh}
-                          className={`min-h-[62px] rounded-2xl border-2 px-0.5 py-1 flex flex-col items-center justify-center gap-1 transition-all ${
-                            selected
-                              ? 'bg-[#FAF5EC] dark:bg-white/10 shadow-2xs'
-                              : 'bg-white dark:bg-[#101714] border-[#E5D4C1]/80 dark:border-white/10'
-                          }`}
-                          style={
-                            selected
-                              ? { borderColor: meta.colorHex, backgroundColor: `${meta.colorHex}18` }
-                              : undefined
-                          }
-                        >
-                          <span className="text-lg leading-none" aria-hidden="true">
-                            {meta.emoji}
-                          </span>
-                          <span className="text-[11px] font-medium leading-tight text-center whitespace-nowrap">
-                            {isEn ? meta.shortEn : meta.shortTh}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  {todayLog.moodScore && bedtimeSubEmotionOpen && (
-                    <SubEmotionPicker
-                      moodScore={todayLog.moodScore}
-                      selected={todayLog.subEmotions || []}
-                      language={language}
-                      compact
-                      onChange={(next) => onUpdateDailyLog({ subEmotions: next })}
-                      onSkip={() => setBedtimeSubEmotionOpen(false)}
-                      onDone={() => setBedtimeSubEmotionOpen(false)}
-                    />
-                  )}
-
-                  {bedtimeMoodExpanded && (
-                    <input
-                      type="text"
-                      value={moodReason}
-                      onChange={(e) => setMoodReason(e.target.value)}
-                      placeholder={isEn ? 'Short note on why...' : 'บันทึกสั้นๆ ว่าเพราะอะไร...'}
-                      className="w-full min-h-[40px] rounded-xl border border-[#E5D4C1] dark:border-white/15 bg-[#FAF5EC] dark:bg-[#101714] px-3 text-xs"
-                    />
-                  )}
-
-                  <div className="flex flex-wrap gap-1.5">
-                    {getAllActivityItems(customActivities).map((act) => {
-                      const currentActs = todayLog.activities || [];
-                      const active = currentActs.includes(act.id);
-                      const catMeta = ACTIVITY_CATEGORY_META[act.category];
-                      return (
-                        <button
-                          key={act.id}
-                          type="button"
-                          onClick={() => {
-                            const next = active
-                              ? currentActs.filter((id) => id !== act.id)
-                              : [...currentActs, act.id];
-                            onUpdateDailyLog({ activities: next });
-                          }}
-                          className="min-h-[32px] px-2.5 rounded-xl text-[11px] font-medium border inline-flex items-center gap-1 transition-all"
-                          style={
-                            active
-                              ? {
-                                  backgroundColor: `${catMeta.colorHex}24`,
-                                  borderColor: catMeta.colorHex,
-                                  color: catMeta.colorHex,
-                                }
-                              : {
-                                  backgroundColor: `${catMeta.colorHex}0D`,
-                                  borderColor: `${catMeta.colorHex}35`,
-                                }
-                          }
-                        >
-                          <span aria-hidden="true">{act.emoji}</span>
-                          <span>{isEn ? act.labelEn || act.labelTh : act.labelTh}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onUpdateDailyLog({ moodReason: moodReason.trim() });
-                      markCardCompleted('bedtime-mood');
-                      setEditingCompletedBedtimeMood(false);
-                      setOpenQuickPanel(null);
-                      showSaved(isEn ? 'Mood saved!' : 'บันทึกอารมณ์วันนี้แล้ว 🌙');
-                    }}
-                    className="w-full min-h-[42px] rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-xs font-semibold"
-                  >
-                    {isEn ? 'Save Mood' : 'บันทึกความรู้สึกวันนี้'}
-                  </button>
-                </div>
-              )}
+              {/* Mood check-in lives in the single top Period Mood Check-in bar (or main MoodCheckinModal via + บันทึกอารมณ์) */}
 
               {/* Expanded Bedtime Panel: Bedtime Story */}
               {openQuickPanel === 'night-story' && (
