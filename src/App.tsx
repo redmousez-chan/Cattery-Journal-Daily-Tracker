@@ -6931,30 +6931,28 @@ export default function App() {
         );
       })()}
 
-      {/* Global Floating + Button (hidden on Diary/Planner & Cat House to avoid overlapping inline action buttons) */}
-      {(fabOpen || (activeTab !== 'planner' && activeTab !== 'garden')) && (
-        <div className="fixed bottom-20 right-4 md:bottom-6 md:right-6 z-[45] flex flex-col items-end gap-2.5">
-          <button
-            type="button"
-            onClick={() => setFabOpen((v) => !v)}
-            aria-label={
-              fabOpen
-                ? isEn
-                  ? 'Close quick actions'
-                  : 'ปิดเมนูเพิ่มรายการ'
-                : isEn
-                ? 'Quick Add'
-                : 'เพิ่มรายการด่วน'
-            }
-            aria-expanded={fabOpen}
-            className="w-14 h-14 rounded-full bg-[#2F6B4F] text-white shadow-xl hover:bg-[#25573F] transition-transform active:scale-95 flex items-center justify-center"
-          >
-            <Plus
-              className={`w-6 h-6 transition-transform duration-200 ${fabOpen ? 'rotate-45' : ''}`}
-            />
-          </button>
-        </div>
-      )}
+      {/* Global Floating + Button (available across all 5 main tabs: Home, Goals, Diary, Cat House, More) */}
+      <div className="fixed bottom-20 right-4 md:bottom-6 md:right-6 z-[45] flex flex-col items-end gap-2.5">
+        <button
+          type="button"
+          onClick={() => setFabOpen((v) => !v)}
+          aria-label={
+            fabOpen
+              ? isEn
+                ? 'Close quick actions'
+                : 'ปิดเมนูเพิ่มรายการ'
+              : isEn
+              ? 'Quick Add'
+              : 'เพิ่มรายการด่วน'
+          }
+          aria-expanded={fabOpen}
+          className="w-14 h-14 rounded-full bg-[#2F6B4F] text-white shadow-xl hover:bg-[#25573F] transition-transform active:scale-95 flex items-center justify-center"
+        >
+          <Plus
+            className={`w-6 h-6 transition-transform duration-200 ${fabOpen ? 'rotate-45' : ''}`}
+          />
+        </button>
+      </div>
 
       {/* Offline status indicator */}
       <OfflineIndicator

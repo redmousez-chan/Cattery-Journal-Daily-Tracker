@@ -1623,12 +1623,11 @@
   padding-right: 0.75rem !important;
 }
 
-/* Allow compact filter + switcher rows to wrap cleanly only in Senior Mode on narrow screens */
-@media (max-width: 480px) {
-  :root[data-ui-mode="senior"] [data-senior-filter-wrap="true"] {
-    flex-wrap: wrap !important;
-    row-gap: 0.5rem !important;
-  }
+/* Allow compact filter + switcher rows to wrap cleanly in Senior / 22px (xxlarge) / Elderly modes */
+:root:is([data-ui-mode="senior"], [data-font-size="xxlarge"], [data-font-scale="elderly"]) [data-senior-filter-wrap="true"],
+:root:is([data-ui-mode="senior"], [data-font-size="xxlarge"], [data-font-scale="elderly"]) [data-senior-filter-row="true"] {
+  flex-wrap: wrap !important;
+  row-gap: 0.5rem !important;
 }
 
 /* Reduce 3-column icon grids (More Hub, Home Quick Shortcuts) to roomy 2 columns in Senior Mode */
@@ -1717,24 +1716,31 @@
   line-height: 1.3;
 }
 
-/* Goals 3-tab bar ("เป้าหมาย / กราฟสมดุล / รางวัล"): always stays 1 clean 3-column row */
-:root:is([data-ui-mode="senior"], [data-font-size="xxlarge"]) [data-senior-tab-grid="3"] {
+/* Goals 3-tab bar ("เป้าหมาย / กราฟสมดุล / รางวัล"): always stays 1 clean 3-column row without crowding */
+:root:is([data-ui-mode="senior"], [data-font-size="xxlarge"], [data-font-scale="elderly"]) [data-senior-tab-grid="3"] {
   display: grid !important;
   grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
-  gap: 0.35rem !important;
+  gap: 0.25rem !important;
   width: 100% !important;
 }
 
-:root:is([data-ui-mode="senior"], [data-font-size="xxlarge"]) [data-senior-tab-grid="3"] > button {
-  min-height: 56px !important;
+:root:is([data-ui-mode="senior"], [data-font-size="xxlarge"], [data-font-scale="elderly"]) [data-senior-tab-grid="3"] > button {
+  min-height: 52px !important;
   min-width: 0 !important;
-  padding: 8px 4px !important;
-  font-size: 15.5px !important;
-  line-height: 1.25 !important;
+  padding: 6px 4px !important;
+  font-size: 13px !important;
+  line-height: 1.2 !important;
   white-space: nowrap !important;
   word-break: keep-all !important;
   text-align: center !important;
   justify-content: center !important;
+}
+
+@media (max-width: 400px) {
+  :root:is([data-ui-mode="senior"], [data-font-size="xxlarge"], [data-font-scale="elderly"]) [data-senior-tab-grid="3"] > button {
+    padding: 6px 2px !important;
+    font-size: 12px !important;
+  }
 }
 
 /* Goals scope switcher ("ส่วนตัว / ครอบครัว / รวม"): balanced single line without splitting ส่วนตัว */
@@ -1754,11 +1760,11 @@
   word-break: keep-all !important;
 }
 
-/* Goals filter pair ("ทุกช่วงเวลา" + "ทุกมิติ"): single crisp line side by side */
-:root:is([data-ui-mode="senior"], [data-font-size="xxlarge"]) [data-senior-filter-row="true"] > div button {
-  min-height: 48px !important;
+/* Goals filter pair ("ทุกช่วงเวลา" + "ทุกมิติ"): keep dropdown chips legible while keeping view switcher compact */
+:root:is([data-ui-mode="senior"], [data-font-size="xxlarge"], [data-font-scale="elderly"]) [data-senior-filter-row="true"] > div button:not([data-senior-keep-size]) {
+  min-height: 44px !important;
   padding-inline: 10px !important;
-  font-size: 16px !important;
+  font-size: 15px !important;
   white-space: nowrap !important;
   word-break: keep-all !important;
 }

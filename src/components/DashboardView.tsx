@@ -154,6 +154,12 @@ import {
 
 export type DashboardPeriod = 'day' | 'week' | 'month' | 'year';
 
+const formatCatNameTh = (name?: string | null, fallback = 'น้องแมว'): string => {
+  const trimmed = (name || '').trim();
+  if (!trimmed) return fallback;
+  return trimmed.startsWith('น้อง') ? trimmed : `น้อง${trimmed}`;
+};
+
 export interface DirectFeatureHeaderConfig {
   id:
     | 'finance'
@@ -947,23 +953,24 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     }
 
     const catDisplayName = linkedCat?.name || (isEn ? 'your companion cat' : 'น้องแมวคู่ใจ');
+    const catDisplayNameTh = formatCatNameTh(linkedCat?.name, 'น้องแมวคู่ใจ');
     let catRewardText = '';
     if (unlockedCat) {
       catRewardText = isEn
         ? `Unlocked ${catDisplayName}! +30 welcome cat food`
-        : `ปลดล็อกน้อง${catDisplayName}เข้าบ้านแมวแล้ว! (+30 อาหารต้อนรับ)`;
+        : `ปลดล็อก${catDisplayNameTh}เข้าบ้านแมวแล้ว! (+30 อาหารต้อนรับ)`;
     } else if (earnedFood > 0) {
       catRewardText = justCompletedTarget
         ? isEn
           ? `${catDisplayName} earned +${earnedFood} food (incl. +25 goal bonus!)`
-          : `น้อง${catDisplayName}ได้รับอาหาร +${earnedFood} หน่วย (รวมโบนัสครบเป้า +25!)`
+          : `${catDisplayNameTh}ได้รับอาหาร +${earnedFood} หน่วย (รวมโบนัสครบเป้า +25!)`
         : isEn
         ? `${catDisplayName} earned +${earnedFood} food`
-        : `น้อง${catDisplayName}ได้รับอาหาร +${earnedFood} หน่วย`;
+        : `${catDisplayNameTh}ได้รับอาหาร +${earnedFood} หน่วย`;
     } else {
       catRewardText = isEn
         ? `Goal target complete! ${catDisplayName} is super proud of you`
-        : `ครบเป้าหมายรอบนี้แล้ว! น้อง${catDisplayName}ภูมิใจในตัวคุณมาก`;
+        : `ครบเป้าหมายรอบนี้แล้ว! ${catDisplayNameTh}ภูมิใจในตัวคุณมาก`;
     }
 
     const loggedText = `+${amount.toLocaleString(locale)} ${goal.unit}`;
@@ -1675,7 +1682,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 {focusedMiniCat
                   ? isEn
                     ? `Cuddle ${focusedMiniCat.name} (+Happiness)`
-                    : `ลูบหัวน้อง${focusedMiniCat.name} (+ความสุข)`
+                    : `ลูบหัว${formatCatNameTh(focusedMiniCat.name)} (+ความสุข)`
                   : isEn
                   ? 'Visit Cat House'
                   : 'แวะเยี่ยมชมบ้านแมว'}
@@ -3027,7 +3034,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                           className="text-left space-y-0.5 group cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--accent)] rounded-xl"
                         >
                           <div className="text-[16px] font-bold text-[#1A1A1A] dark:text-[#EDF2EE] group-hover:text-[var(--accent)] transition-colors leading-snug break-words">
-                            {isEn ? focusedMiniCat.name : `น้อง${focusedMiniCat.name}`}
+                            {isEn ? focusedMiniCat.name : formatCatNameTh(focusedMiniCat.name)}
                           </div>
                           <div className="text-[14px] font-mono-num tabular-nums text-[#4B5A52] dark:text-[#A4B3AA]">
                             {isEn
@@ -3215,14 +3222,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       {/* Compact Feature Shortcuts Hub (Top 5 Auto/Manual + Fixed Slot 6 "More") */}
       {!customizeMode && !isRestDayToday && (
         <section className="pt-1">
-          <div className="flex items-center justify-between px-1 mb-2.5">
-            <h3 className="text-[18px] font-bold text-[#1A1A1A] dark:text-white">
+          <div className="flex flex-wrap items-center justify-between gap-2 px-1 mb-2.5">
+            <h3 className="text-[18px] font-bold text-[#1A1A1A] dark:text-white min-w-0">
               {isEn ? 'Quick Shortcuts' : 'ศูนย์รวมฟีเจอร์'}
             </h3>
             <button
               type="button"
               onClick={() => onNavigateTab('more')}
-              className="text-[14px] font-semibold text-[var(--accent)] dark:text-[var(--accent-dark-text)] hover:underline whitespace-nowrap"
+              className="text-[14px] font-semibold text-[var(--accent)] dark:text-[var(--accent-dark-text)] hover:underline whitespace-nowrap shrink-0 ml-auto"
             >
               {isEn ? 'All menus →' : 'เมนูทั้งหมด →'}
             </button>
@@ -3556,7 +3563,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                         {cat.unlocked
                           ? isEn
                             ? cat.name
-                            : `น้อง${cat.name}`
+                            : formatCatNameTh(cat.name)
                           : isEn
                           ? 'Mystery Companion Cat'
                           : 'น้องแมวปริศนา (รอเปิดตัว)'}

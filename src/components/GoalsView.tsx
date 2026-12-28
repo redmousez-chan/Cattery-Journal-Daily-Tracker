@@ -758,7 +758,7 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
       role="group"
       data-no-elderly-wrap="true"
       aria-label={isEn ? 'Switch goals view mode' : 'สลับมุมมองรายการและภาพรวม'}
-      className="inline-flex items-center p-1 rounded-xl bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/12 shrink-0 min-h-[42px]"
+      className="inline-flex items-center p-1 rounded-xl bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/12 shrink-0 min-h-[42px] ml-auto"
     >
       <button
         type="button"
@@ -799,9 +799,8 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
         return (
           <div
             key="horizonFilter"
-            data-no-elderly-wrap="true"
             data-senior-filter-wrap="true"
-            className="flex items-center justify-between gap-2"
+            className="flex flex-wrap items-center justify-between gap-2"
           >
             {renderHorizonDropdown()}
             {renderViewModeSwitcher()}
@@ -812,9 +811,8 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
         return (
           <div
             key="dimensionFilter"
-            data-no-elderly-wrap="true"
             data-senior-filter-wrap="true"
-            className="flex items-center justify-between gap-2"
+            className="flex flex-wrap items-center justify-between gap-2"
           >
             {renderDimensionDropdown()}
             {renderViewModeSwitcher()}
@@ -1422,21 +1420,24 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
               const Icon = tab.icon;
               const active = subTab === tab.id;
               return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => setSubTab(tab.id)}
-                  className={`justify-center min-w-0 min-h-[52px] sm:min-h-[46px] px-1.5 sm:px-3.5 rounded-xl text-[14px] font-semibold inline-flex flex-col sm:flex-row items-center gap-1 sm:gap-2 whitespace-nowrap transition-colors ${
-                    active
-                      ? 'bg-[var(--accent)] text-white shadow-xs'
-                      : 'text-[#5C4433] dark:text-[#D5C3B3] hover:text-[#1A2620] dark:hover:text-white'
-                  }`}
-                >
-                  <Icon className="w-5 h-5 shrink-0" strokeWidth={2} />
-                  <span className="whitespace-nowrap">{tab.label}</span>
-                </button>
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    data-elderly-compact="true"
+                    aria-selected={active}
+                    onClick={() => setSubTab(tab.id)}
+                    className={`justify-center min-w-0 min-h-[52px] sm:min-h-[46px] px-1 sm:px-3.5 rounded-xl text-xs sm:text-[14px] font-semibold inline-flex flex-col sm:flex-row items-center gap-1 sm:gap-2 whitespace-nowrap transition-colors ${
+                      active
+                        ? 'bg-[var(--accent)] text-white shadow-xs'
+                        : 'text-[#5C4433] dark:text-[#D5C3B3] hover:text-[#1A2620] dark:hover:text-white'
+                    }`}
+                  >
+                    <Icon className="w-5 h-5 shrink-0" strokeWidth={2} />
+                    <span data-senior-keep-size="true" className="whitespace-nowrap">
+                      {tab.label}
+                    </span>
+                  </button>
               );
             })}
           </div>
@@ -1868,8 +1869,8 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                       <div
                         key="combinedFilterRow"
                         data-senior-filter-row="true"
-                        data-no-elderly-wrap="true"
-                        className="flex items-center justify-between gap-2"
+                        data-senior-filter-wrap="true"
+                        className="flex flex-wrap items-center justify-between gap-2"
                       >
                         <div data-no-elderly-wrap="true" className="flex items-center gap-2 shrink-0">
                           {renderHorizonDropdown()}

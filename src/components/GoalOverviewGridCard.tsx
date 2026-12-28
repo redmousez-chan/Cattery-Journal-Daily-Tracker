@@ -125,7 +125,11 @@ export const GoalOverviewGridCard: React.FC<GoalOverviewGridCardProps> = ({
                 ? `Log ${quickBtnLabel} for ${goal.title}`
                 : `บันทึก ${quickBtnLabel} สำหรับ ${goal.title}`
             }
-            className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 transition-transform active:scale-95 ${
+            className={`${
+              isLockedDoneToday || periodStatus.isComplete || isSimpleCheck
+                ? 'w-9 h-9'
+                : 'min-w-[44px] h-9 px-2 w-auto whitespace-nowrap'
+            } rounded-full flex items-center justify-center shrink-0 transition-transform active:scale-95 ${
               isLockedDoneToday ? 'cursor-default' : 'cursor-pointer'
             } ${
               isLockedDoneToday || periodStatus.isComplete ? '' : 'goal-accent-outline-btn'
@@ -144,7 +148,10 @@ export const GoalOverviewGridCard: React.FC<GoalOverviewGridCardProps> = ({
             ) : isSimpleCheck ? (
               <Check className="w-4 h-4 opacity-60" />
             ) : (
-              <span className="font-mono-num text-[10px] font-bold leading-none whitespace-nowrap">
+              <span
+                data-senior-keep-size="true"
+                className="font-mono-num text-[11px] font-bold leading-none whitespace-nowrap"
+              >
                 {quickBtnLabel}
               </span>
             )}
