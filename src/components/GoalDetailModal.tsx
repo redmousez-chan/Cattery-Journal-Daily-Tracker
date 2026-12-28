@@ -154,13 +154,14 @@ export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({
       return;
     }
 
+    const effectiveTarget = Math.max(1, periodTarget);
     const prevFood =
-      Math.min(100, Math.round((todayLogged / Math.max(1, goal.dailyTarget)) * 100)) +
-      (todayLogged >= goal.dailyTarget ? 25 : 0);
-    const nextToday = todayLogged + amount;
+      Math.min(100, Math.round((periodLogged / effectiveTarget) * 100)) +
+      (periodLogged >= effectiveTarget ? 25 : 0);
+    const nextPeriod = periodLogged + amount;
     const nextFood =
-      Math.min(100, Math.round((nextToday / Math.max(1, goal.dailyTarget)) * 100)) +
-      (nextToday >= goal.dailyTarget ? 25 : 0);
+      Math.min(100, Math.round((nextPeriod / effectiveTarget) * 100)) +
+      (nextPeriod >= effectiveTarget ? 25 : 0);
     const earned = Math.max(0, nextFood - prevFood);
     const nextTotalPct = Math.min(
       100,

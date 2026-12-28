@@ -23,6 +23,7 @@ import { resolveCatDisplayProfile } from '../utils/catDisplay';
 import { getLogicalTodayDate, getLogicalTodayKey } from '../utils/logicalDate';
 import type { AppLanguage, CompanionCat, DailyTrackerLog, Goal } from '../types/journal';
 import { UnifiedCatAvatar } from './UnifiedCatAvatar';
+import { buildGoalColorVars } from '../utils/goalAppearance';
 
 interface GoalCompletionModalProps {
   goal: Goal | null;
@@ -185,11 +186,8 @@ export const GoalCompletionModal: React.FC<GoalCompletionModalProps> = ({
                   {cat?.unlocked ? cat.name : isEn ? 'Mystery Cat' : 'น้องแมวปริศนา'}
                 </span>
                 <span
-                  className="text-[11px] font-semibold px-2 py-0.5 rounded-lg whitespace-nowrap shrink-0"
-                  style={{
-                    backgroundColor: `${dim.accentHex}1A`,
-                    color: dim.accentHex,
-                  }}
+                  className="goal-accent-chip text-[11px] font-semibold px-2 py-0.5 rounded-lg whitespace-nowrap shrink-0"
+                  style={buildGoalColorVars(dim.accentHex) as React.CSSProperties}
                 >
                   {isEn ? dim.labelEn : dim.labelTh}
                 </span>

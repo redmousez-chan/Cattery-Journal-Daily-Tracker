@@ -762,6 +762,8 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
     >
       <button
         type="button"
+        data-elderly-compact="true"
+        data-senior-keep-size="true"
         onClick={() => handleSetGoalsViewMode('list')}
         aria-pressed={goalsViewMode === 'list'}
         className={`min-h-[32px] px-2.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap transition-colors cursor-pointer ${
@@ -771,10 +773,12 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
         }`}
       >
         <List className="w-3.5 h-3.5 shrink-0" />
-        <span>{isEn ? 'List' : 'รายการ'}</span>
+        <span data-senior-keep-size="true">{isEn ? 'List' : 'รายการ'}</span>
       </button>
       <button
         type="button"
+        data-elderly-compact="true"
+        data-senior-keep-size="true"
         onClick={() => handleSetGoalsViewMode('overview')}
         aria-pressed={goalsViewMode === 'overview'}
         className={`min-h-[32px] px-2.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap transition-colors cursor-pointer ${
@@ -784,7 +788,7 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
         }`}
       >
         <LayoutGrid className="w-3.5 h-3.5 shrink-0" />
-        <span>{isEn ? 'Overview' : 'ภาพรวม'}</span>
+        <span data-senior-keep-size="true">{isEn ? 'Overview' : 'ภาพรวม'}</span>
       </button>
     </div>
   );
@@ -793,7 +797,12 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
     switch (sectionId) {
       case 'horizonFilter':
         return (
-          <div key="horizonFilter" data-no-elderly-wrap="true" className="flex items-center justify-between gap-2">
+          <div
+            key="horizonFilter"
+            data-no-elderly-wrap="true"
+            data-senior-filter-wrap="true"
+            className="flex items-center justify-between gap-2"
+          >
             {renderHorizonDropdown()}
             {renderViewModeSwitcher()}
           </div>
@@ -801,7 +810,12 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
 
       case 'dimensionFilter':
         return (
-          <div key="dimensionFilter" data-no-elderly-wrap="true" className="flex items-center justify-between gap-2">
+          <div
+            key="dimensionFilter"
+            data-no-elderly-wrap="true"
+            data-senior-filter-wrap="true"
+            className="flex items-center justify-between gap-2"
+          >
             {renderDimensionDropdown()}
             {renderViewModeSwitcher()}
           </div>
@@ -885,8 +899,12 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                       <span>{isEn ? 'Rest Day' : 'วันพักใจ'}</span>
                     </span>
                     <span className="inline-flex items-center gap-1">
-                      <span className="w-2.5 h-2.5 rounded-[3px] bg-black/[0.08] dark:bg-white/[0.12] inline-block" />
+                      <span className="w-2.5 h-2.5 rounded-[3px] bg-black/[0.11] dark:bg-white/[0.15] inline-block" />
                       <span>{isEn ? 'Not yet' : 'ยังไม่ทำ'}</span>
+                    </span>
+                    <span className="inline-flex items-center gap-1">
+                      <span className="w-2.5 h-2.5 rounded-[3px] bg-stone-200/35 dark:bg-white/[0.04] border border-dashed border-black/20 dark:border-white/20 opacity-60 inline-block" />
+                      <span>{isEn ? 'Out of range' : 'นอกช่วงเวลา'}</span>
                     </span>
                   </div>
 
@@ -902,6 +920,8 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                         <button
                           key={days}
                           type="button"
+                          data-elderly-compact="true"
+                          data-senior-keep-size="true"
                           onClick={() => handleSetHeatmapRange(days)}
                           aria-pressed={active}
                           className={`min-h-[28px] px-2.5 rounded-lg text-[11px] font-mono-num font-semibold whitespace-nowrap transition-colors cursor-pointer ${

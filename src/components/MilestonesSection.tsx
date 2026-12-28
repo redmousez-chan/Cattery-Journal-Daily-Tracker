@@ -279,7 +279,9 @@ export const MilestonesSection: React.FC<MilestonesSectionProps> = ({
               ) : (
                 <ShoppingBag className="w-3.5 h-3.5 shrink-0" />
               )}
-              <span className="font-mono-num">{availableCoins.toLocaleString('th-TH')}</span>
+              <span className="font-mono-num">
+                {availableCoins.toLocaleString(isEn ? 'en-US' : 'th-TH')}
+              </span>
               <span>
                 {!isPro
                   ? isEn
@@ -305,7 +307,7 @@ export const MilestonesSection: React.FC<MilestonesSectionProps> = ({
               className="min-h-[36px] px-3 rounded-xl bg-[#F4F8F5] dark:bg-[#1A2B22] border border-[#CFE2D6] dark:border-[#2C4637] text-[#23593E] dark:text-[#86CEA6] text-xs font-medium inline-flex items-center justify-center gap-1.5 hover:bg-[#E7F3EC] dark:hover:bg-[#21362A] transition-colors self-start whitespace-nowrap"
             >
               <History className="w-3.5 h-3.5 shrink-0" />
-              <span>{isEn ? 'History →' : 'ดูประวัติ →'}</span>
+              <span>{isEn ? 'History' : 'ประวัติ'}</span>
             </button>
           )}
 

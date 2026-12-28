@@ -145,9 +145,9 @@ export const RewardHistoryModal: React.FC<RewardHistoryModalProps> = ({
         {/* Sticky Header */}
         <div className="shrink-0 px-4 sm:px-5 pt-3.5 pb-3 bg-white/95 dark:bg-[#1D2722] border-b border-[#E8E3D8] dark:border-[#2A3730] space-y-2.5">
           <div className="w-10 h-1.5 rounded-full bg-black/15 dark:bg-white/20 mx-auto sm:hidden" />
-          <div className="flex items-center justify-between gap-2">
+          <div data-no-elderly-wrap="true" className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-9 h-9 rounded-2xl bg-[#EEF7F1] dark:bg-[#1E3529] text-[#2F6B4F] dark:text-[#86CEA6] flex items-center justify-center shrink-0">
+              <div className="w-9 h-9 rounded-2xl bg-[var(--accent-soft)] text-[var(--accent)] dark:text-[var(--accent-dark-text)] flex items-center justify-center shrink-0">
                 <History className="w-4 h-4" />
               </div>
               <div className="min-w-0">
@@ -179,7 +179,7 @@ export const RewardHistoryModal: React.FC<RewardHistoryModalProps> = ({
         <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 sm:p-5 pb-safe space-y-3.5">
           {/* Compact Today Summary + Current Balance Card */}
           <div className="rounded-2xl bg-white dark:bg-[#1D2722] border border-[#E7E2D8] dark:border-[#2B3931] p-3.5 space-y-2.5">
-            <div className="grid grid-cols-2 gap-2.5">
+            <div data-senior-stack="true" className="grid grid-cols-2 gap-2.5">
               {/* Coins Balance & Today Delta */}
               <div className="rounded-xl bg-[#FFF9EC] dark:bg-[#2A2315] border border-[#EBD6A7] dark:border-[#493A1E] p-2.5 space-y-1">
                 <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#9A6012] dark:text-[#F0B45A]">
@@ -223,6 +223,7 @@ export const RewardHistoryModal: React.FC<RewardHistoryModalProps> = ({
           {/* Single-row Compact Filter Tabs */}
           <div
             role="tablist"
+            data-senior-hscroll="true"
             aria-label={isEn ? 'Filter reward history' : 'กรองประวัติรายการ'}
             className="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-white dark:bg-[#1D2722] border border-[#E7E2D8] dark:border-[#2B3931]"
           >
@@ -239,6 +240,7 @@ export const RewardHistoryModal: React.FC<RewardHistoryModalProps> = ({
                   key={tab.id}
                   type="button"
                   role="tab"
+                  data-elderly-compact="true"
                   aria-selected={active}
                   onClick={() => setFilter(tab.id)}
                   className={`min-h-[36px] px-2.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-colors ${

@@ -56,7 +56,11 @@ import {
   inferHealthConnectMetricForGoal,
   isHealthConnectMetricCompatibleWithUnit,
 } from '../services/weatherAndHealth';
-import { isActivePersonalGoal } from '../utils/goalPeriod';
+import {
+  formatGoalFrequencyTarget,
+  getGoalTargetSpec,
+  isActivePersonalGoal,
+} from '../utils/goalPeriod';
 import {
   formatHealthSourceLabel,
   getEffectiveDailyHealthMetrics,
@@ -764,7 +768,10 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
   const goalAnalytics = useMemo(() => {
     if (!selectedGoal) {
       return {
+        isDailyPeriodic: true,
         targetPerDay: 1,
+        targetSummaryText: '',
+        activeDaysInRange: dateKeys.length,
         allDaysMap: new Map<string, number>(),
         rowsInRange: [] as Array<{ date: string; amount: number; metTarget: boolean }>,
         totalLogged: 0,
@@ -780,10 +787,10 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
       };
     }
 
-    const targetPerDay = Math.max(
-      1,
-      selectedGoal.dailyTarget || selectedGoal.periodTarget || 1
-    );
+    const targetSpec = getGoalTargetSpec(selectedGoal);
+    const isDailyPeriodic = targetSpec.periodKind === 'day';
+    const targetPerDay = isDailyPeriodic ? Math.max(1, targetSpec.targetAmount) : 1;
+    const targetSummaryText = formatGoalFrequencyTarget(selectedGoal, isEn, { prefix: 'none' });
 
     const allDaysMap = new Map<string, number>();
     Object.entries(state.dailyLogs).forEach(([dk, log]) => {
@@ -791,12 +798,39 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
       if (val > 0) allDaysMap.set(dk, val);
     });
 
+    // Exclude out-of-range days (before goal start / after goal end) from completion denominator
+    const extractDateKey = (raw?: string | null): string | null => {
+      if (!raw || typeof raw !== 'string') return null;
+      const m = raw.trim().match(/^(\d{4}-\d{2}-\d{2})/);
+      return m ? m[1] : null;
+    };
+    const rawStartKey =
+      extractDateKey(selectedGoal.createdAt) || extractDateKey(selectedGoal.createdAtIso);
+    const startDateKey = rawStartKey && rawStartKey > todayKey ? todayKey : rawStartKey;
+    const targetDateKey = extractDateKey(selectedGoal.targetDate);
+    const completedDateKey = selectedGoal.trackingEnded
+      ? extractDateKey(selectedGoal.completedAt)
+      : null;
+    const endDateKey =
+      completedDateKey && targetDateKey
+        ? completedDateKey < targetDateKey
+          ? completedDateKey
+          : targetDateKey
+        : completedDateKey || targetDateKey;
+
+    const activeDaysInRange = dateKeys.filter((dk) => {
+      if ((allDaysMap.get(dk) || 0) > 0) return true;
+      if (startDateKey && dk < startDateKey) return false;
+      if (endDateKey && dk > endDateKey) return false;
+      return true;
+    }).length;
+
     const rowsInRange = Array.from(allDaysMap.entries())
       .filter(([dk]) => dk >= startKey && dk <= endKey)
       .map(([date, amount]) => ({
         date,
         amount,
-        metTarget: amount >= targetPerDay,
+        metTarget: isDailyPeriodic ? amount >= targetPerDay : amount > 0,
       }))
       .sort((a, b) => b.date.localeCompare(a.date));
 
@@ -817,12 +851,15 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
         date: dk,
         axisLabel: formatAxisDate(dk, isEn),
         amount,
-        metTarget: amount >= targetPerDay && amount > 0,
+        metTarget: isDailyPeriodic ? amount >= targetPerDay && amount > 0 : amount > 0,
       };
     });
 
     return {
+      isDailyPeriodic,
       targetPerDay,
+      targetSummaryText,
+      activeDaysInRange,
       allDaysMap,
       rowsInRange,
       totalLogged,
@@ -831,7 +868,7 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
       hitDaysCount,
       chartSeries,
     };
-  }, [selectedGoal, state.dailyLogs, startKey, endKey, dateKeys, isEn]);
+  }, [selectedGoal, state.dailyLogs, startKey, endKey, dateKeys, todayKey, isEn]);
 
   // ============================================================================
   // PRESET HEALTH & FINANCE DATA (BP, Diet, Steps, Sleep, Finance, All)
@@ -2430,7 +2467,7 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
                       {isEn ? 'Days Completed' : 'วันที่ทำครบเป้า'}
                     </div>
                     <div className="mt-1 text-lg font-mono-num font-bold tabular-nums text-[#2F6B4F] dark:text-[#7AC49D]">
-                      {goalAnalytics.hitDaysCount}/{dateKeys.length}
+                      {goalAnalytics.hitDaysCount}/{goalAnalytics.activeDaysInRange}
                     </div>
                   </div>
                   <div className="rounded-2xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 p-3.5">
@@ -2477,7 +2514,7 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
                         {selectedGoal.title}
                       </h3>
                       <span className="text-[11px] font-mono-num text-[#5E6B63] dark:text-[#98A69D] whitespace-nowrap shrink-0">
-                        {isEn ? 'Target:' : 'เป้า:'} {goalAnalytics.targetPerDay} {selectedGoal.unit}
+                        {isEn ? 'Target:' : 'เป้า:'} {goalAnalytics.targetSummaryText}
                       </span>
                     </div>
                     {goalAnalytics.rowsInRange.length === 0 ? (
@@ -2530,8 +2567,7 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
                       <div>
                         <h3 className="text-xs sm:text-sm font-bold">{selectedGoal.title}</h3>
                         <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] font-mono-num">
-                          {isEn ? 'Daily Target:' : 'เป้าหมายต่อวัน:'}{' '}
-                          {goalAnalytics.targetPerDay.toLocaleString(locale)} {selectedGoal.unit}
+                          {isEn ? 'Target:' : 'เป้าหมาย:'} {goalAnalytics.targetSummaryText}
                         </p>
                       </div>
                       <div className="inline-flex items-center gap-1 p-0.5 rounded-lg bg-[#F2EFE8] dark:bg-white/6">
@@ -2584,12 +2620,14 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
                               <CartesianGrid strokeDasharray="3 3" stroke="rgba(128,128,128,0.16)" />
                               <XAxis dataKey="axisLabel" tick={{ fontSize: 11 }} />
                               <YAxis tick={{ fontSize: 11 }} />
-                              <ReferenceLine
-                                y={goalAnalytics.targetPerDay}
-                                stroke="#2F6B4F"
-                                strokeDasharray="4 4"
-                                strokeOpacity={0.7}
-                              />
+                              {goalAnalytics.isDailyPeriodic && (
+                                <ReferenceLine
+                                  y={goalAnalytics.targetPerDay}
+                                  stroke="#2F6B4F"
+                                  strokeDasharray="4 4"
+                                  strokeOpacity={0.7}
+                                />
+                              )}
                               <Tooltip
                                 contentStyle={{ borderRadius: '12px', fontSize: '12px' }}
                                 formatter={(value) => [
@@ -2613,12 +2651,14 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
                               <CartesianGrid strokeDasharray="3 3" stroke="rgba(128,128,128,0.16)" />
                               <XAxis dataKey="axisLabel" tick={{ fontSize: 11 }} />
                               <YAxis tick={{ fontSize: 11 }} />
-                              <ReferenceLine
-                                y={goalAnalytics.targetPerDay}
-                                stroke="#2F6B4F"
-                                strokeDasharray="4 4"
-                                strokeOpacity={0.7}
-                              />
+                              {goalAnalytics.isDailyPeriodic && (
+                                <ReferenceLine
+                                  y={goalAnalytics.targetPerDay}
+                                  stroke="#2F6B4F"
+                                  strokeDasharray="4 4"
+                                  strokeOpacity={0.7}
+                                />
+                              )}
                               <Tooltip
                                 contentStyle={{ borderRadius: '12px', fontSize: '12px' }}
                                 formatter={(value) => [
@@ -2764,8 +2804,10 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
                         <span className="font-mono-num font-bold">
                           {(goalAnalytics.allDaysMap.get(selectedCalendarDate) || 0).toLocaleString(
                             locale
-                          )}{' '}
-                          / {goalAnalytics.targetPerDay.toLocaleString(locale)} {selectedGoal.unit}
+                          )}
+                          {goalAnalytics.isDailyPeriodic
+                            ? ` / ${goalAnalytics.targetPerDay.toLocaleString(locale)} ${selectedGoal.unit}`
+                            : ` ${selectedGoal.unit} (${goalAnalytics.targetSummaryText})`}
                         </span>
                       </div>
                     )}

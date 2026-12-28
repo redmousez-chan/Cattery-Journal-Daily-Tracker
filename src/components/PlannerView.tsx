@@ -4091,7 +4091,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                             {isDone && (
                               <CheckCircle2 className="w-3.5 h-3.5 mt-0.5 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
                             )}
-                            <span className="leading-snug break-words">{g.actionPlanTitle || g.title}</span>
+                            <span className="leading-snug break-words">{g.title}</span>
                           </div>
                           <div className="text-xs font-mono-num text-[#5E6B63] dark:text-[#98A69D] flex flex-wrap items-center gap-1.5 mt-0.5">
                             <span>
@@ -4124,7 +4124,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                           if (num > 0 && isLockedDoneForDate) {
                             onActionToast?.(
                               isEn ? 'Completed today ✓' : 'บันทึกวันนี้แล้ว ✓',
-                              g.actionPlanTitle || g.title
+                              g.title
                             );
                             return;
                           }
@@ -4143,7 +4143,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                               : isEn
                               ? `Logged +${num} ${g.unit}`
                               : `บันทึก +${num} ${g.unit} แล้ว`,
-                            `${g.actionPlanTitle} · ${nextVal.toLocaleString(
+                            `${g.title} · ${nextVal.toLocaleString(
                               isEn ? 'en-US' : 'th-TH'
                             )}/${ps.periodTarget.toLocaleString(isEn ? 'en-US' : 'th-TH')} (${nextPct}%)`
                           );
@@ -4159,7 +4159,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                             onLogGoalProgress(g.id, -1, selectedDate);
                             onActionToast?.(
                               isEn ? `Adjusted -1 ${g.unit}` : `ปรับลด -1 ${g.unit} แล้ว`,
-                              g.actionPlanTitle || g.title
+                              g.title
                             );
                           }}
                           aria-label={isEn ? 'Undo (-1)' : 'ลดยอด 1 (-1)'}

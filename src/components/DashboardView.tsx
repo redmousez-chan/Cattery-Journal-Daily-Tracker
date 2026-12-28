@@ -900,27 +900,30 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const handleLogHabitAmount = (goal: Goal, rawAmount: number) => {
     const amount = Number.isFinite(rawAmount) && rawAmount !== 0 ? rawAmount : getOneTapHabitStep(goal);
     const prevToday = todayLog.goalProgress[goal.id] || 0;
-    const nextToday = Number(Math.max(0, prevToday + amount).toFixed(2));
-    const target = Math.max(1, goal.dailyTarget);
+    const prevDisplay = getGoalTodayDisplayProgress(goal, state.dailyLogs, todayKey);
+    const prevLogged = prevDisplay.logged;
+    const target = Math.max(1, prevDisplay.target);
+    const nextLogged = Number(Math.max(0, prevLogged + amount).toFixed(2));
+    const periodLabel = isEn ? prevDisplay.labelEn : prevDisplay.labelTh;
 
     // Negative adjustment (undo / fixing over-entry): subtract directly with ZERO fish/food rewards
     if (amount < 0) {
       if (prevToday <= 0 && goal.currentProgress <= 0) return;
       onLogGoalProgress(goal.id, amount);
       const adjustedText = `${amount.toLocaleString(locale)} ${goal.unit}`;
-      const totalText = `${nextToday.toLocaleString(locale)}/${target.toLocaleString(locale)} ${goal.unit}`;
+      const totalText = `${nextLogged.toLocaleString(locale)}/${target.toLocaleString(locale)} ${goal.unit}`;
       onActionToast?.(
         isEn
-          ? `Adjusted "${goal.actionPlanTitle || goal.title}" (${adjustedText})`
-          : `ปรับลดยอด "${goal.actionPlanTitle || goal.title}" (${adjustedText})`,
-        isEn ? `Today: ${totalText}` : `วันนี้: ${totalText}`
+          ? `Adjusted "${goal.title}" (${adjustedText})`
+          : `ปรับลดยอด "${goal.title}" (${adjustedText})`,
+        `${periodLabel}: ${totalText}`
       );
       return;
     }
 
     // Positive progress (amount > 0): calculate exact rewards matching useJournalStore
     const earnedFood = previewGoalFoodAward(state, goal, amount, todayKey);
-    const justCompletedTarget = prevToday < target && nextToday >= target;
+    const justCompletedTarget = prevLogged < target && nextLogged >= target;
 
     const linkedCat =
       state.cats.find((c) => !c.archivedRetired && !c.inHallOfFame && c.goalId === goal.id) ||
@@ -959,19 +962,19 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         : `น้อง${catDisplayName}ได้รับอาหาร +${earnedFood} หน่วย`;
     } else {
       catRewardText = isEn
-        ? `Daily goal complete! ${catDisplayName} is super proud of you`
-        : `ครบเป้าหมายวันนี้แล้ว! น้อง${catDisplayName}ภูมิใจในตัวคุณมาก`;
+        ? `Goal target complete! ${catDisplayName} is super proud of you`
+        : `ครบเป้าหมายรอบนี้แล้ว! น้อง${catDisplayName}ภูมิใจในตัวคุณมาก`;
     }
 
     const loggedText = `+${amount.toLocaleString(locale)} ${goal.unit}`;
-    const totalText = `${nextToday.toLocaleString(locale)}/${target.toLocaleString(locale)} ${goal.unit}`;
+    const totalText = `${nextLogged.toLocaleString(locale)}/${target.toLocaleString(locale)} ${goal.unit}`;
     const confirmId = heartSeq;
 
     if (!unlockedCat) {
       setHabitConfirm({
         id: confirmId,
         goalId: goal.id,
-        goalTitle: goal.actionPlanTitle || goal.title,
+        goalTitle: goal.title,
         loggedText,
         totalText,
         catRewardText,
@@ -992,8 +995,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
       onActionToast?.(
         isEn
-          ? `Saved ${goal.actionPlanTitle || goal.title} (${loggedText})`
-          : `บันทึก "${goal.actionPlanTitle || goal.title}" (${loggedText}) แล้ว`,
+          ? `Saved ${goal.title} (${loggedText})`
+          : `บันทึก "${goal.title}" (${loggedText}) แล้ว`,
         catRewardText
       );
     }
@@ -3702,14 +3705,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       🎯 {isEn ? 'Linked Goal' : 'เป้าหมายที่ดูแลอยู่'}
                     </div>
                     <div className="text-[17px] font-bold text-[#1A1A1A] dark:text-[#EDF2EE] leading-snug break-words">
-                      {linkedGoal.actionPlanTitle || linkedGoal.title}
+                      {linkedGoal.title}
                     </div>
                     <div className="flex items-center justify-between gap-2 text-[14px] text-[#5E6B63] dark:text-[#A4B3AA]">
                       <span className="font-mono-num tabular-nums">
                         {periodStatus
                           ? isEn
-                            ? `${periodStatus.periodLogged.toLocaleString()}/${periodStatus.periodTarget.toLocaleString()} ${linkedGoal.unit}`
-                            : `รอบนี้ ${periodStatus.periodLogged.toLocaleString()}/${periodStatus.periodTarget.toLocaleString()} ${linkedGoal.unit}`
+                            ? `${periodStatus.periodLogged.toLocaleString(locale)}/${periodStatus.periodTarget.toLocaleString(locale)} ${linkedGoal.unit}`
+                            : `รอบนี้ ${periodStatus.periodLogged.toLocaleString(locale)}/${periodStatus.periodTarget.toLocaleString(locale)} ${linkedGoal.unit}`
                           : ''}
                       </span>
                       <span className="font-mono-num tabular-nums font-bold text-[#2F6B4F] dark:text-[#7AC49D]">

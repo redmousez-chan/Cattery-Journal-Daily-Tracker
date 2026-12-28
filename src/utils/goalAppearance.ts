@@ -94,13 +94,37 @@ export function hexToRgba(hex: string, alpha: number): string {
 }
 
 /**
- * Returns CSS custom properties so any goal card or heatmap card automatically
- * adapts its pastel wash & dashed border in Pastel Stationery theme without touching Classic theme.
+ * Blends an accent hex color toward warm off-white (#F4F7F5) so text/borders stay legible
+ * on dark surfaces (#17211C / #131A17) in both Classic Dark and Pastel Stationery Dark modes.
+ */
+export function lightenHexForDarkMode(hex: string, mixRatio = 0.48): string {
+  const clean = isValidGoalAccentHex(hex) ? hex.trim() : '#2F6B4F';
+  const r = parseInt(clean.slice(1, 3), 16);
+  const g = parseInt(clean.slice(3, 5), 16);
+  const b = parseInt(clean.slice(5, 7), 16);
+  const blend = (channel: number, target: number) =>
+    Math.min(255, Math.max(0, Math.round(channel + (target - channel) * mixRatio)));
+  const nr = blend(r, 244).toString(16).padStart(2, '0');
+  const ng = blend(g, 247).toString(16).padStart(2, '0');
+  const nb = blend(b, 245).toString(16).padStart(2, '0');
+  return `#${nr}${ng}${nb}`;
+}
+
+/**
+ * Returns CSS custom properties so any goal card, badge, or heatmap card automatically
+ * adapts its pastel wash, dashed border, and dark-mode text contrast without touching Classic Light mode.
  */
 export function buildGoalColorVars(accentHex: string): Record<string, string> {
   const safe = isValidGoalAccentHex(accentHex) ? accentHex.trim() : '#2F6B4F';
+  const darkReadable = lightenHexForDarkMode(safe, 0.48);
   return {
     '--goal-accent': safe,
+    '--goal-accent-text': safe,
+    '--goal-accent-text-dark': darkReadable,
+    '--goal-accent-border': hexToRgba(safe, 0.72),
+    '--goal-accent-border-dark': hexToRgba(darkReadable, 0.78),
+    '--goal-accent-chip-bg': hexToRgba(safe, 0.13),
+    '--goal-accent-chip-bg-dark': hexToRgba(darkReadable, 0.18),
     '--goal-pastel-bg': hexToRgba(safe, 0.08),
     '--goal-pastel-bg-dark': hexToRgba(safe, 0.16),
     '--goal-pastel-border': hexToRgba(safe, 0.48),
@@ -227,7 +251,13 @@ export function suggestGoalAppearance(title: string): GoalSmartSuggestion | null
   return null;
 }
 
-export type HeatmapCellStatus = 'done' | 'partial' | 'rest' | 'empty';
+export type HeatmapCellStatus =
+  | 'done'
+  | 'partial'
+  | 'rest'
+  | 'empty'
+  | 'before_start'
+  | 'after_end';
 
 export interface HeatmapDayCell {
   dateKey: string;
@@ -241,7 +271,16 @@ export interface GoalHeatmapSummary {
   days: HeatmapDayCell[];
   doneDays: number;
   restDays: number;
+  activeDays: number;
   totalDays: number;
+}
+
+const ISO_DATE_PREFIX_RE = /^(\d{4}-\d{2}-\d{2})/;
+
+function extractDateKey(raw?: string | null): string | null {
+  if (!raw || typeof raw !== 'string') return null;
+  const match = raw.trim().match(ISO_DATE_PREFIX_RE);
+  return match ? match[1] : null;
 }
 
 /**
@@ -249,7 +288,9 @@ export interface GoalHeatmapSummary {
  * - `done`: met daily target (or logged > 0 on non-daily periodic/cumulative goals)
  * - `partial`: logged > 0 but below dailyTarget on daily multi-unit goals
  * - `rest`: user marked Rest Day on that date (gentle green dot, never looks like a failure)
- * - `empty`: no log
+ * - `empty`: active day within the goal's schedule with no log yet
+ * - `before_start`: before the goal's start date (not counted in activeDays denominator)
+ * - `after_end`: after the goal's target/ended date (not counted in activeDays denominator)
  */
 export function buildGoalHeatmapDays(
   goal: Goal,
@@ -271,9 +312,24 @@ export function buildGoalHeatmapDays(
     isDailyHabit ? Number(goal.periodTarget ?? goal.dailyTarget) || 1 : Number(goal.dailyTarget) || 1
   );
 
+  // Resolve goal start date (createdAt -> createdAtIso fallback), clamped to todayKey for timezone safety
+  const rawStartKey = extractDateKey(goal.createdAt) || extractDateKey(goal.createdAtIso);
+  const startDateKey = rawStartKey && rawStartKey > todayKey ? todayKey : rawStartKey;
+
+  // Resolve goal end date (targetDate; if tracking already ended earlier via completedAt, respect it)
+  const targetDateKey = extractDateKey(goal.targetDate);
+  const completedDateKey = goal.trackingEnded ? extractDateKey(goal.completedAt) : null;
+  const endDateKey =
+    completedDateKey && targetDateKey
+      ? completedDateKey < targetDateKey
+        ? completedDateKey
+        : targetDateKey
+      : completedDateKey || targetDateKey;
+
   const days: HeatmapDayCell[] = [];
   let doneDays = 0;
   let restDays = 0;
+  let activeDays = 0;
 
   for (let offset = rangeDays - 1; offset >= 0; offset--) {
     const d = new Date(baseDate.getTime());
@@ -283,25 +339,47 @@ export function buildGoalHeatmapDays(
     const logged = Number(log?.goalProgress?.[goal.id] || 0);
     const isRest = Boolean(log?.restDay);
 
+    const isBeforeStart = Boolean(startDateKey && dateKey < startDateKey);
+    const isAfterEnd = Boolean(endDateKey && dateKey > endDateKey);
+
     let status: HeatmapCellStatus = 'empty';
     if (isDailyHabit) {
       if (logged >= dayTarget) {
         status = 'done';
         doneDays += 1;
+        activeDays += 1;
       } else if (logged > 0) {
         status = 'partial';
+        activeDays += 1;
+      } else if (isBeforeStart) {
+        status = 'before_start';
+      } else if (isAfterEnd) {
+        status = 'after_end';
       } else if (isRest) {
         status = 'rest';
         restDays += 1;
+        activeDays += 1;
+      } else {
+        status = 'empty';
+        activeDays += 1;
       }
     } else {
       // Weekly / Monthly / Cumulative goals: any logged session on that day is a positive check-in
       if (logged > 0) {
         status = 'done';
         doneDays += 1;
+        activeDays += 1;
+      } else if (isBeforeStart) {
+        status = 'before_start';
+      } else if (isAfterEnd) {
+        status = 'after_end';
       } else if (isRest) {
         status = 'rest';
         restDays += 1;
+        activeDays += 1;
+      } else {
+        status = 'empty';
+        activeDays += 1;
       }
     }
 
@@ -318,6 +396,7 @@ export function buildGoalHeatmapDays(
     days,
     doneDays,
     restDays,
+    activeDays,
     totalDays: rangeDays,
   };
 }

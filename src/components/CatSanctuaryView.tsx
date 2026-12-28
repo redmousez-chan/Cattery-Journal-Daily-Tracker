@@ -9,6 +9,7 @@ import {
   countMembersRestingToday,
   getApprovedFamilyMembersStatus,
 } from '../utils/familyMemberStatus';
+import { buildGoalColorVars } from '../utils/goalAppearance';
 import {
   AlertTriangle,
   ArrowDown,
@@ -4170,13 +4171,10 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                           onClick={(e) => e.stopPropagation()}
                           className="w-full max-w-sm max-h-[88dvh] overflow-y-auto overscroll-contain rounded-3xl bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/15 shadow-2xl p-5 pb-safe space-y-4"
                         >
-                          <div className="flex items-center justify-between gap-2">
+                          <div data-no-elderly-wrap="true" className="flex items-center justify-between gap-2">
                             <span
-                              className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg text-[11px] font-bold"
-                              style={{
-                                color: dim.accentHex,
-                                backgroundColor: `${dim.accentHex}18`,
-                              }}
+                              className="goal-accent-chip inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg text-[11px] font-bold"
+                              style={buildGoalColorVars(dim.accentHex) as React.CSSProperties}
                             >
                               <span>{isEn ? dim.labelEn : `มิติ${dim.labelTh}`}</span>
                             </span>
@@ -4798,8 +4796,12 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                     <div className="flex items-start justify-between gap-2">
                       <div className="flex-1 min-w-0">
                         <span
-                          className="text-[11px] font-semibold"
-                          style={{ color: hofProfile.isSecret ? '#B47A16' : dim.accentHex }}
+                          className="goal-accent-text text-[11px] font-semibold"
+                          style={
+                            buildGoalColorVars(
+                              hofProfile.isSecret ? '#B47A16' : dim.accentHex
+                            ) as React.CSSProperties
+                          }
                         >
                           {hofProfile.isSecret
                             ? hofProfile.specialBadgeLabel
@@ -7340,28 +7342,35 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
             <div className="shrink-0 px-5 sm:px-6 pt-4 pb-3 border-b border-black/8 dark:border-white/10 space-y-2.5">
               <div className="w-10 h-1.5 rounded-full bg-black/15 dark:bg-white/20 mx-auto sm:hidden" />
 
-              <div className="flex items-center justify-between gap-2">
+              <div data-no-elderly-wrap="true" className="flex items-center justify-between gap-2">
                 <h2 className="flex-1 min-w-0 text-base sm:text-lg font-semibold flex items-center gap-2">
                   <ShoppingBag className="w-4 h-4 text-[#B5721A] dark:text-[#F0B45A] shrink-0" />
                   <span className="truncate">{isEn ? 'Shop & Home Decor' : 'ร้านค้า & ของแต่งบ้าน'}</span>
                 </h2>
-                <div className="inline-flex items-center gap-1.5 shrink-0">
-                  <div className="inline-flex items-center gap-1 text-xs font-mono-num font-semibold text-[#9A6012] dark:text-[#F0B45A] bg-[#FFF6E6] dark:bg-[#2B2314] border border-[#D99B38]/35 px-2.5 py-1.5 rounded-xl whitespace-nowrap">
+                <div data-no-elderly-wrap="true" className="inline-flex items-center gap-1.5 shrink-0">
+                  <div
+                    data-senior-keep-size="true"
+                    className="inline-flex items-center gap-1 text-xs font-mono-num font-semibold text-[#9A6012] dark:text-[#F0B45A] bg-[#FFF6E6] dark:bg-[#2B2314] border border-[#D99B38]/35 px-2.5 py-1.5 rounded-xl whitespace-nowrap"
+                  >
                     <Coins className="w-3.5 h-3.5 shrink-0" />
-                    <span>{availableMilestoneCoins.toLocaleString(locale)}</span>
+                    <span data-senior-keep-size="true">{availableMilestoneCoins.toLocaleString(locale)}</span>
                   </div>
                   {onOpenRewardHistory && (
                     <button
                       type="button"
+                      data-elderly-compact="true"
+                      data-senior-keep-size="true"
                       onClick={() => onOpenRewardHistory('coins')}
+                      aria-label={isEn ? 'Coin & Treat History' : 'ประวัติเหรียญและขนมแมว'}
                       className="min-h-[34px] px-2.5 rounded-xl bg-[#F4F8F5] dark:bg-[#1A2B22] border border-[#CFE2D6] dark:border-[#2C4637] text-[#23593E] dark:text-[#86CEA6] hover:bg-[#E7F3EC] dark:hover:bg-[#21362A] text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors"
                     >
                       <History className="w-3 h-3 shrink-0" />
-                      <span>{isEn ? 'History →' : 'ดูประวัติ →'}</span>
+                      <span data-senior-keep-size="true">{isEn ? 'History' : 'ประวัติ'}</span>
                     </button>
                   )}
                   <button
                     type="button"
+                    data-elderly-compact="true"
                     onClick={() => {
                       setShowShopModal(false);
                       setSelectedShopItemId(null);

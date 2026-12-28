@@ -238,6 +238,34 @@
   border-color: var(--goal-pastel-border-dark, var(--pastel-goals-border));
 }
 
+/* Dark-mode-safe accent text, badges, and outline buttons (Classic & Pastel Stationery) */
+.goal-accent-text {
+  color: var(--goal-accent-text, var(--accent));
+}
+:root.dark .goal-accent-text {
+  color: var(--goal-accent-text-dark, var(--accent-dark-text));
+}
+
+.goal-accent-chip {
+  background-color: var(--goal-accent-chip-bg, var(--accent-soft));
+  color: var(--goal-accent-text, var(--accent));
+}
+:root.dark .goal-accent-chip {
+  background-color: var(--goal-accent-chip-bg-dark, var(--accent-soft));
+  color: var(--goal-accent-text-dark, var(--accent-dark-text));
+}
+
+.goal-accent-outline-btn {
+  background-color: var(--goal-accent-chip-bg, var(--accent-soft));
+  border: 2px solid var(--goal-accent-border, var(--accent-border));
+  color: var(--goal-accent-text, var(--accent));
+}
+:root.dark .goal-accent-outline-btn {
+  background-color: var(--goal-accent-chip-bg-dark, var(--accent-soft));
+  border-color: var(--goal-accent-border-dark, var(--accent-dark-text));
+  color: var(--goal-accent-text-dark, var(--accent-dark-text));
+}
+
 /* ไดอารี่ (Diary) = ม่วงอ่อน */
 :root[data-theme="pastel"] #widget-todayJournal > section,
 :root[data-theme="pastel"] [data-pastel-card="diary"],
@@ -1569,6 +1597,38 @@
   width: 100% !important;
   white-space: normal !important;
   min-height: 58px !important;
+}
+
+/* Stack dense 2-column summary cards to 1 column in Senior Mode on narrow screens */
+@media (max-width: 520px) {
+  :root[data-ui-mode="senior"] [data-senior-stack="true"] {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+}
+
+/* Prevent 3-column tab bars from clipping labels in Senior Mode */
+:root[data-ui-mode="senior"] [data-senior-hscroll="true"] {
+  display: flex !important;
+  flex-wrap: nowrap !important;
+  overflow-x: auto !important;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+:root[data-ui-mode="senior"] [data-senior-hscroll="true"]::-webkit-scrollbar {
+  display: none;
+}
+:root[data-ui-mode="senior"] [data-senior-hscroll="true"] > button {
+  flex: 1 0 auto !important;
+  padding-left: 0.75rem !important;
+  padding-right: 0.75rem !important;
+}
+
+/* Allow compact filter + switcher rows to wrap cleanly only in Senior Mode on narrow screens */
+@media (max-width: 480px) {
+  :root[data-ui-mode="senior"] [data-senior-filter-wrap="true"] {
+    flex-wrap: wrap !important;
+    row-gap: 0.5rem !important;
+  }
 }
 
 /* Reduce 3-column icon grids (More Hub, Home Quick Shortcuts) to roomy 2 columns in Senior Mode */

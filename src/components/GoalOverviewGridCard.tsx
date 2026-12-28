@@ -127,6 +127,8 @@ export const GoalOverviewGridCard: React.FC<GoalOverviewGridCardProps> = ({
             }
             className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 transition-transform active:scale-95 ${
               isLockedDoneToday ? 'cursor-default' : 'cursor-pointer'
+            } ${
+              isLockedDoneToday || periodStatus.isComplete ? '' : 'goal-accent-outline-btn'
             }`}
             style={
               isLockedDoneToday || periodStatus.isComplete
@@ -134,11 +136,7 @@ export const GoalOverviewGridCard: React.FC<GoalOverviewGridCardProps> = ({
                     backgroundColor: accentHex,
                     color: '#FFFFFF',
                   }
-                : {
-                    backgroundColor: hexToRgba(accentHex, 0.1),
-                    border: `2px solid ${hexToRgba(accentHex, 0.72)}`,
-                    color: accentHex,
-                  }
+                : undefined
             }
           >
             {isLockedDoneToday || periodStatus.isComplete ? (
@@ -167,18 +165,18 @@ export const GoalOverviewGridCard: React.FC<GoalOverviewGridCardProps> = ({
           </div>
 
           <span
-            className="px-2 py-0.5 rounded-lg text-[11px] font-mono-num font-bold whitespace-nowrap shrink-0"
-            style={{
-              backgroundColor: hexToRgba(accentHex, 0.13),
-              color: accentHex,
-            }}
+            className="goal-accent-chip px-2 py-0.5 rounded-lg text-[11px] font-mono-num font-bold whitespace-nowrap shrink-0"
             title={
-              isEn
-                ? `${heatmap.doneDays} completed days out of last ${heatmap.totalDays} days`
-                : `ทำสำเร็จ ${heatmap.doneDays} จาก ${heatmap.totalDays} วันล่าสุด`
+              heatmap.activeDays < heatmap.totalDays
+                ? isEn
+                  ? `${heatmap.doneDays} completed out of ${heatmap.activeDays} active days (within last ${heatmap.totalDays} days)`
+                  : `ทำสำเร็จ ${heatmap.doneDays} จาก ${heatmap.activeDays} วันในช่วงเป้าหมาย (มุมมอง ${heatmap.totalDays} วันล่าสุด)`
+                : isEn
+                ? `${heatmap.doneDays} completed days out of last ${heatmap.activeDays} days`
+                : `ทำสำเร็จ ${heatmap.doneDays} จาก ${heatmap.activeDays} วันล่าสุด`
             }
           >
-            {heatmap.doneDays}/{heatmap.totalDays} {isEn ? 'd' : 'วัน'}
+            {heatmap.doneDays}/{heatmap.activeDays} {isEn ? 'd' : 'วัน'}
           </span>
         </div>
       </div>
@@ -194,6 +192,7 @@ export const GoalOverviewGridCard: React.FC<GoalOverviewGridCardProps> = ({
         }
       >
         {heatmap.days.map((cell) => {
+          const isOutOfRange = cell.status === 'before_start' || cell.status === 'after_end';
           const cellLabel =
             cell.status === 'done'
               ? isEn
@@ -207,19 +206,30 @@ export const GoalOverviewGridCard: React.FC<GoalOverviewGridCardProps> = ({
               ? isEn
                 ? `${cell.dateKey}: Rest Day`
                 : `${cell.dateKey}: วันพักใจ`
+              : cell.status === 'before_start'
+              ? isEn
+                ? `${cell.dateKey}: Goal not started yet`
+                : `${cell.dateKey}: ยังไม่เริ่มเป้าหมาย`
+              : cell.status === 'after_end'
+              ? isEn
+                ? `${cell.dateKey}: Goal period ended`
+                : `${cell.dateKey}: หมดระยะเวลาแล้ว`
               : isEn
               ? `${cell.dateKey}: Not logged`
-              : `${cell.dateKey}: ยังไม่ได้ทำ`;
+              : `${cell.dateKey}: ยังไม่ทำ`;
 
           return (
             <div
               key={cell.dateKey}
               title={cellLabel}
+              aria-label={cellLabel}
               className={`aspect-square rounded-[5px] sm:rounded-[6px] flex items-center justify-center transition-transform ${
                 cell.status === 'rest'
                   ? 'bg-[#DFF2E6] dark:bg-[#1E3B2B]'
                   : cell.status === 'empty'
-                  ? 'bg-black/[0.06] dark:bg-white/[0.08]'
+                  ? 'bg-black/[0.09] dark:bg-white/[0.13]'
+                  : isOutOfRange
+                  ? 'bg-stone-200/35 dark:bg-white/[0.03] border border-dashed border-black/[0.08] dark:border-white/[0.07] opacity-35'
                   : ''
               } ${
                 cell.isToday
