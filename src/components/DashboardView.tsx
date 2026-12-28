@@ -1523,6 +1523,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           {/* 2. Minimal 3-Second Mood Check-In */}
           <section
             ref={restMoodSectionRef}
+            data-pastel-card="mood"
             className="rounded-3xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 p-4 sm:p-5 space-y-3 scroll-mt-20"
           >
             <div className="flex items-center justify-between gap-2">
@@ -2821,6 +2822,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               {/* Row 1: Today's Mood Status */}
               <button
                 type="button"
+                data-pastel-card="mood"
                 onClick={() =>
                   onOpenMoodModal
                     ? onOpenMoodModal()
@@ -2867,6 +2869,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               {/* Row 2: Today's Expense Status */}
               <button
                 type="button"
+                data-pastel-card="finance"
                 onClick={() =>
                   onOpenQuickTransaction
                     ? onOpenQuickTransaction()

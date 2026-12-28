@@ -58,12 +58,26 @@ export interface MoreHubViewProps {
   onCustomizeHome?: () => void;
 }
 
+type MorePastelTone =
+  | 'diary'
+  | 'amber'
+  | 'mint'
+  | 'sky'
+  | 'goals'
+  | 'finance'
+  | 'mood'
+  | 'health'
+  | 'indigo'
+  | 'cream'
+  | 'stone';
+
 interface FeatureTile {
   id: string;
   labelTh: string;
   labelEn: string;
   icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
   iconBoxClass: string;
+  pastelTone: MorePastelTone;
   badgeText?: string;
   onClick: () => void;
 }
@@ -119,6 +133,7 @@ export const MoreHubView: React.FC<MoreHubViewProps> = ({
           icon: BookOpen,
           iconBoxClass:
             'bg-[#EAF4EE] text-[#2F6B4F] dark:bg-[#193024] dark:text-[#7AC49D]',
+          pastelTone: 'diary',
           onClick: onOpenDiary,
         },
         {
@@ -128,6 +143,7 @@ export const MoreHubView: React.FC<MoreHubViewProps> = ({
           icon: ShoppingCart,
           iconBoxClass:
             'bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300',
+          pastelTone: 'amber',
           onClick: onOpenShoppingList,
         },
         {
@@ -137,6 +153,7 @@ export const MoreHubView: React.FC<MoreHubViewProps> = ({
           icon: CheckSquare,
           iconBoxClass:
             'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300',
+          pastelTone: 'mint',
           onClick: onOpenTodoList,
         },
         {
@@ -146,6 +163,7 @@ export const MoreHubView: React.FC<MoreHubViewProps> = ({
           icon: CalendarClock,
           iconBoxClass:
             'bg-sky-50 text-sky-700 dark:bg-sky-950/50 dark:text-sky-300',
+          pastelTone: 'sky',
           onClick: onOpenAppointments,
         },
         {
@@ -155,6 +173,7 @@ export const MoreHubView: React.FC<MoreHubViewProps> = ({
           icon: FolderKanban,
           iconBoxClass:
             'bg-teal-50 text-teal-700 dark:bg-teal-950/50 dark:text-teal-300',
+          pastelTone: 'goals',
           onClick: onOpenCollections,
         },
         {
@@ -164,6 +183,7 @@ export const MoreHubView: React.FC<MoreHubViewProps> = ({
           icon: Wallet,
           iconBoxClass:
             'bg-[#F7EDF4] text-[#8E4A7D] dark:bg-[#2C1A28] dark:text-[#E2A8D3]',
+          pastelTone: 'finance',
           onClick: onOpenFinance,
         },
         {
@@ -173,6 +193,7 @@ export const MoreHubView: React.FC<MoreHubViewProps> = ({
           icon: Smile,
           iconBoxClass:
             'bg-[#FFF1EA] text-[#C26D27] dark:bg-[#2E1E14] dark:text-[#F0B47A]',
+          pastelTone: 'mood',
           onClick: onOpenMood,
         },
         ...(showPeriodTile && onOpenPeriod
@@ -184,6 +205,7 @@ export const MoreHubView: React.FC<MoreHubViewProps> = ({
                 icon: Flower2,
                 iconBoxClass:
                   'bg-[#FFF0F5] text-[#C4557A] dark:bg-[#2A1820] dark:text-[#F095B4]',
+                pastelTone: 'health' as MorePastelTone,
                 onClick: onOpenPeriod,
               },
             ]
@@ -195,6 +217,7 @@ export const MoreHubView: React.FC<MoreHubViewProps> = ({
           icon: HeartPulse,
           iconBoxClass:
             'bg-rose-50 text-rose-600 dark:bg-rose-950/45 dark:text-rose-300',
+          pastelTone: 'health',
           onClick: onOpenHealth,
         },
       ],
@@ -211,6 +234,7 @@ export const MoreHubView: React.FC<MoreHubViewProps> = ({
           icon: Sparkles,
           iconBoxClass:
             'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/50 dark:text-indigo-300',
+          pastelTone: 'indigo',
           onClick: onOpenTarot,
         },
         {
@@ -220,6 +244,7 @@ export const MoreHubView: React.FC<MoreHubViewProps> = ({
           icon: Palette,
           iconBoxClass:
             'bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300',
+          pastelTone: 'amber',
           onClick: onOpenLuckyColors,
         },
         {
@@ -229,6 +254,7 @@ export const MoreHubView: React.FC<MoreHubViewProps> = ({
           icon: MessageCircleHeart,
           iconBoxClass:
             'bg-[#FFF3E8] text-[#B85D38] dark:bg-[#2F1E18] dark:text-[#F2B397]',
+          pastelTone: 'mood',
           onClick: onOpenSister,
         },
       ],
@@ -245,6 +271,7 @@ export const MoreHubView: React.FC<MoreHubViewProps> = ({
           icon: Target,
           iconBoxClass:
             'bg-[#EAF4EE] text-[#2F6B4F] dark:bg-[#193024] dark:text-[#7AC49D]',
+          pastelTone: 'goals',
           onClick: onOpenGoals,
         },
         {
@@ -254,6 +281,7 @@ export const MoreHubView: React.FC<MoreHubViewProps> = ({
           icon: BarChart3,
           iconBoxClass:
             'bg-sky-50 text-sky-700 dark:bg-sky-950/50 dark:text-sky-300',
+          pastelTone: 'sky',
           onClick: onOpenStats,
         },
         {
@@ -263,6 +291,7 @@ export const MoreHubView: React.FC<MoreHubViewProps> = ({
           icon: Cat,
           iconBoxClass:
             'bg-[#F9EFE4] text-[#9A5A2B] dark:bg-[#2B1F16] dark:text-[#E8B88A]',
+          pastelTone: 'cream',
           onClick: onOpenCatHouse,
         },
         ...(onOpenFamilySpace
@@ -274,6 +303,7 @@ export const MoreHubView: React.FC<MoreHubViewProps> = ({
                 icon: Home,
                 iconBoxClass:
                   'bg-rose-50 text-rose-600 dark:bg-rose-950/45 dark:text-rose-300',
+                pastelTone: 'health' as MorePastelTone,
                 badgeText: familyRestingCount > 0 ? `🍃 ${familyRestingCount}` : undefined,
                 onClick: onOpenFamilySpace,
               },
@@ -286,6 +316,7 @@ export const MoreHubView: React.FC<MoreHubViewProps> = ({
           icon: BookMarked,
           iconBoxClass:
             'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300',
+          pastelTone: 'finance',
           onClick: onOpenCatBreeds,
         },
         {
@@ -295,6 +326,7 @@ export const MoreHubView: React.FC<MoreHubViewProps> = ({
           icon: Settings,
           iconBoxClass:
             'bg-stone-100 text-stone-700 dark:bg-white/10 dark:text-stone-200',
+          pastelTone: 'stone',
           onClick: onOpenSettings,
         },
         ...(onOpenPageTipsGuide
@@ -306,6 +338,7 @@ export const MoreHubView: React.FC<MoreHubViewProps> = ({
                 icon: HelpCircle,
                 iconBoxClass:
                   'bg-[#EAF4EE] text-[#2F6B4F] dark:bg-[#193024] dark:text-[#7AC49D]',
+                pastelTone: 'mint' as MorePastelTone,
                 onClick: onOpenPageTipsGuide,
               },
             ]
@@ -315,7 +348,7 @@ export const MoreHubView: React.FC<MoreHubViewProps> = ({
   ];
 
   return (
-    <div className="space-y-6 pb-6">
+    <div className="space-y-6 pb-24">
       {/* First-Time Contextual Tip Banner (More) */}
       <PageTipBanner tipId="more" language={language} />
 
@@ -328,6 +361,7 @@ export const MoreHubView: React.FC<MoreHubViewProps> = ({
         {onCustomizeHome && (
           <button
             type="button"
+            data-more-pastel-btn="true"
             onClick={onCustomizeHome}
             className="min-h-[44px] px-3.5 rounded-2xl bg-white dark:bg-[#17211C] border border-black/12 dark:border-white/15 hover:border-[#2F6B4F] text-[15px] font-semibold text-[#1A1A1A] dark:text-[#EDF2EE] inline-flex items-center gap-2 transition-colors whitespace-nowrap shrink-0"
           >
@@ -340,6 +374,7 @@ export const MoreHubView: React.FC<MoreHubViewProps> = ({
       {/* Prominent Top Search Bar for Notes, #Tags, and History */}
       <button
         type="button"
+        data-more-pastel-search="true"
         onClick={onOpenSearch}
         className="w-full min-h-[58px] px-4 py-3.5 rounded-2xl bg-white dark:bg-[#17211C] border-2 border-[#2F6B4F]/25 dark:border-[#7AC49D]/30 hover:border-[#2F6B4F] dark:hover:border-[#7AC49D] shadow-2xs flex items-center gap-3 text-left transition-all active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2F6B4F]"
       >
@@ -369,10 +404,12 @@ export const MoreHubView: React.FC<MoreHubViewProps> = ({
                 <button
                   key={item.id}
                   type="button"
+                  data-more-pastel={item.pastelTone}
                   onClick={item.onClick}
                   className="group min-h-[120px] sm:min-h-[138px] min-w-0 rounded-2xl bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/12 hover:border-[#2F6B4F] dark:hover:border-[#7AC49D] hover:shadow-sm active:scale-[0.98] px-1.5 py-3 sm:px-2.5 sm:py-4 flex flex-col items-center justify-center gap-2 text-center transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2F6B4F]"
                 >
                   <span
+                    data-more-icon-box="true"
                     className={`relative w-12 h-12 sm:w-14 sm:h-14 rounded-2xl flex items-center justify-center shrink-0 transition-transform duration-150 group-hover:scale-105 ${item.iconBoxClass}`}
                   >
                     <Icon className="w-6 h-6 sm:w-7 sm:h-7" strokeWidth={2} />

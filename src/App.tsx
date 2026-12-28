@@ -48,6 +48,12 @@ import {
 } from './data/dimensions';
 import { getLogicalTodayKey } from './utils/logicalDate';
 import { recordFeatureUsage } from './utils/featureShortcuts';
+import {
+  applyThemePresetToDocument,
+  readStoredThemePreset,
+  saveStoredThemePreset,
+  type AppThemePreset,
+} from './utils/themePreset';
 import { getT } from './data/i18n';
 import {
   applyNativePlatformClasses,
@@ -451,6 +457,17 @@ export default function App() {
 
   const [activeTab, setActiveTab] = useState<MainTab>('dashboard');
   const [customizeMode, setCustomizeMode] = useState(false);
+  const [themePreset, setThemePreset] = useState<AppThemePreset>(() => readStoredThemePreset());
+
+  useEffect(() => {
+    applyThemePresetToDocument(themePreset);
+  }, [themePreset]);
+
+  const handleSetThemePreset = useCallback((nextPreset: AppThemePreset) => {
+    setThemePreset(nextPreset);
+    saveStoredThemePreset(nextPreset);
+    applyThemePresetToDocument(nextPreset);
+  }, []);
   const hasBiometricLock = Boolean(
     state?.privacy?.biometricEnabled && state?.privacy?.biometricCredentialId
   );
@@ -5730,6 +5747,7 @@ export default function App() {
 
         {activeTab === 'goals' && (
           <ErrorBoundary variant="section" language={state.language} sectionLabel={isEn ? 'Goals & Insights' : 'เป้าหมายและสถิติ'}>
+          <div data-pastel-section="goals">
           <GoalsView
             state={state}
             goals={state.goals}
@@ -5826,6 +5844,7 @@ export default function App() {
             isPro={isPro}
             onRequestPro={openProPaywall}
           />
+          </div>
           </ErrorBoundary>
         )}
 
@@ -6468,267 +6487,452 @@ export default function App() {
         />
       )}
 
-      {/* Notebook-Style Pastel Dashed-Border + Quick Action Sheet */}
-      {fabOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={isEn ? 'Quick Add Menu' : 'เมนูเพิ่มรายการด่วน'}
-          className="fixed inset-x-0 bottom-0 sm:inset-auto sm:bottom-24 sm:right-6 z-[46] w-full sm:w-[376px] max-h-[88dvh] flex flex-col overflow-hidden rounded-t-3xl sm:rounded-3xl bg-[#FAF8F4] dark:bg-[#161E1A] border-t sm:border border-[#E5DEC9] dark:border-[#2C3A33] shadow-2xl"
-        >
-          {/* Compact Shrink-0 Sheet Header */}
-          <div className="shrink-0 px-4 pt-2.5 pb-2.5 border-b border-dashed border-[#DDD5C4] dark:border-white/10">
-            <div className="w-10 h-1 rounded-full bg-black/15 dark:bg-white/20 mx-auto mb-2 sm:hidden" />
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 min-w-0">
-                <span className="w-7 h-7 rounded-xl bg-[#EAF4EE] dark:bg-[#1E3328] text-[#2F6B4F] dark:text-[#86CEA6] flex items-center justify-center shrink-0">
-                  <Sparkles className="w-4 h-4" />
-                </span>
-                <div className="min-w-0">
-                  <h3 className="text-sm font-bold text-[#1A2620] dark:text-[#EDF2EE] leading-tight truncate">
-                    {isEn ? 'What would you like to jot?' : 'อยากจดเรื่องไหนดีวันนี้?'}
-                  </h3>
-                  <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] leading-tight">
-                    {isEn ? 'Pick a notebook card below' : 'เลือกการ์ดสมุดโน้ตที่ต้องการได้เลย'}
-                  </p>
+      {/* Adaptive + Quick Action Sheet (Classic solid accent-matched vs Pastel Stationery dashed cards) */}
+      {fabOpen && (() => {
+        const isPastelPreset = themePreset === 'pastel';
+        const isLargeFontSheet =
+          state.fontSize === 'large' ||
+          state.fontSize === 'xlarge' ||
+          state.fontSize === 'xxlarge' ||
+          state.fontSize === 'elderly';
+        const cardGridClass = isLargeFontSheet ? 'grid grid-cols-1 gap-2.5' : 'grid grid-cols-2 gap-2.5';
+        const categoryCardLayoutClass = isLargeFontSheet
+          ? 'min-h-[64px] px-3.5 py-3 flex items-center gap-3'
+          : 'min-h-[84px] p-3 flex flex-col items-start justify-between gap-2';
+        const featuredCardLayoutClass = isLargeFontSheet
+          ? 'min-h-[68px] px-3.5 py-3 flex items-center gap-3'
+          : 'min-h-[86px] p-3 flex flex-col items-start justify-between gap-2';
+
+        const classicCardSurface =
+          'bg-white dark:bg-[#1B2420] border border-solid border-black/10 dark:border-white/12 hover:border-[var(--accent)] shadow-2xs';
+        const classicIconWrap =
+          'bg-[var(--accent-soft)] text-[var(--accent)] dark:text-[var(--accent-dark-text)]';
+        const classicTitleText = 'text-[#1A2620] dark:text-[#EDF2EE]';
+        const classicSubText = 'text-[#5E6B63] dark:text-[#98A69D]';
+
+        return (
+          <div
+            role="dialog"
+            aria-modal="true"
+            data-quick-action-sheet="true"
+            aria-label={isEn ? 'Quick Add Menu' : 'เมนูเพิ่มรายการด่วน'}
+            className={`fixed inset-x-0 bottom-0 sm:inset-auto sm:bottom-24 sm:right-6 z-[46] w-full sm:w-[390px] max-h-[88dvh] flex flex-col overflow-hidden rounded-t-3xl sm:rounded-3xl bg-[#FAF8F4] dark:bg-[#161E1A] shadow-2xl ${
+              isPastelPreset
+                ? 'border-t sm:border border-[#E5DEC9] dark:border-[#2C3A33]'
+                : 'border-t sm:border border-black/10 dark:border-white/12'
+            }`}
+          >
+            {/* Compact Shrink-0 Sheet Header — Close × stays pinned top-right even in large/elderly font mode */}
+            <div
+              className={`shrink-0 px-4 pt-2.5 pb-2.5 border-b ${
+                isPastelPreset
+                  ? 'border-dashed border-[#DDD5C4] dark:border-white/10'
+                  : 'border-solid border-black/8 dark:border-white/10'
+              }`}
+            >
+              <div className="w-10 h-1 rounded-full bg-black/15 dark:bg-white/20 mx-auto mb-2 sm:hidden" />
+              <div
+                data-no-elderly-wrap="true"
+                data-quick-action-header="true"
+                className="flex items-start justify-between gap-2"
+              >
+                <div
+                  data-no-elderly-wrap="true"
+                  className="flex items-start gap-2.5 min-w-0 flex-1"
+                >
+                  <span className="w-8 h-8 rounded-xl bg-[var(--accent-soft)] text-[var(--accent)] dark:text-[var(--accent-dark-text)] flex items-center justify-center shrink-0 mt-0.5">
+                    <Sparkles className="w-4 h-4" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <h3 className="text-sm font-bold text-[#1A2620] dark:text-[#EDF2EE] leading-snug break-words">
+                      {isEn ? 'What would you like to jot?' : 'อยากจดเรื่องไหนดีวันนี้?'}
+                    </h3>
+                    <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] leading-snug break-words mt-0.5">
+                      {isPastelPreset
+                        ? isEn
+                          ? 'Pick a pastel notebook card below'
+                          : 'เลือกการ์ดสมุดโน้ตที่ต้องการได้เลย'
+                        : isEn
+                        ? 'Choose a quick action below'
+                        : 'เลือกรายการที่ต้องการบันทึกได้เลย'}
+                    </p>
+                  </div>
                 </div>
+                <button
+                  type="button"
+                  data-elderly-compact="true"
+                  onClick={() => setFabOpen(false)}
+                  aria-label={isEn ? 'Close quick actions' : 'ปิดเมนูเพิ่มรายการ'}
+                  className="w-9 h-9 rounded-xl bg-black/5 dark:bg-white/8 text-[#5E6B63] dark:text-[#A9B7AE] hover:text-[#1A2620] dark:hover:text-white flex items-center justify-center transition-colors shrink-0"
+                >
+                  <X className="w-4 h-4" />
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={() => setFabOpen(false)}
-                aria-label={isEn ? 'Close quick actions' : 'ปิดเมนูเพิ่มรายการ'}
-                className="w-8 h-8 rounded-xl bg-black/5 dark:bg-white/8 text-[#5E6B63] dark:text-[#A9B7AE] hover:text-[#1A2620] dark:hover:text-white flex items-center justify-center transition-colors shrink-0"
-              >
-                <X className="w-4 h-4" />
-              </button>
             </div>
-          </div>
 
-          {/* Scrollable Body with Pastel Dashed-Border Category Cards */}
-          <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 pt-3 pb-safe space-y-3">
-            <div className="grid grid-cols-2 gap-2.5">
-              {/* 1. บันทึกอารมณ์ */}
-              <button
-                type="button"
-                onClick={() => {
-                  setFabOpen(false);
-                  recordFeatureUsage('mood');
-                  setMoodModalOpen(true);
-                }}
-                className="min-h-[68px] p-3 rounded-2xl bg-[#FFF4EC] dark:bg-[#2A2018] border-2 border-dashed border-[#EEBA8F] dark:border-[#7B563A] hover:border-[#D98D52] active:scale-[0.98] transition-all flex items-center gap-2.5 text-left shadow-2xs"
-              >
-                <span className="w-9 h-9 rounded-xl bg-white/85 dark:bg-[#3A2B1F] text-[#C26D27] dark:text-[#F0B47A] flex items-center justify-center shrink-0 shadow-2xs">
-                  <Smile className="w-4 h-4" />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block text-xs sm:text-[13px] font-bold text-[#4A2F1B] dark:text-[#F6E6D8] leading-snug break-words">
-                    {isEn ? 'Log Mood' : 'บันทึกอารมณ์'}
+            {/* Scrollable Body with Adaptive Category Cards */}
+            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 pt-3 pb-safe space-y-3">
+              <div className={cardGridClass}>
+                {/* 1. บันทึกอารมณ์ */}
+                <button
+                  type="button"
+                  data-no-elderly-wrap="true"
+                  onClick={() => {
+                    setFabOpen(false);
+                    recordFeatureUsage('mood');
+                    setMoodModalOpen(true);
+                  }}
+                  className={`${categoryCardLayoutClass} rounded-2xl active:scale-[0.98] transition-all text-left ${
+                    isPastelPreset
+                      ? 'bg-[#FFF4EC] dark:bg-[#2A2018] border-2 border-dashed border-[#EEBA8F] dark:border-[#7B563A] hover:border-[#D98D52] shadow-2xs'
+                      : classicCardSurface
+                  }`}
+                >
+                  <span
+                    className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 shadow-2xs ${
+                      isPastelPreset
+                        ? 'bg-white/85 dark:bg-[#3A2B1F] text-[#C26D27] dark:text-[#F0B47A]'
+                        : classicIconWrap
+                    }`}
+                  >
+                    <Smile className="w-4 h-4" />
                   </span>
-                  <span className="block text-[10px] text-[#8A6142] dark:text-[#CFA98A] leading-tight mt-0.5">
-                    {isEn ? 'Check in feeling' : 'เช็กอินใจวันนี้'}
+                  <span className="min-w-0 flex-1 w-full">
+                    <span
+                      className={`block text-xs sm:text-[13px] font-bold leading-snug break-words ${
+                        isPastelPreset ? 'text-[#4A2F1B] dark:text-[#F6E6D8]' : classicTitleText
+                      }`}
+                    >
+                      {isEn ? 'Log Mood' : 'บันทึกอารมณ์'}
+                    </span>
+                    <span
+                      className={`block text-[10px] leading-snug mt-0.5 break-words ${
+                        isPastelPreset ? 'text-[#8A6142] dark:text-[#CFA98A]' : classicSubText
+                      }`}
+                    >
+                      {isEn ? 'Check in feeling' : 'เช็กอินใจวันนี้'}
+                    </span>
                   </span>
-                </span>
-              </button>
+                </button>
 
-              {/* 2. การเงิน */}
-              <button
-                type="button"
-                onClick={() => {
-                  setFabOpen(false);
-                  recordFeatureUsage('finance');
-                  setQuickTxContext({});
-                  setQuickTxOpen(true);
-                }}
-                className="min-h-[68px] p-3 rounded-2xl bg-[#EEFAF3] dark:bg-[#182920] border-2 border-dashed border-[#99D2B1] dark:border-[#376A4E] hover:border-[#2F6B4F] active:scale-[0.98] transition-all flex items-center gap-2.5 text-left shadow-2xs"
-              >
-                <span className="w-9 h-9 rounded-xl bg-white/85 dark:bg-[#223B2D] text-[#22704D] dark:text-[#7AD0A1] flex items-center justify-center shrink-0 shadow-2xs">
-                  <Wallet className="w-4 h-4" />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block text-xs sm:text-[13px] font-bold text-[#1B3A2A] dark:text-[#E1F3E8] leading-snug break-words">
-                    {isEn ? 'Finance' : 'การเงิน'}
+                {/* 2. การเงิน */}
+                <button
+                  type="button"
+                  data-no-elderly-wrap="true"
+                  onClick={() => {
+                    setFabOpen(false);
+                    recordFeatureUsage('finance');
+                    setQuickTxContext({});
+                    setQuickTxOpen(true);
+                  }}
+                  className={`${categoryCardLayoutClass} rounded-2xl active:scale-[0.98] transition-all text-left ${
+                    isPastelPreset
+                      ? 'bg-[#EEFAF3] dark:bg-[#182920] border-2 border-dashed border-[#99D2B1] dark:border-[#376A4E] hover:border-[#2F6B4F] shadow-2xs'
+                      : classicCardSurface
+                  }`}
+                >
+                  <span
+                    className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 shadow-2xs ${
+                      isPastelPreset
+                        ? 'bg-white/85 dark:bg-[#223B2D] text-[#22704D] dark:text-[#7AD0A1]'
+                        : classicIconWrap
+                    }`}
+                  >
+                    <Wallet className="w-4 h-4" />
                   </span>
-                  <span className="block text-[10px] text-[#4A755E] dark:text-[#98C8AE] leading-tight mt-0.5">
-                    {isEn ? 'Income & expense' : 'จดรายรับ-รายจ่าย'}
+                  <span className="min-w-0 flex-1 w-full">
+                    <span
+                      className={`block text-xs sm:text-[13px] font-bold leading-snug break-words ${
+                        isPastelPreset ? 'text-[#1B3A2A] dark:text-[#E1F3E8]' : classicTitleText
+                      }`}
+                    >
+                      {isEn ? 'Finance' : 'การเงิน'}
+                    </span>
+                    <span
+                      className={`block text-[10px] leading-snug mt-0.5 break-words ${
+                        isPastelPreset ? 'text-[#4A755E] dark:text-[#98C8AE]' : classicSubText
+                      }`}
+                    >
+                      {isEn ? 'Income & expense' : 'จดรายรับ-รายจ่าย'}
+                    </span>
                   </span>
-                </span>
-              </button>
+                </button>
 
-              {/* 3. สร้างเป้าหมายใหม่ */}
-              {(() => {
-                const atFreeGoalCap =
-                  !isPro &&
-                  state.goals.filter((g) => !g.completedAt && !g.completionOutcome).length >=
-                    FREE_MAX_GOALS;
-                return (
+                {/* 3. สร้างเป้าหมายใหม่ */}
+                {(() => {
+                  const atFreeGoalCap =
+                    !isPro &&
+                    state.goals.filter((g) => !g.completedAt && !g.completionOutcome).length >=
+                      FREE_MAX_GOALS;
+                  return (
+                    <button
+                      type="button"
+                      data-no-elderly-wrap="true"
+                      onClick={() => {
+                        setFabOpen(false);
+                        openOnboarding();
+                      }}
+                      className={`${categoryCardLayoutClass} rounded-2xl active:scale-[0.98] transition-all text-left ${
+                        isPastelPreset
+                          ? 'bg-[#EEF8F7] dark:bg-[#162728] border-2 border-dashed border-[#92CCC7] dark:border-[#326461] hover:border-[#2E8279] shadow-2xs'
+                          : classicCardSurface
+                      }`}
+                    >
+                      <span
+                        className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 shadow-2xs ${
+                          atFreeGoalCap
+                            ? 'bg-amber-100/90 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300'
+                            : isPastelPreset
+                            ? 'bg-white/85 dark:bg-[#203839] text-[#25736B] dark:text-[#75C7BE]'
+                            : classicIconWrap
+                        }`}
+                      >
+                        {atFreeGoalCap ? (
+                          <Lock className="w-4 h-4" />
+                        ) : (
+                          <Target className="w-4 h-4" />
+                        )}
+                      </span>
+                      <span className="min-w-0 flex-1 w-full">
+                        <span className="flex items-center gap-1.5 flex-wrap">
+                          <span
+                            className={`text-xs sm:text-[13px] font-bold leading-snug break-words ${
+                              isPastelPreset ? 'text-[#1A3936] dark:text-[#E1F3F1]' : classicTitleText
+                            }`}
+                          >
+                            {isEn ? 'New Goal' : 'สร้างเป้าหมาย'}
+                          </span>
+                          {atFreeGoalCap && (
+                            <span className="px-1.5 py-0.5 rounded-md bg-amber-500/20 text-amber-800 dark:text-amber-300 text-[9px] font-bold shrink-0">
+                              Pro
+                            </span>
+                          )}
+                        </span>
+                        <span
+                          className={`block text-[10px] leading-snug mt-0.5 break-words ${
+                            isPastelPreset ? 'text-[#4B7571] dark:text-[#96C7C2]' : classicSubText
+                          }`}
+                        >
+                          {isEn ? 'Build a habit' : 'ตั้งเป้าหมายใหม่'}
+                        </span>
+                      </span>
+                    </button>
+                  );
+                })()}
+
+                {/* 4. สร้างคลังของสะสมใหม่ */}
+                <button
+                  type="button"
+                  data-no-elderly-wrap="true"
+                  onClick={() => {
+                    setFabOpen(false);
+                    setCreateDbModalOpen(true);
+                  }}
+                  className={`${categoryCardLayoutClass} rounded-2xl active:scale-[0.98] transition-all text-left ${
+                    isPastelPreset
+                      ? 'bg-[#F4F2FF] dark:bg-[#201E30] border-2 border-dashed border-[#BEB9EC] dark:border-[#534D84] hover:border-indigo-500 shadow-2xs'
+                      : classicCardSurface
+                  }`}
+                >
+                  <span
+                    className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 shadow-2xs ${
+                      isPastelPreset
+                        ? 'bg-white/85 dark:bg-[#2E2A45] text-indigo-600 dark:text-indigo-300'
+                        : classicIconWrap
+                    }`}
+                  >
+                    <FolderPlus className="w-4 h-4" />
+                  </span>
+                  <span className="min-w-0 flex-1 w-full">
+                    <span
+                      className={`block text-xs sm:text-[13px] font-bold leading-snug break-words ${
+                        isPastelPreset ? 'text-[#2A254B] dark:text-[#E8E6F9]' : classicTitleText
+                      }`}
+                    >
+                      {isEn ? 'New Collection' : 'คลังของสะสม'}
+                    </span>
+                    <span
+                      className={`block text-[10px] leading-snug mt-0.5 break-words ${
+                        isPastelPreset ? 'text-[#5F598B] dark:text-[#B4AFDE]' : classicSubText
+                      }`}
+                    >
+                      {isEn ? 'Custom folder' : 'สร้างหมวดบันทึกใหม่'}
+                    </span>
+                  </span>
+                </button>
+
+                {/* 5. บันทึกรอบเดือน (เฉพาะเมื่อเปิดใช้งานรอบเดือน) */}
+                {state.periodSettings?.enabled !== false && (
                   <button
                     type="button"
+                    data-no-elderly-wrap="true"
                     onClick={() => {
                       setFabOpen(false);
-                      openOnboarding();
+                      openPlannerTarget(
+                        { horizon: 'period', date: todayKey },
+                        activeTab === 'more' ? 'more' : 'dashboard'
+                      );
                     }}
-                    className="min-h-[68px] p-3 rounded-2xl bg-[#EEF8F7] dark:bg-[#162728] border-2 border-dashed border-[#92CCC7] dark:border-[#326461] hover:border-[#2E8279] active:scale-[0.98] transition-all flex items-center gap-2.5 text-left shadow-2xs"
+                    className={`${
+                      isLargeFontSheet ? '' : 'col-span-2'
+                    } min-h-[60px] px-3.5 py-2.5 rounded-2xl active:scale-[0.98] transition-all flex items-center gap-3 text-left ${
+                      isPastelPreset
+                        ? 'bg-[#FFF2F6] dark:bg-[#2C1C23] border-2 border-dashed border-[#EAB0C3] dark:border-[#7D4357] hover:border-[#C4557A] shadow-2xs'
+                        : classicCardSurface
+                    }`}
                   >
                     <span
                       className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 shadow-2xs ${
-                        atFreeGoalCap
-                          ? 'bg-amber-100/90 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300'
-                          : 'bg-white/85 dark:bg-[#203839] text-[#25736B] dark:text-[#75C7BE]'
+                        isPastelPreset
+                          ? 'bg-white/85 dark:bg-[#3F2530] text-[#C4557A] dark:text-[#F08CAE]'
+                          : classicIconWrap
                       }`}
                     >
-                      {atFreeGoalCap ? (
-                        <Lock className="w-4 h-4" />
-                      ) : (
-                        <Target className="w-4 h-4" />
-                      )}
+                      <Flower2 className="w-4 h-4" />
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span className="flex items-center gap-1 flex-wrap">
-                        <span className="text-xs sm:text-[13px] font-bold text-[#1A3936] dark:text-[#E1F3F1] leading-snug break-words">
-                          {isEn ? 'New Goal' : 'สร้างเป้าหมาย'}
-                        </span>
-                        {atFreeGoalCap && (
-                          <span className="px-1.5 py-0.5 rounded-md bg-amber-500/20 text-amber-800 dark:text-amber-300 text-[9px] font-bold shrink-0">
-                            Pro
-                          </span>
-                        )}
+                      <span
+                        className={`block text-xs sm:text-[13px] font-bold leading-snug break-words ${
+                          isPastelPreset ? 'text-[#4D1F30] dark:text-[#F8E2EA]' : classicTitleText
+                        }`}
+                      >
+                        {isEn ? 'Log Cycle' : 'บันทึกรอบเดือน'}
                       </span>
-                      <span className="block text-[10px] text-[#4B7571] dark:text-[#96C7C2] leading-tight mt-0.5">
-                        {isEn ? 'Build a habit' : 'ตั้งเป้าหมายใหม่'}
+                      <span
+                        className={`block text-[10px] leading-snug mt-0.5 break-words ${
+                          isPastelPreset ? 'text-[#8E5369] dark:text-[#D9A7B9]' : classicSubText
+                        }`}
+                      >
+                        {isEn ? 'Track period & symptoms' : 'จดวันรอบเดือนและอาการประจำวัน'}
                       </span>
                     </span>
                   </button>
-                );
-              })()}
-
-              {/* 4. สร้างคลังของสะสมใหม่ */}
-              <button
-                type="button"
-                onClick={() => {
-                  setFabOpen(false);
-                  setCreateDbModalOpen(true);
-                }}
-                className="min-h-[68px] p-3 rounded-2xl bg-[#F4F2FF] dark:bg-[#201E30] border-2 border-dashed border-[#BEB9EC] dark:border-[#534D84] hover:border-indigo-500 active:scale-[0.98] transition-all flex items-center gap-2.5 text-left shadow-2xs"
-              >
-                <span className="w-9 h-9 rounded-xl bg-white/85 dark:bg-[#2E2A45] text-indigo-600 dark:text-indigo-300 flex items-center justify-center shrink-0 shadow-2xs">
-                  <FolderPlus className="w-4 h-4" />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block text-xs sm:text-[13px] font-bold text-[#2A254B] dark:text-[#E8E6F9] leading-snug break-words">
-                    {isEn ? 'New Collection' : 'คลังของสะสม'}
-                  </span>
-                  <span className="block text-[10px] text-[#5F598B] dark:text-[#B4AFDE] leading-tight mt-0.5">
-                    {isEn ? 'Custom folder' : 'สร้างหมวดบันทึกใหม่'}
-                  </span>
-                </span>
-              </button>
-
-              {/* 5. บันทึกรอบเดือน (เฉพาะเมื่อเปิดใช้งานรอบเดือน) */}
-              {state.periodSettings?.enabled !== false && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setFabOpen(false);
-                    openPlannerTarget(
-                      { horizon: 'period', date: todayKey },
-                      activeTab === 'more' ? 'more' : 'dashboard'
-                    );
-                  }}
-                  className="col-span-2 min-h-[56px] px-3.5 py-2.5 rounded-2xl bg-[#FFF2F6] dark:bg-[#2C1C23] border-2 border-dashed border-[#EAB0C3] dark:border-[#7D4357] hover:border-[#C4557A] active:scale-[0.98] transition-all flex items-center gap-3 text-left shadow-2xs"
-                >
-                  <span className="w-9 h-9 rounded-xl bg-white/85 dark:bg-[#3F2530] text-[#C4557A] dark:text-[#F08CAE] flex items-center justify-center shrink-0 shadow-2xs">
-                    <Flower2 className="w-4 h-4" />
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-xs sm:text-[13px] font-bold text-[#4D1F30] dark:text-[#F8E2EA] leading-snug">
-                      {isEn ? 'Log Cycle' : 'บันทึกรอบเดือน'}
-                    </span>
-                    <span className="block text-[10px] text-[#8E5369] dark:text-[#D9A7B9] leading-tight mt-0.5">
-                      {isEn ? 'Track period & symptoms' : 'จดวันรอบเดือนและอาการประจำวัน'}
-                    </span>
-                  </span>
-                </button>
-              )}
-            </div>
-
-            {/* Featured Bottom Row: Quick Diary/Photo & Voice Note */}
-            <div className="pt-1 pb-2 space-y-2 border-t border-dashed border-[#DDD5C4] dark:border-white/10">
-              <div className="text-[11px] font-semibold text-[#5E6B63] dark:text-[#98A69D] px-0.5">
-                {isEn ? 'Quick Capture' : 'จดด่วนทันใจ'}
+                )}
               </div>
-              <div className="grid grid-cols-2 gap-2.5">
-                {/* จดบันทึก (สมุดไดอารี่ / แนบรูป) */}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setFabOpen(false);
-                    setQuickNoteContext({ type: 'note' });
-                    setQuickNoteOpen(true);
-                  }}
-                  className="min-h-[76px] p-3 rounded-2xl bg-[#ECF6EF] dark:bg-[#192B21] border-2 border-dashed border-[#74B38E] dark:border-[#498362] hover:border-[#2F6B4F] active:scale-[0.98] transition-all flex flex-col justify-between gap-1.5 text-left shadow-xs"
-                >
-                  <span className="w-9 h-9 rounded-xl bg-[#2F6B4F] text-white flex items-center justify-center shrink-0 shadow-2xs">
-                    <NotebookPen className="w-4 h-4" />
-                  </span>
-                  <span className="min-w-0">
-                    <span className="block text-xs sm:text-[13px] font-bold text-[#1A3828] dark:text-[#E5F4EB] leading-snug">
-                      {isEn ? 'Write in Journal' : 'จดบันทึก / แนบภาพ'}
-                    </span>
-                    <span className="block text-[10px] text-[#456D57] dark:text-[#9DC9B0] leading-tight mt-0.5">
-                      {isEn ? 'Diary note & photos' : 'สมุดไดอารี่วันนี้'}
-                    </span>
-                  </span>
-                </button>
 
-                {/* บันทึกด้วยเสียง */}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setFabOpen(false);
-                    setVoiceNoteOpen(true);
-                  }}
-                  className="min-h-[76px] p-3 rounded-2xl bg-[#FFF7E6] dark:bg-[#2C2314] border-2 border-dashed border-[#E4BC66] dark:border-[#85672A] hover:border-[#C26D27] active:scale-[0.98] transition-all flex flex-col justify-between gap-1.5 text-left shadow-xs"
-                >
-                  <span className="w-9 h-9 rounded-xl bg-[#D9822B] text-white flex items-center justify-center shrink-0 shadow-2xs">
-                    <Mic className="w-4 h-4" />
-                  </span>
-                  <span className="min-w-0">
-                    <span className="block text-xs sm:text-[13px] font-bold text-[#4C3110] dark:text-[#FAECD4] leading-snug">
-                      {isEn ? 'Voice Note' : 'บันทึกด้วยเสียง'}
+              {/* Featured Bottom Row: Quick Diary/Photo & Voice Note */}
+              <div
+                className={`pt-2 pb-2 space-y-2 border-t ${
+                  isPastelPreset
+                    ? 'border-dashed border-[#DDD5C4] dark:border-white/10'
+                    : 'border-solid border-black/8 dark:border-white/10'
+                }`}
+              >
+                <div className="text-[11px] font-semibold text-[#5E6B63] dark:text-[#98A69D] px-0.5">
+                  {isEn ? 'Quick Capture' : 'จดด่วนทันใจ'}
+                </div>
+                <div className={cardGridClass}>
+                  {/* จดบันทึก (สมุดไดอารี่ / แนบรูป) */}
+                  <button
+                    type="button"
+                    data-no-elderly-wrap="true"
+                    onClick={() => {
+                      setFabOpen(false);
+                      setQuickNoteContext({ type: 'note' });
+                      setQuickNoteOpen(true);
+                    }}
+                    className={`${featuredCardLayoutClass} rounded-2xl active:scale-[0.98] transition-all text-left shadow-xs ${
+                      isPastelPreset
+                        ? 'bg-[#ECF6EF] dark:bg-[#192B21] border-2 border-dashed border-[#74B38E] dark:border-[#498362] hover:border-[#2F6B4F]'
+                        : 'bg-white dark:bg-[#1B2420] border border-solid border-[var(--accent-border)] hover:border-[var(--accent)]'
+                    }`}
+                  >
+                    <span
+                      className={`w-9 h-9 rounded-xl text-white flex items-center justify-center shrink-0 shadow-2xs ${
+                        isPastelPreset ? 'bg-[#2F6B4F]' : 'bg-[var(--accent)]'
+                      }`}
+                    >
+                      <NotebookPen className="w-4 h-4" />
                     </span>
-                    <span className="block text-[10px] text-[#8B642B] dark:text-[#DEC08D] leading-tight mt-0.5">
-                      {isEn ? 'Speak to write' : 'พูดแล้วจดให้อัตโนมัติ'}
+                    <span className="min-w-0 flex-1 w-full">
+                      <span
+                        className={`block text-xs sm:text-[13px] font-bold leading-snug break-words ${
+                          isPastelPreset ? 'text-[#1A3828] dark:text-[#E5F4EB]' : classicTitleText
+                        }`}
+                      >
+                        {isEn ? 'Write in Journal' : 'จดบันทึก / แนบภาพ'}
+                      </span>
+                      <span
+                        className={`block text-[10px] leading-snug mt-0.5 break-words ${
+                          isPastelPreset ? 'text-[#456D57] dark:text-[#9DC9B0]' : classicSubText
+                        }`}
+                      >
+                        {isEn ? 'Diary note & photos' : 'สมุดไดอารี่วันนี้'}
+                      </span>
                     </span>
-                  </span>
-                </button>
+                  </button>
+
+                  {/* บันทึกด้วยเสียง */}
+                  <button
+                    type="button"
+                    data-no-elderly-wrap="true"
+                    onClick={() => {
+                      setFabOpen(false);
+                      setVoiceNoteOpen(true);
+                    }}
+                    className={`${featuredCardLayoutClass} rounded-2xl active:scale-[0.98] transition-all text-left shadow-xs ${
+                      isPastelPreset
+                        ? 'bg-[#FFF7E6] dark:bg-[#2C2314] border-2 border-dashed border-[#E4BC66] dark:border-[#85672A] hover:border-[#C26D27]'
+                        : 'bg-white dark:bg-[#1B2420] border border-solid border-[var(--accent-border)] hover:border-[var(--accent)]'
+                    }`}
+                  >
+                    <span
+                      className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 shadow-2xs ${
+                        isPastelPreset
+                          ? 'bg-[#D9822B] text-white'
+                          : 'bg-[var(--accent-soft)] text-[var(--accent)] dark:text-[var(--accent-dark-text)] border border-[var(--accent-border)]'
+                      }`}
+                    >
+                      <Mic className="w-4 h-4" />
+                    </span>
+                    <span className="min-w-0 flex-1 w-full">
+                      <span
+                        className={`block text-xs sm:text-[13px] font-bold leading-snug break-words ${
+                          isPastelPreset ? 'text-[#4C3110] dark:text-[#FAECD4]' : classicTitleText
+                        }`}
+                      >
+                        {isEn ? 'Voice Note' : 'บันทึกด้วยเสียง'}
+                      </span>
+                      <span
+                        className={`block text-[10px] leading-snug mt-0.5 break-words ${
+                          isPastelPreset ? 'text-[#8B642B] dark:text-[#DEC08D]' : classicSubText
+                        }`}
+                      >
+                        {isEn ? 'Speak to write' : 'พูดแล้วจดให้อัตโนมัติ'}
+                      </span>
+                    </span>
+                  </button>
+                </div>
               </div>
             </div>
           </div>
+        );
+      })()}
+
+      {/* Global Floating + Button (hidden on Diary/Planner & Cat House to avoid overlapping inline action buttons) */}
+      {(fabOpen || (activeTab !== 'planner' && activeTab !== 'garden')) && (
+        <div className="fixed bottom-20 right-4 md:bottom-6 md:right-6 z-[45] flex flex-col items-end gap-2.5">
+          <button
+            type="button"
+            onClick={() => setFabOpen((v) => !v)}
+            aria-label={
+              fabOpen
+                ? isEn
+                  ? 'Close quick actions'
+                  : 'ปิดเมนูเพิ่มรายการ'
+                : isEn
+                ? 'Quick Add'
+                : 'เพิ่มรายการด่วน'
+            }
+            aria-expanded={fabOpen}
+            className="w-14 h-14 rounded-full bg-[#2F6B4F] text-white shadow-xl hover:bg-[#25573F] transition-transform active:scale-95 flex items-center justify-center"
+          >
+            <Plus
+              className={`w-6 h-6 transition-transform duration-200 ${fabOpen ? 'rotate-45' : ''}`}
+            />
+          </button>
         </div>
       )}
-
-      {/* Global Floating + Button (Unified Quick-Add Hub on Every Page) */}
-      <div className="fixed bottom-20 right-4 md:bottom-6 md:right-6 z-[45] flex flex-col items-end gap-2.5">
-        <button
-          type="button"
-          onClick={() => setFabOpen((v) => !v)}
-          aria-label={
-            fabOpen
-              ? isEn
-                ? 'Close quick actions'
-                : 'ปิดเมนูเพิ่มรายการ'
-              : isEn
-              ? 'Quick Add'
-              : 'เพิ่มรายการด่วน'
-          }
-          aria-expanded={fabOpen}
-          className="w-14 h-14 rounded-full bg-[#2F6B4F] text-white shadow-xl hover:bg-[#25573F] transition-transform active:scale-95 flex items-center justify-center"
-        >
-          <Plus
-            className={`w-6 h-6 transition-transform duration-200 ${fabOpen ? 'rotate-45' : ''}`}
-          />
-        </button>
-      </div>
 
       {/* Offline status indicator */}
       <OfflineIndicator
@@ -7490,6 +7694,8 @@ export default function App() {
         onSetLanguage={handleSetLanguage}
         onSetFontSize={setFontSize}
         onSetAccentTheme={setAccentTheme}
+        themePreset={themePreset}
+        onSetThemePreset={handleSetThemePreset}
         onToggleDashboardWidget={toggleDashboardWidget}
         onMoveDashboardWidget={moveDashboardWidget}
         onResetDashboardConfig={resetDashboardConfig}

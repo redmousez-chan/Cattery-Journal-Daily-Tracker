@@ -129,6 +129,247 @@
   background-color: var(--accent-soft);
 }
 
+/* =========================================================================
+   THEME PRESET: Pastel Stationery (สมุดโน้ตพาสเทล) via <html data-theme="pastel">
+   Uses CSS variables at root so switching presets updates the whole app cleanly
+   while keeping Classic (ครีม–เขียว) completely untouched.
+   ========================================================================= */
+:root[data-theme="pastel"] {
+  --pastel-canvas: #FCF9F2;
+  --pastel-surface: #FFFDF8;
+  --pastel-border: #D9CEBA;
+
+  /* Category pastel palette (Light) */
+  --pastel-mood-bg: #FFF4EC;
+  --pastel-mood-border: #EEBA8F;
+  --pastel-finance-bg: #EEFAF3;
+  --pastel-finance-border: #99D2B1;
+  --pastel-goals-bg: #EDF9F8;
+  --pastel-goals-border: #8ECBC6;
+  --pastel-diary-bg: #F5F2FF;
+  --pastel-diary-border: #C2BBEE;
+  --pastel-health-bg: #FFF2F6;
+  --pastel-health-border: #EAB0C3;
+  --pastel-cream-bg: #FFFBF1;
+  --pastel-cream-border: #E2CFA8;
+}
+
+/* Slightly brighter cheerful green accent when default forest accent is active */
+:root[data-theme="pastel"]:not([data-accent]),
+:root[data-theme="pastel"][data-accent="forest"] {
+  --accent: #2E8B63;
+  --accent-hover: #247351;
+  --accent-dark-text: #84D9AE;
+  --accent-soft: rgba(46, 139, 99, 0.14);
+  --accent-border: rgba(46, 139, 99, 0.42);
+}
+
+:root[data-theme="pastel"].dark {
+  --pastel-canvas: #131A17;
+  --pastel-surface: #18221D;
+  --pastel-border: #36473E;
+
+  /* Category pastel palette (Dark) */
+  --pastel-mood-bg: #271E17;
+  --pastel-mood-border: #7B563A;
+  --pastel-finance-bg: #16261E;
+  --pastel-finance-border: #376A4E;
+  --pastel-goals-bg: #152526;
+  --pastel-goals-border: #326461;
+  --pastel-diary-bg: #1F1D2E;
+  --pastel-diary-border: #564E8A;
+  --pastel-health-bg: #2A1B22;
+  --pastel-health-border: #7D4357;
+  --pastel-cream-bg: #221E17;
+  --pastel-cream-border: #695A3F;
+}
+
+/* Soft stationery canvas + subtle dot-paper rhythm */
+:root[data-theme="pastel"] body,
+:root[data-theme="pastel"] #root > div {
+  background-color: var(--pastel-canvas);
+}
+
+:root[data-theme="pastel"] header,
+:root[data-theme="pastel"] nav.fixed {
+  border-style: dashed;
+  border-color: var(--pastel-border);
+}
+
+/* Default main cards adopt warm pastel stationery surface + dashed border */
+:root[data-theme="pastel"] main section.rounded-3xl,
+:root[data-theme="pastel"] main div.rounded-3xl.bg-white,
+:root[data-theme="pastel"].dark main section.rounded-3xl,
+:root[data-theme="pastel"].dark main div.rounded-3xl.bg-white {
+  background-color: var(--pastel-surface);
+  border-width: 2px;
+  border-style: dashed;
+  border-color: var(--pastel-border);
+}
+
+/* Category-specific pastel cards on Home & tagged cards */
+:root[data-theme="pastel"] #widget-heroAssistant > section,
+:root[data-theme="pastel"] #widget-catteryMini > section,
+:root[data-theme="pastel"] [data-pastel-card="cream"] {
+  background-color: var(--pastel-cream-bg) !important;
+  border: 2px dashed var(--pastel-cream-border) !important;
+}
+
+/* เป้าหมาย (Goals) = ฟ้ามิ้นต์ */
+:root[data-theme="pastel"] #widget-quickHabits > section,
+:root[data-theme="pastel"] #widget-todayFocus > section,
+:root[data-theme="pastel"] [data-pastel-card="goals"],
+:root[data-theme="pastel"] [data-pastel-section="goals"] section.rounded-3xl {
+  background-color: var(--pastel-goals-bg) !important;
+  border: 2px dashed var(--pastel-goals-border) !important;
+}
+
+/* ไดอารี่ (Diary) = ม่วงอ่อน */
+:root[data-theme="pastel"] #widget-todayJournal > section,
+:root[data-theme="pastel"] [data-pastel-card="diary"],
+:root[data-theme="pastel"] [data-pastel-section="diary"] section.rounded-3xl {
+  background-color: var(--pastel-diary-bg) !important;
+  border: 2px dashed var(--pastel-diary-border) !important;
+}
+
+/* อารมณ์ (Mood) = พีชอ่อน */
+:root[data-theme="pastel"] #widget-quickCheckin > section {
+  background-color: var(--pastel-surface) !important;
+  border: 2px dashed var(--pastel-mood-border) !important;
+}
+:root[data-theme="pastel"] [data-pastel-card="mood"],
+:root[data-theme="pastel"] [data-pastel-section="mood"] section.rounded-3xl {
+  background-color: var(--pastel-mood-bg) !important;
+}
+:root[data-theme="pastel"] section[data-pastel-card="mood"] {
+  border: 2px dashed var(--pastel-mood-border) !important;
+}
+
+/* การเงิน (Finance) = เขียวอ่อน */
+:root[data-theme="pastel"] [data-pastel-card="finance"],
+:root[data-theme="pastel"] [data-pastel-section="finance"] section.rounded-3xl {
+  background-color: var(--pastel-finance-bg) !important;
+}
+:root[data-theme="pastel"] section[data-pastel-card="finance"] {
+  border: 2px dashed var(--pastel-finance-border) !important;
+}
+
+/* รอบเดือน / สุขภาพ (Period / Health) = ชมพูอ่อน */
+:root[data-theme="pastel"] #widget-healthConnect > section,
+:root[data-theme="pastel"] [data-pastel-card="health"],
+:root[data-theme="pastel"] [data-pastel-section="health"] section.rounded-3xl {
+  background-color: var(--pastel-health-bg) !important;
+  border: 2px dashed var(--pastel-health-border) !important;
+}
+
+/* MoreHubView (เพิ่มเติม / เมนูทั้งหมด) Pastel Stationery Cards & Controls */
+:root[data-theme="pastel"] [data-more-pastel-search="true"],
+:root[data-theme="pastel"] [data-more-pastel-btn="true"] {
+  background-color: var(--pastel-surface);
+  border-width: 2px;
+  border-style: dashed;
+  border-color: var(--pastel-border);
+}
+
+:root[data-theme="pastel"] [data-more-pastel] {
+  border-width: 2px;
+  border-style: dashed;
+}
+
+:root[data-theme="pastel"] [data-more-pastel] [data-more-icon-box="true"] {
+  background-color: rgba(255, 255, 255, 0.84);
+  box-shadow: 0 1px 2px rgba(26, 38, 32, 0.06);
+}
+
+:root[data-theme="pastel"].dark [data-more-pastel] [data-more-icon-box="true"] {
+  background-color: rgba(255, 255, 255, 0.08);
+  box-shadow: none;
+}
+
+:root[data-theme="pastel"] [data-more-pastel="diary"] {
+  background-color: var(--pastel-diary-bg);
+  border-color: var(--pastel-diary-border);
+}
+:root[data-theme="pastel"] [data-more-pastel="amber"] {
+  background-color: #FFFBF0;
+  border-color: #E7CA88;
+}
+:root[data-theme="pastel"].dark [data-more-pastel="amber"] {
+  background-color: #252014;
+  border-color: #7C6535;
+}
+:root[data-theme="pastel"] [data-more-pastel="mint"] {
+  background-color: #EDF9F5;
+  border-color: #92CFC0;
+}
+:root[data-theme="pastel"].dark [data-more-pastel="mint"] {
+  background-color: #152522;
+  border-color: #356B5E;
+}
+:root[data-theme="pastel"] [data-more-pastel="sky"] {
+  background-color: #EFF7FE;
+  border-color: #9FC9EA;
+}
+:root[data-theme="pastel"].dark [data-more-pastel="sky"] {
+  background-color: #16222C;
+  border-color: #3B678A;
+}
+:root[data-theme="pastel"] [data-more-pastel="goals"] {
+  background-color: var(--pastel-goals-bg);
+  border-color: var(--pastel-goals-border);
+}
+:root[data-theme="pastel"] [data-more-pastel="finance"] {
+  background-color: var(--pastel-finance-bg);
+  border-color: var(--pastel-finance-border);
+}
+:root[data-theme="pastel"] [data-more-pastel="mood"] {
+  background-color: var(--pastel-mood-bg);
+  border-color: var(--pastel-mood-border);
+}
+:root[data-theme="pastel"] [data-more-pastel="health"] {
+  background-color: var(--pastel-health-bg);
+  border-color: var(--pastel-health-border);
+}
+:root[data-theme="pastel"] [data-more-pastel="indigo"] {
+  background-color: #F3F2FF;
+  border-color: #BDB8ED;
+}
+:root[data-theme="pastel"].dark [data-more-pastel="indigo"] {
+  background-color: #1D1C2E;
+  border-color: #524D8A;
+}
+:root[data-theme="pastel"] [data-more-pastel="cream"] {
+  background-color: var(--pastel-cream-bg);
+  border-color: var(--pastel-cream-border);
+}
+:root[data-theme="pastel"] [data-more-pastel="stone"] {
+  background-color: #FAF7F0;
+  border-color: #D5CCB9;
+}
+:root[data-theme="pastel"].dark [data-more-pastel="stone"] {
+  background-color: #1E221F;
+  border-color: #4E5751;
+}
+
+/* Brighter cheerful accent buttons in Pastel Stationery mode (default forest accent) */
+:root[data-theme="pastel"]:not([data-accent]) .bg-\[\#2F6B4F\],
+:root[data-theme="pastel"][data-accent="forest"] .bg-\[\#2F6B4F\] {
+  background-color: var(--accent);
+}
+:root[data-theme="pastel"]:not([data-accent]) .hover\:bg-\[\#25573F\]:hover,
+:root[data-theme="pastel"][data-accent="forest"] .hover\:bg-\[\#25573F\]:hover {
+  background-color: var(--accent-hover);
+}
+:root[data-theme="pastel"]:not([data-accent]) .text-\[\#2F6B4F\],
+:root[data-theme="pastel"][data-accent="forest"] .text-\[\#2F6B4F\] {
+  color: var(--accent);
+}
+
+/* Keep QuickActionSheet header row & close button on a single line even in senior/large font mode */
+[data-quick-action-sheet="true"] [data-quick-action-header="true"] {
+  flex-wrap: nowrap !important;
+}
+
 .font-display {
   font-family: var(--font-display);
 }

@@ -2120,7 +2120,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
   }, [cats, familyRoom?.sharedGoals]);
 
   return (
-    <div className="space-y-3.5">
+    <div className="space-y-3.5 pb-24">
       {/* First-Time Contextual Tip Banner (Cat Room) */}
       {!customizeMode && <PageTipBanner tipId="cat_room" language={language} />}
 

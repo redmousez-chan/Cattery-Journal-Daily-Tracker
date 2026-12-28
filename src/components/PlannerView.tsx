@@ -1490,7 +1490,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
   })();
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 pb-24">
       {!customizeMode && topPageTipId && (
         <PageTipBanner tipId={topPageTipId} language={state.language} />
       )}

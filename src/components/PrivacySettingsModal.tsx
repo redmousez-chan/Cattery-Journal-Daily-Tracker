@@ -18,6 +18,7 @@ import {
   buildPrintableHtmlReport,
 } from '../utils/reportExport';
 import { formatMoodDisplay } from '../data/moodConfig';
+import type { AppThemePreset } from '../utils/themePreset';
 import {
   ArrowDown,
   ArrowLeft,
@@ -277,6 +278,8 @@ interface PrivacySettingsModalProps {
   onSetLanguage: (lang: AppLanguage) => void;
   onSetFontSize?: (size: AppFontSize) => void;
   onSetAccentTheme: (theme: AccentTheme) => void;
+  themePreset?: AppThemePreset;
+  onSetThemePreset?: (preset: AppThemePreset) => void;
   onToggleDashboardWidget: (id: DashboardWidgetId) => void;
   onMoveDashboardWidget: (id: DashboardWidgetId, direction: 'up' | 'down') => void;
   onResetDashboardConfig: () => void;
@@ -456,6 +459,8 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
   onSetLanguage,
   onSetFontSize,
   onSetAccentTheme,
+  themePreset = 'classic',
+  onSetThemePreset,
   onToggleDashboardWidget,
   onMoveDashboardWidget,
   onResetDashboardConfig,
@@ -3427,21 +3432,25 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                             type="button"
                             data-no-elderly-wrap="true"
                             onClick={() => onSetLanguage(opt.id)}
-                            className={`w-full min-h-[52px] px-3.5 sm:px-4 py-2.5 rounded-2xl border text-left flex flex-nowrap items-center justify-between gap-2 transition-colors ${
+                            className={`w-full min-h-[54px] px-3 sm:px-4 py-2.5 rounded-2xl border text-left flex flex-nowrap items-center justify-between gap-2 transition-colors ${
                               active
                                 ? 'border-[#2F6B4F] bg-[#2F6B4F]/10'
                                 : 'border-black/10 dark:border-white/15 bg-[#FAF8F4] dark:bg-white/5'
                             }`}
                           >
-                            <div className="min-w-0 flex-1">
-                              <div className="text-sm font-semibold leading-snug whitespace-nowrap">
+                            <div className="min-w-0 flex-1 overflow-hidden">
+                              <div className="text-[13px] sm:text-sm font-semibold leading-snug whitespace-normal break-words">
                                 {opt.label}
                               </div>
-                              <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] leading-snug whitespace-nowrap">
+                              <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] leading-snug whitespace-normal break-words">
                                 {opt.sub}
                               </div>
                             </div>
-                            {active && <Check className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />}
+                            {active && (
+                              <span className="w-5 h-5 rounded-full bg-[#2F6B4F]/15 dark:bg-[#7AC49D]/20 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0 flex items-center justify-center">
+                                <Check className="w-3.5 h-3.5" strokeWidth={2.5} />
+                              </span>
+                            )}
                           </button>
                         );
                       })}
@@ -3596,6 +3605,132 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
 
                   <hr className="border-black/8 dark:border-white/10" />
 
+                  {/* Theme Preset Switcher: Classic vs Pastel Stationery (stored in localStorage) */}
+                  {onSetThemePreset && (() => {
+                    const activeAccentForPreset =
+                      ACCENT_THEMES.find((item) => item.id === state.accentTheme) || ACCENT_THEMES[0];
+                    return (
+                    <>
+                      <div className="space-y-2.5">
+                        <div>
+                          <div className="text-sm font-medium break-words">
+                            {isEn ? 'Notebook Theme Preset' : 'สไตล์ธีมสมุดโน้ต'}
+                          </div>
+                          <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 break-words">
+                            {isEn
+                              ? 'Switch between clean minimalist cards or category-tinted dashed Pastel Stationery cards.'
+                              : 'สลับระหว่างสไตล์การ์ดเรียบสบายตา หรือการ์ดสมุดโน้ตพาสเทลขอบเส้นประแยกหมวด'}
+                          </div>
+                        </div>
+
+                        <div
+                          className="grid grid-cols-1 sm:grid-cols-2 gap-2.5"
+                          role="radiogroup"
+                          aria-label={isEn ? 'Notebook theme preset' : 'เลือกสไตล์ธีมสมุดโน้ต'}
+                        >
+                          {/* Option 1: Classic (Default) */}
+                          <button
+                            type="button"
+                            role="radio"
+                            aria-checked={themePreset === 'classic'}
+                            onClick={() => onSetThemePreset('classic')}
+                            className={`p-3 rounded-2xl border-2 text-left transition-all active:scale-[0.99] flex flex-col gap-2 ${
+                              themePreset === 'classic'
+                                ? 'border-[var(--accent)] bg-[var(--accent-soft)] shadow-xs'
+                                : 'border-black/10 dark:border-white/12 bg-white dark:bg-[#17211C] hover:border-[var(--accent-border)]'
+                            }`}
+                          >
+                            <div
+                              className="flex items-start justify-between gap-2 w-full"
+                              data-no-elderly-wrap="true"
+                            >
+                              <div className="min-w-0 flex-1">
+                                <div className="text-xs sm:text-sm font-bold text-[#1A2620] dark:text-white leading-snug break-words">
+                                  {isEn ? 'Classic' : 'คลาสสิก (Classic)'}
+                                </div>
+                                <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] leading-snug mt-0.5 break-words">
+                                  {isEn
+                                    ? 'Clean, calm cards matched to your accent color'
+                                    : 'สไตล์เรียบสบายตา เข้ากับธีมสีที่เลือก'}
+                                </div>
+                              </div>
+                              {themePreset === 'classic' && (
+                                <span
+                                  className="w-5 h-5 rounded-full text-white flex items-center justify-center shrink-0 mt-0.5"
+                                  style={{ backgroundColor: activeAccentForPreset.hex }}
+                                >
+                                  <Check className="w-3.5 h-3.5" strokeWidth={2.5} />
+                                </span>
+                              )}
+                            </div>
+                            <div className="flex items-center gap-1.5 pt-0.5" aria-hidden="true">
+                              <span className="w-4 h-4 rounded-full bg-[#FAF8F4] border border-black/15" />
+                              <span className="w-4 h-4 rounded-full bg-[#FFFFFF] border border-black/15" />
+                              <span
+                                className="w-4 h-4 rounded-full border border-black/10"
+                                style={{ backgroundColor: activeAccentForPreset.hex }}
+                              />
+                              <span
+                                className="w-4 h-4 rounded-full border"
+                                style={{
+                                  backgroundColor: `${activeAccentForPreset.hex}29`,
+                                  borderColor: `${activeAccentForPreset.hex}55`,
+                                }}
+                              />
+                            </div>
+                          </button>
+
+                          {/* Option 2: Pastel Stationery */}
+                          <button
+                            type="button"
+                            role="radio"
+                            aria-checked={themePreset === 'pastel'}
+                            onClick={() => onSetThemePreset('pastel')}
+                            className={`p-3 rounded-2xl border-2 border-dashed text-left transition-all active:scale-[0.99] flex flex-col gap-2 ${
+                              themePreset === 'pastel'
+                                ? 'border-[var(--accent)] bg-[#FFFBF2] dark:bg-[#21251E] shadow-xs ring-2 ring-[var(--accent-soft)]'
+                                : 'border-[#D9CEBA] dark:border-white/20 bg-[#FCF9F2] dark:bg-[#19201C] hover:border-[var(--accent-border)]'
+                            }`}
+                          >
+                            <div
+                              className="flex items-start justify-between gap-2 w-full"
+                              data-no-elderly-wrap="true"
+                            >
+                              <div className="min-w-0 flex-1">
+                                <div className="text-xs sm:text-sm font-bold text-[#1A2620] dark:text-white leading-snug break-words">
+                                  {isEn ? 'Pastel Stationery' : 'สมุดโน้ตพาสเทล'}
+                                </div>
+                                <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] leading-snug mt-0.5 break-words">
+                                  {isEn
+                                    ? 'Category pastel tints & dashed borders'
+                                    : 'การ์ดพาสเทลแยกหมวด ขอบเส้นประน่ารัก'}
+                                </div>
+                              </div>
+                              {themePreset === 'pastel' && (
+                                <span
+                                  className="w-5 h-5 rounded-full text-white flex items-center justify-center shrink-0 mt-0.5"
+                                  style={{ backgroundColor: activeAccentForPreset.hex }}
+                                >
+                                  <Check className="w-3.5 h-3.5" strokeWidth={2.5} />
+                                </span>
+                              )}
+                            </div>
+                            <div className="flex items-center gap-1.5 pt-0.5" aria-hidden="true">
+                              <span className="w-4 h-4 rounded-full bg-[#FFF4EC] border-2 border-dashed border-[#EEBA8F]" title="อารมณ์" />
+                              <span className="w-4 h-4 rounded-full bg-[#EEFAF3] border-2 border-dashed border-[#99D2B1]" title="การเงิน" />
+                              <span className="w-4 h-4 rounded-full bg-[#EDF9F8] border-2 border-dashed border-[#8ECBC6]" title="เป้าหมาย" />
+                              <span className="w-4 h-4 rounded-full bg-[#F5F2FF] border-2 border-dashed border-[#C2BBEE]" title="ไดอารี่" />
+                              <span className="w-4 h-4 rounded-full bg-[#FFF2F6] border-2 border-dashed border-[#EAB0C3]" title="รอบเดือน/สุขภาพ" />
+                            </div>
+                          </button>
+                        </div>
+                      </div>
+
+                      <hr className="border-black/8 dark:border-white/10" />
+                    </>
+                    );
+                  })()}
+
                   {/* Color Accent Theme Picker — Compact Horizontal Circular Swatches */}
                   <div className="space-y-3">
                     {(() => {
@@ -3651,88 +3786,6 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                       );
                     })()}
                   </div>
-
-                  {/* Quick Page-by-Page Guide, Reset Page Tips & Onboarding Replay in General Settings */}
-                  {(onOpenPageTipsWalkthrough || onOpenFirstTimeOnboarding || onOpenTutorial) && (
-                    <>
-                      <hr className="border-black/8 dark:border-white/10" />
-                      <div className="space-y-2.5">
-                        <div>
-                          <div className="text-sm font-semibold flex items-center gap-1.5">
-                            <HelpCircle className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
-                            <span className="whitespace-normal break-words leading-snug">
-                              {isEn ? 'App Guide & Page Tips' : 'แนะนำการใช้งาน & คำแนะนำประจำหน้า'}
-                            </span>
-                          </div>
-                          <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 leading-relaxed whitespace-normal break-words">
-                            {isEn
-                              ? 'Review each page step-by-step with Saturday Sister or reset first-time tip banners anytime.'
-                              : 'ทบทวนวิธีใช้งานทีละหน้าแบบกดถัดไป หรือรีเซ็ตให้การ์ดพี่สาวกลับมาแสดงครั้งแรกใหม่ได้ทุกเมื่อ'}
-                          </div>
-                        </div>
-
-                        <div className="space-y-2">
-                          {onOpenPageTipsWalkthrough && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                onClose();
-                                onOpenPageTipsWalkthrough();
-                              }}
-                              className="w-full min-h-[46px] px-4 py-2.5 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs sm:text-sm font-semibold text-center leading-snug whitespace-normal break-words transition-colors inline-flex items-center justify-center gap-2 cursor-pointer"
-                            >
-                              <BookOpen className="w-4 h-4 shrink-0" />
-                              <span>
-                                {isEn
-                                  ? 'Page-by-Page Walkthrough'
-                                  : 'แนะนำการใช้งาน (ทีละหน้า)'}
-                              </span>
-                            </button>
-                          )}
-
-                          <button
-                            type="button"
-                            onClick={() => {
-                              resetAllPageTips();
-                              onActionToast?.(
-                                isEn
-                                  ? 'All page tips reset'
-                                  : 'รีเซ็ตคำแนะนำทั้งหมดแล้ว',
-                                isEn
-                                  ? 'First-time Saturday Sister tip cards will appear again when you visit each page.'
-                                  : 'การ์ดคำแนะนำของพี่สาวจะกลับมาแสดงอีกครั้งเมื่อเข้าแต่ละหน้า'
-                              );
-                            }}
-                            className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-[#FAF8F4] hover:bg-black/5 dark:bg-white/6 dark:hover:bg-white/10 text-[#1A2620] dark:text-[#EDF2EE] border border-black/12 dark:border-white/15 text-xs sm:text-sm font-semibold text-center leading-snug whitespace-normal break-words transition-colors inline-flex items-center justify-center gap-2 cursor-pointer"
-                          >
-                            <RotateCcw className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
-                            <span>
-                              {isEn ? 'Reset All Page Tips' : 'รีเซ็ตคำแนะนำทั้งหมด'}
-                            </span>
-                          </button>
-
-                          {(onOpenFirstTimeOnboarding || onOpenTutorial) && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                onClose();
-                                if (onOpenFirstTimeOnboarding) {
-                                  onOpenFirstTimeOnboarding('tour');
-                                } else {
-                                  onOpenTutorial?.();
-                                }
-                              }}
-                              className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-[#2F6B4F]/10 hover:bg-[#2F6B4F]/15 dark:bg-[#7AC49D]/15 dark:hover:bg-[#7AC49D]/20 text-[#2F6B4F] dark:text-[#7AC49D] border border-[#2F6B4F]/25 dark:border-[#7AC49D]/30 text-xs sm:text-sm font-semibold text-center leading-snug whitespace-normal break-words transition-colors cursor-pointer"
-                            >
-                              {isEn
-                                ? 'Replay Welcome Screen (3 Steps)'
-                                : 'ดูหน้าต้อนรับครั้งแรก (3 ขั้นตอน)'}
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    </>
-                  )}
                 </div>
               )}
 
@@ -7424,8 +7477,8 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                               className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-[#2F6B4F]/10 hover:bg-[#2F6B4F]/15 dark:bg-[#7AC49D]/15 dark:hover:bg-[#7AC49D]/20 text-[#2F6B4F] dark:text-[#7AC49D] border border-[#2F6B4F]/25 dark:border-[#7AC49D]/30 text-xs sm:text-sm font-semibold text-center leading-snug whitespace-normal break-words transition-colors cursor-pointer"
                             >
                               {isEn
-                                ? 'Replay Welcome Screen (3 Steps)'
-                                : 'ดูหน้าต้อนรับครั้งแรก (3 ขั้นตอน)'}
+                                ? 'Replay Welcome Screen'
+                                : 'ดูหน้าต้อนรับครั้งแรก'}
                             </button>
                           )}
                         </div>
