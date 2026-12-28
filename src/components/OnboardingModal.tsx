@@ -488,8 +488,13 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
       setAccentColor(resolveGoalAccentColor(editingGoal));
       setGoalIcon(resolveGoalIcon(editingGoal));
       setAutoSuggestedTag(false);
-      userPickedColorRef.current = Boolean(editingGoal.accentColor);
-      userPickedIconRef.current = Boolean(editingGoal.icon);
+      userPickedColorRef.current = Boolean(
+        editingGoal.accentColor &&
+          editingGoal.accentColor !== DIMENSION_MAP[editingGoal.dimension]?.accentHex
+      );
+      userPickedIconRef.current = Boolean(
+        editingGoal.icon && editingGoal.icon !== DEFAULT_ICON_BY_DIMENSION[editingGoal.dimension]
+      );
       const inferredEditMetric = inferHealthConnectMetricForGoal(editingGoal);
       setHealthConnectAutoSync(
         Boolean(

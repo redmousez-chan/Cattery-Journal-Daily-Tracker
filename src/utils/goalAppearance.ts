@@ -56,18 +56,33 @@ export function isValidGoalAccentHex(value: unknown): value is string {
   return typeof value === 'string' && HEX_COLOR_RE.test(value.trim());
 }
 
-export function resolveGoalAccentColor(goal: Pick<Goal, 'accentColor' | 'dimension'>): string {
+export function resolveGoalAccentColor(
+  goal: Pick<Goal, 'accentColor' | 'dimension'> & { title?: string }
+): string {
   if (isValidGoalAccentHex(goal.accentColor)) {
     return goal.accentColor.trim();
+  }
+  const suggested = goal.title ? suggestGoalAppearance(goal.title) : null;
+  if (suggested?.accentColor) {
+    return suggested.accentColor;
   }
   return DIMENSION_MAP[goal.dimension]?.accentHex || '#2F6B4F';
 }
 
-export function resolveGoalIcon(goal: Pick<Goal, 'icon' | 'dimension'>): string {
-  if (typeof goal.icon === 'string' && goal.icon.trim().length > 0) {
-    return goal.icon.trim();
+export function resolveGoalIcon(
+  goal: Pick<Goal, 'icon' | 'dimension'> & { title?: string }
+): string {
+  const savedIcon = typeof goal.icon === 'string' ? goal.icon.trim() : '';
+  const dimDefault = DEFAULT_ICON_BY_DIMENSION[goal.dimension] || '🎯';
+  // For legacy goals without an icon OR still holding only the generic dimension default (e.g. 🏃 on water/sleep goals),
+  // apply Smart Keyword Suggestion so physical health goals show distinct icons (💧, 😴, 🏃, 🥗, etc.)
+  if (!savedIcon || savedIcon === dimDefault) {
+    const suggested = goal.title ? suggestGoalAppearance(goal.title) : null;
+    if (suggested?.icon) {
+      return suggested.icon;
+    }
   }
-  return DEFAULT_ICON_BY_DIMENSION[goal.dimension] || '🎯';
+  return savedIcon || dimDefault;
 }
 
 export function hexToRgba(hex: string, alpha: number): string {
@@ -103,31 +118,35 @@ interface SuggestionRule {
   pattern: RegExp;
   icon: string;
   accentColor: string;
+  preprocess?: (text: string) => string;
 }
+
+const NON_DRINKING_WATER_PHRASES_RE =
+  /ว่ายน้ำ|รดน้ำ|อาบน้ำ|น้ำตาล|น้ำหนัก|น้ำหวาน|น้ำอัดลม|น้ำหอม|น้ำแข็ง|น้ำปลา|น้ำจิ้ม|น้ำมัน|น้ำซุป|น้ำแกง/gi;
+const BEDTIME_MODIFIER_RE = /ก่อนเข้านอน|ก่อนนอน|before\s*bed|bedtime/gi;
 
 const SMART_SUGGESTION_RULES: SuggestionRule[] = [
   {
-    pattern: /(ดื่มน้ำ|น้ำเปล่า|จิบน้ำ|water|hydrat)/i,
+    pattern: /(ดื่มน้ำ|กินน้ำ|จิบน้ำ|น้ำเปล่า|น้ำสะอาด|น้ำดื่ม|น้ำ|water|hydrat)/i,
     icon: '💧',
     accentColor: '#3B82C4',
+    preprocess: (t) => t.replace(NON_DRINKING_WATER_PHRASES_RE, ''),
   },
   {
-    pattern: /(วิ่ง|ออกกำลัง|ฟิตเนส|เวท|คาร์ดิโอ|แพลงก์|วิดพื้น|run|jog|workout|exercise|gym|fitness|cardio)/i,
+    pattern: /(เข้านอน|นอนหลับ|การนอน|นอน|หลับ|งีบ|sleep|nap)/i,
+    icon: '😴',
+    accentColor: '#7B61B8',
+    preprocess: (t) => t.replace(BEDTIME_MODIFIER_RE, ''),
+  },
+  {
+    pattern:
+      /(เดิน|วิ่ง|ออกกำลังกาย|ออกกำลัง|ก้าว|ฟิตเนส|เวท|คาร์ดิโอ|แพลงก์|วิดพื้น|walk|step|run|jog|workout|exercise|gym|fitness|cardio)/i,
     icon: '🏃',
     accentColor: '#2F6B4F',
   },
   {
-    pattern: /(เดิน|ก้าว|walk|step)/i,
-    icon: '🚶',
-    accentColor: '#2F6B4F',
-  },
-  {
-    pattern: /(นอน|เข้านอน|หลับ|พักผ่อน|งีบ|sleep|bedtime|nap)/i,
-    icon: '😴',
-    accentColor: '#7B61B8',
-  },
-  {
-    pattern: /(ออม|เก็บเงิน|รายจ่าย|รายรับ|บัญชี|งบ|ลงทุน|ประหยัด|เงิน|save|saving|budget|money|finance|expense|invest)/i,
+    pattern:
+      /(ออม|เก็บเงิน|รายจ่าย|รายรับ|บัญชี|งบ|ลงทุน|ประหยัด|เงิน|หยอดกระปุก|save|saving|budget|money|finance|expense|invest)/i,
     icon: '💰',
     accentColor: '#D98A2B',
   },
@@ -137,22 +156,25 @@ const SMART_SUGGESTION_RULES: SuggestionRule[] = [
     accentColor: '#4F63B5',
   },
   {
-    pattern: /(สมาธิ|หายใจ|โยคะ|ยืดเหยียด|ผ่อนคลาย|ใจเย็น|พักใจ|meditat|breath|yoga|stretch|mindful|calm)/i,
+    pattern:
+      /(สมาธิ|หายใจ|โยคะ|ยืดเหยียด|ยืดเส้น|ผ่อนคลาย|ใจเย็น|พักใจ|meditat|breath|yoga|stretch|mindful|calm)/i,
     icon: '🧘',
     accentColor: '#2E9086',
   },
   {
-    pattern: /(ผัก|สลัด|ผลไม้|อาหาร|กินคลีน|ลดหวาน|ลดน้ำตาล|ชานม|กาแฟ|กินข้าว|salad|veggie|fruit|diet|clean|sugar|meal|eat)/i,
+    pattern:
+      /(ผัก|สลัด|ผลไม้|อาหาร|กินคลีน|ลดหวาน|งดของหวาน|ของหวาน|ลดน้ำตาล|ชานม|กาแฟ|กินข้าว|salad|veggie|fruit|diet|clean|sugar|sweet|meal|eat)/i,
     icon: '🥗',
     accentColor: '#5E8C61',
   },
   {
-    pattern: /(เก็บบ้าน|ทำความสะอาด|จัดโต๊ะ|จัดห้อง|ซักผ้า|ล้างจาน|กวาด|clean|tidy|organize|chore|laundry)/i,
+    pattern:
+      /(เก็บบ้าน|ทำความสะอาด|จัดโต๊ะ|จัดห้อง|ซักผ้า|ล้างจาน|กวาด|clean|tidy|organize|chore|laundry)/i,
     icon: '🧹',
     accentColor: '#9A6540',
   },
   {
-    pattern: /(เขียน|ไดอารี่|จดบันทึก|บันทึก|journal|write|diary|blog|note)/i,
+    pattern: /(เขียน|ไดอารี่|จดบันทึก|จดความรู้สึก|บันทึก|journal|write|diary|blog|note)/i,
     icon: '✍️',
     accentColor: '#D96B4F',
   },
@@ -182,7 +204,7 @@ const SMART_SUGGESTION_RULES: SuggestionRule[] = [
     accentColor: '#D96B4F',
   },
   {
-    pattern: /(ครอบครัว|พ่อ|แม่|แฟน|เพื่อน|โทรหา|family|call|friend|love)/i,
+    pattern: /(ครอบครัว|พ่อ|แม่|แฟน|เพื่อน|โทรหา|โทรคุย|family|call|friend|love)/i,
     icon: '💛',
     accentColor: '#C95A7A',
   },
@@ -192,7 +214,8 @@ export function suggestGoalAppearance(title: string): GoalSmartSuggestion | null
   const trimmed = (title || '').trim();
   if (!trimmed) return null;
   for (const rule of SMART_SUGGESTION_RULES) {
-    const match = trimmed.match(rule.pattern);
+    const targetText = rule.preprocess ? rule.preprocess(trimmed) : trimmed;
+    const match = targetText.match(rule.pattern);
     if (match) {
       return {
         icon: rule.icon,
