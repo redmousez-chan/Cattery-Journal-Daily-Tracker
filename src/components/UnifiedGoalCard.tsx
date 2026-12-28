@@ -809,17 +809,8 @@ export const UnifiedGoalCard: React.FC<UnifiedGoalCardProps> = (props) => {
           onClick={(e) => e.stopPropagation()}
           className="px-3.5 pb-3.5 pt-2.5 border-t border-black/8 dark:border-white/10 space-y-3"
         >
-          {/* Context summary row */}
-          {mode === 'dashboard' ? (
-            derived.miniStepText && (
-              <div className="text-xs text-[#46564E] dark:text-[#C5D1CA] leading-relaxed">
-                <span className="font-semibold text-[#1A2620] dark:text-white">
-                  {isEn ? "Today's step:" : 'ก้าวเล็กๆ วันนี้:'}
-                </span>{' '}
-                {derived.miniStepText}
-              </div>
-            )
-          ) : (
+          {/* Context summary row (Goals view shows current cycle progress only; miniHabit is reserved for Goal Details & Reminders) */}
+          {mode !== 'dashboard' && (
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#46564E] dark:text-[#C5D1CA]">
               <div className="min-w-0">
                 <span className="font-semibold text-[#1A2620] dark:text-white">
@@ -835,11 +826,6 @@ export const UnifiedGoalCard: React.FC<UnifiedGoalCardProps> = (props) => {
                   </span>
                 )}
               </div>
-              {derived.miniStepText && (
-                <span className="text-xs text-[#5E6B63] dark:text-[#98A69D] leading-snug break-words max-w-full">
-                  {derived.miniStepText}
-                </span>
-              )}
             </div>
           )}
 

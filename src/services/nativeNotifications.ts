@@ -225,12 +225,18 @@ export async function syncScheduledPhoneNotifications(
       .slice(0, 15);
     activeReminderGoals.forEach((goal, idx) => {
       const { hour, minute } = parseHourMinute(goal.reminderTime, 9, 0);
+      const cue = (goal.miniHabitLabel || '').trim();
+      const bodyText = cue
+        ? isEn
+          ? `💡 Cue: ${cue} — one gentle step counts! 🐾`
+          : `💡 ตัวช่วยเตือนใจ: ${cue} — ทำนิดเดียวก็เก่งแล้ว 🐾`
+        : isEn
+        ? 'Take one small gentle step toward your goal today!'
+        : 'มาเริ่มก้าวเล็กๆ ของวันนี้กันเถอะ ทำนิดเดียวก็เก่งแล้ว 🐾';
       notifications.push({
         id: ID_GOAL_BASE + idx,
         title: isEn ? `🎯 Goal Reminder: ${goal.title}` : `🎯 เตือนเป้าหมาย: ${goal.title}`,
-        body: isEn
-          ? 'Take one small gentle step toward your goal today!'
-          : 'มาเริ่มก้าวเล็กๆ ของวันนี้กันเถอะ ทำนิดเดียวก็เก่งแล้ว 🐾',
+        body: bodyText,
         channelId,
         schedule: {
           on: { hour, minute },

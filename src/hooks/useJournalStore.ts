@@ -442,6 +442,14 @@ function migrateState(rawInput: Partial<AppState> | null | undefined): AppState 
     migratedGoals = migratedGoals.map((g) => {
       let nextGoal: Goal = g;
 
+      // Fix known Thai typo on gratitude goal title if present in stored user data
+      if (nextGoal.title && /จดเรื่องดีๆ\s*ที\s*ขอบคุณ/.test(nextGoal.title)) {
+        nextGoal = {
+          ...nextGoal,
+          title: nextGoal.title.replace(/จดเรื่องดีๆ\s*ที\s*ขอบคุณ/g, 'จดเรื่องดีๆ ที่ขอบคุณ'),
+        };
+      }
+
       // Strict Health Connect metric-to-unit repair
       if (nextGoal.healthConnectMetric || nextGoal.healthConnectAutoSync) {
         const currentMetric = nextGoal.healthConnectMetric;
@@ -465,54 +473,95 @@ function migrateState(rawInput: Partial<AppState> | null | undefined): AppState 
         }
       }
 
-      // Target consistency repair for periodic goals (prevents dailyTarget=3 / weekly=21 / monthly=90 mismatch on a 15-min/day goal)
+      // Target consistency repair for periodic goals (prevents dailyTarget=3 / weekly=21 / monthly=90 mismatch on a 15-min/day goal
+      // and repairs day-unit goals mistakenly multiplied 30x30 = 900 days)
       if (nextGoal.trackingMode !== 'cumulative') {
         const freq = nextGoal.frequency || 'daily';
+        const isDayOrNightUnit = /^(วัน|days?|คืน|nights?)$/i.test((nextGoal.unit || '').trim());
         if (freq === 'daily') {
           let canonicalDaily = Math.max(
             1,
             Number(nextGoal.periodTarget ?? nextGoal.dailyTarget) || 1
           );
-          const explicitDaily = parseExplicitDailyTargetFromTitle(nextGoal.title, nextGoal.unit);
-          const miniTarget = Number(nextGoal.miniHabitTarget) || 0;
-          if (
-            explicitDaily !== null &&
-            miniTarget > 0 &&
-            canonicalDaily === miniTarget &&
-            canonicalDaily < explicitDaily &&
-            canonicalDaily <= explicitDaily * 0.4
-          ) {
-            const oldMonthly = canonicalDaily * 30;
-            canonicalDaily = explicitDaily;
-            const nextTotal =
-              nextGoal.totalTarget === oldMonthly ||
-              nextGoal.totalTarget < canonicalDaily * 30
-                ? canonicalDaily * 30
-                : nextGoal.totalTarget;
-            nextGoal = {
-              ...nextGoal,
-              dailyTarget: canonicalDaily,
-              periodTarget: canonicalDaily,
-              weeklyTarget: canonicalDaily * 7,
-              monthlyTarget: canonicalDaily * 30,
-              totalTarget: nextTotal,
-            };
-          } else {
-            const expectedWeekly = canonicalDaily * 7;
-            const expectedMonthly = canonicalDaily * 30;
-            if (
-              nextGoal.dailyTarget !== canonicalDaily ||
-              (nextGoal.periodTarget !== undefined && nextGoal.periodTarget !== canonicalDaily) ||
-              (nextGoal.weeklyTarget !== undefined && nextGoal.weeklyTarget !== expectedWeekly) ||
-              (nextGoal.monthlyTarget !== undefined && nextGoal.monthlyTarget !== expectedMonthly)
+          if (isDayOrNightUnit) {
+            const titleDayMatch = nextGoal.title.match(/(\d+)\s*(?:วัน|days?|คืน|nights?)/i);
+            const titleTotalDays = titleDayMatch ? Number(titleDayMatch[1]) : null;
+            const inflatedDaily = canonicalDaily > 1 ? canonicalDaily : null;
+            const looksDoubleMultiplied =
+              inflatedDaily !== null ||
+              (titleTotalDays !== null &&
+                titleTotalDays > 1 &&
+                nextGoal.totalTarget === titleTotalDays * 30);
+
+            if (looksDoubleMultiplied) {
+              const restoredTotal =
+                titleTotalDays && titleTotalDays >= 1 && titleTotalDays <= 365
+                  ? titleTotalDays
+                  : inflatedDaily && inflatedDaily <= 365
+                  ? inflatedDaily
+                  : Math.max(1, Math.round((Number(nextGoal.totalTarget) || 30) / 30));
+              nextGoal = {
+                ...nextGoal,
+                dailyTarget: 1,
+                periodTarget: 1,
+                weeklyTarget: 7,
+                monthlyTarget: Math.min(30, restoredTotal),
+                totalTarget: restoredTotal,
+              };
+            } else if (
+              nextGoal.dailyTarget !== 1 ||
+              (nextGoal.periodTarget !== undefined && nextGoal.periodTarget !== 1)
             ) {
+              nextGoal = {
+                ...nextGoal,
+                dailyTarget: 1,
+                periodTarget: 1,
+                weeklyTarget: 7,
+                monthlyTarget: Math.min(30, Math.max(1, Number(nextGoal.totalTarget) || 30)),
+              };
+            }
+          } else {
+            const explicitDaily = parseExplicitDailyTargetFromTitle(nextGoal.title, nextGoal.unit);
+            const miniTarget = Number(nextGoal.miniHabitTarget) || 0;
+            if (
+              explicitDaily !== null &&
+              miniTarget > 0 &&
+              canonicalDaily === miniTarget &&
+              canonicalDaily < explicitDaily &&
+              canonicalDaily <= explicitDaily * 0.4
+            ) {
+              const oldMonthly = canonicalDaily * 30;
+              canonicalDaily = explicitDaily;
+              const nextTotal =
+                nextGoal.totalTarget === oldMonthly ||
+                nextGoal.totalTarget < canonicalDaily * 30
+                  ? canonicalDaily * 30
+                  : nextGoal.totalTarget;
               nextGoal = {
                 ...nextGoal,
                 dailyTarget: canonicalDaily,
                 periodTarget: canonicalDaily,
-                weeklyTarget: expectedWeekly,
-                monthlyTarget: expectedMonthly,
+                weeklyTarget: canonicalDaily * 7,
+                monthlyTarget: canonicalDaily * 30,
+                totalTarget: nextTotal,
               };
+            } else {
+              const expectedWeekly = canonicalDaily * 7;
+              const expectedMonthly = canonicalDaily * 30;
+              if (
+                nextGoal.dailyTarget !== canonicalDaily ||
+                (nextGoal.periodTarget !== undefined && nextGoal.periodTarget !== canonicalDaily) ||
+                (nextGoal.weeklyTarget !== undefined && nextGoal.weeklyTarget !== expectedWeekly) ||
+                (nextGoal.monthlyTarget !== undefined && nextGoal.monthlyTarget !== expectedMonthly)
+              ) {
+                nextGoal = {
+                  ...nextGoal,
+                  dailyTarget: canonicalDaily,
+                  periodTarget: canonicalDaily,
+                  weeklyTarget: expectedWeekly,
+                  monthlyTarget: expectedMonthly,
+                };
+              }
             }
           }
         } else if (freq === 'weekly_once' || freq === 'custom_weekly') {
@@ -2446,6 +2495,17 @@ export function useJournalStore() {
           cats: nextCats,
           foodUnits: nextCats.reduce((sum, c) => sum + (c.foodUnits || 0), 0),
           points: prev.points + (isVeryFirstGoal ? 30 : 15),
+          rewardHistory: isVeryFirstGoal
+            ? appendRewardLogs(prev.rewardHistory, [
+                {
+                  assetType: 'treats',
+                  amount: 25,
+                  reason: 'โบนัสต้อนรับ',
+                  reasonEn: 'Welcome bonus',
+                  dateKey: today,
+                },
+              ])
+            : prev.rewardHistory,
         };
       });
       return newGoal;
@@ -2831,7 +2891,14 @@ export function useJournalStore() {
       const sharedTreatGain = earnedFreshReward
         ? Math.round(5 * xpMult * manekiFinanceMult)
         : 0;
+      const prevTotalFoodUnits = prev.cats.reduce((sum, c) => sum + (c.foodUnits || 0), 0);
       const nextTotalFoodUnits = updatedCats.reduce((sum, c) => sum + (c.foodUnits || 0), 0);
+      const personalCatFoodGain = Math.max(0, nextTotalFoodUnits - prevTotalFoodUnits);
+      const totalTreatsLogged = sharedTreatGain + personalCatFoodGain;
+      const reachedDailyGoalNow =
+        effectiveAmount > 0 &&
+        prevDailyVal < Math.max(1, goal.dailyTarget) &&
+        nextDailyVal >= Math.max(1, goal.dailyTarget);
 
       return withSecretUnlockCheck({
         ...prev,
@@ -2844,16 +2911,20 @@ export function useJournalStore() {
         dailyLogs: provisionalLogs,
         snoozedGoalsUntil: nextSnoozedGoalsUntil,
         rewardHistory:
-          sharedTreatGain > 0
+          totalTreatsLogged > 0
             ? appendRewardLogs(prev.rewardHistory, [
                 {
                   assetType: 'treats',
-                  amount: sharedTreatGain,
+                  amount: totalTreatsLogged,
                   reason: willUnlockNow
-                    ? `ปลดล็อกน้องแมว & เช็กอิน: ${goal.title}`
+                    ? `ปลดล็อกน้องแมว: ${goal.title}`
+                    : reachedDailyGoalNow
+                    ? `ทำเป้าหมายสำเร็จ: ${goal.title}`
                     : `เช็กอินเป้าหมาย: ${goal.title}`,
                   reasonEn: willUnlockNow
-                    ? `Cat unlocked & check-in: ${goal.title}`
+                    ? `Cat unlocked: ${goal.title}`
+                    : reachedDailyGoalNow
+                    ? `Goal completed: ${goal.title}`
                     : `Goal check-in: ${goal.title}`,
                   dateKey: targetDate,
                 },

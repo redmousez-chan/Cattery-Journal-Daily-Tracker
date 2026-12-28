@@ -19,6 +19,7 @@ interface RewardHistoryModalProps {
   history: RewardLogItem[];
   availableCoins: number;
   sharedTreats: number;
+  personalCatTreats?: number;
   todayKey: string;
   yesterdayKey: string;
   language: AppLanguage;
@@ -63,6 +64,7 @@ export const RewardHistoryModal: React.FC<RewardHistoryModalProps> = ({
   history,
   availableCoins,
   sharedTreats,
+  personalCatTreats = 0,
   todayKey,
   yesterdayKey,
   language,
@@ -73,6 +75,7 @@ export const RewardHistoryModal: React.FC<RewardHistoryModalProps> = ({
   const [avatarFailed, setAvatarFailed] = useState(false);
   const isEn = language === 'en';
   const locale = isEn ? 'en-US' : 'th-TH';
+  const totalTreatsBalance = Math.max(0, sharedTreats) + Math.max(0, personalCatTreats);
 
   const todaySummary = useMemo(() => {
     let coinsEarned = 0;
@@ -156,8 +159,8 @@ export const RewardHistoryModal: React.FC<RewardHistoryModalProps> = ({
                 </h2>
                 <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] truncate">
                   {isEn
-                    ? 'Track every coin & cat treat earned or spent'
-                    : 'ตรวจสอบที่มาของการได้รับและใช้เหรียญ/ขนมแมว'}
+                    ? 'Coins & treats earned and spent'
+                    : 'รายการได้รับและใช้เหรียญ/ขนม'}
                 </p>
               </div>
             </div>
@@ -188,7 +191,7 @@ export const RewardHistoryModal: React.FC<RewardHistoryModalProps> = ({
                 </div>
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] sm:text-[11px] font-mono-num">
                   <span className="text-[#226B46] dark:text-[#7AD4A3] font-semibold">
-                    {isEn ? 'Today' : 'วันนี้'} +{todaySummary.coinsEarned.toLocaleString(locale)}
+                    {isEn ? 'Earned' : 'วันนี้ได้'} +{todaySummary.coinsEarned.toLocaleString(locale)}
                   </span>
                   <span className="text-[#C2591A] dark:text-[#F2A66B] font-semibold">
                     {isEn ? 'Spent' : 'ใช้ไป'} -{todaySummary.coinsSpent.toLocaleString(locale)}
@@ -200,14 +203,14 @@ export const RewardHistoryModal: React.FC<RewardHistoryModalProps> = ({
               <div className="rounded-xl bg-[#F2F9F4] dark:bg-[#182920] border border-[#CCE2D4] dark:border-[#2B4837] p-2.5 space-y-1">
                 <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#23593E] dark:text-[#86CEA6]">
                   <Fish className="w-3.5 h-3.5 shrink-0" />
-                  <span className="truncate">{isEn ? 'Cat Treats' : 'ขนมแมวส่วนกลาง'}</span>
+                  <span className="truncate">{isEn ? 'Cat Treats' : 'ขนมแมวคงเหลือ'}</span>
                 </div>
                 <div className="text-lg font-bold font-mono-num text-[#1A4630] dark:text-[#D5F4E2] leading-tight">
-                  {sharedTreats.toLocaleString(locale)}
+                  {totalTreatsBalance.toLocaleString(locale)}
                 </div>
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] sm:text-[11px] font-mono-num">
                   <span className="text-[#226B46] dark:text-[#7AD4A3] font-semibold">
-                    {isEn ? 'Today' : 'วันนี้'} +{todaySummary.treatsEarned.toLocaleString(locale)}
+                    {isEn ? 'Earned' : 'วันนี้ได้'} +{todaySummary.treatsEarned.toLocaleString(locale)}
                   </span>
                   <span className="text-[#C2591A] dark:text-[#F2A66B] font-semibold">
                     {isEn ? 'Used' : 'ใช้ไป'} -{todaySummary.treatsSpent.toLocaleString(locale)}

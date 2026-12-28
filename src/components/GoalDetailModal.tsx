@@ -17,7 +17,6 @@ import {
   HORIZON_META,
   getCatCareStatus,
   getGentleSisterCheckinFeedback,
-  getGoalMiniAmount,
   getGoalProgressPercent,
 } from '../data/dimensions';
 import { resolveCatDisplayProfile } from '../utils/catDisplay';
@@ -121,7 +120,6 @@ export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({
   const freqTargetSummary = formatGoalFrequencyTarget(goal, isEn, { prefix: 'target' });
 
   const isMiniHabitToday = goal.miniHabitModeDate === todayKey;
-  const miniAmount = getGoalMiniAmount(goal);
   const isLockedDoneToday = isDailySingleCheckGoal(goal) && todayLogged >= 1;
 
   const handleLog = (amount: number, usedMini = false) => {
@@ -452,7 +450,9 @@ export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({
             <div className="flex items-center justify-between gap-2">
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="text-sm font-semibold">{goal.actionPlanTitle}</span>
+                  <span className="text-sm font-semibold">
+                    {isEn ? 'Log Progress' : 'บันทึกความคืบหน้า'}
+                  </span>
                   {isLockedDoneToday && (
                     <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-[#2F6B4F]/15 text-[#2F6B4F] dark:text-[#7AC49D] text-[11px] font-semibold whitespace-nowrap">
                       {isEn ? 'Completed today ✓' : 'บันทึกวันนี้แล้ว ✓'}
@@ -533,37 +533,11 @@ export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({
               );
             })()}
 
-            {!isMiniHabitToday && todayLogged === 0 && miniAmount < goal.dailyTarget && (
-              <button
-                type="button"
-                onClick={() => {
-                  onScaleGoalTarget?.(goal.id, 'mini_today');
-                  handleLog(miniAmount, true);
-                }}
-                className="w-full min-h-[38px] px-3 rounded-xl bg-[#FAF8F4] dark:bg-white/5 border border-dashed border-[#2F6B4F]/40 text-xs font-medium text-[#2F6B4F] dark:text-[#7AC49D] flex items-center justify-center gap-1.5"
-              >
-                <Sparkles className="w-3.5 h-3.5" />
-                <span>
-                  {isEn
-                    ? `Low energy today? Do Mini-Habit (${miniAmount.toLocaleString(locale)} ${goal.unit})`
-                    : `วันนี้เหนื่อย เอาแค่ Mini-Habit (${miniAmount.toLocaleString(locale)} ${goal.unit}) พอ`}
-                </span>
-              </button>
-            )}
-
             {/* Flexible Progressive Goal Scaling Up / Down */}
             {onScaleGoalTarget && (
               <div className="pt-2.5 border-t border-black/6 dark:border-white/8 flex flex-wrap items-center justify-between gap-2">
-                <span className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] flex items-center gap-1">
-                  {goal.reminderTime && (
-                    <>
-                      <Bell className="w-3 h-3" />
-                      <span>
-                        {isEn ? `Nudge ${goal.reminderTime} · ` : `เตือนเบาๆ ${goal.reminderTime} น. · `}
-                      </span>
-                    </>
-                  )}
-                  <span>{isEn ? 'Adjust pace:' : 'ปรับระดับเป้าให้สบายใจ:'}</span>
+                <span className="text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
+                  {isEn ? 'Adjust pace:' : 'ปรับระดับเป้าให้สบายใจ:'}
                 </span>
                 <div className="flex items-center gap-1.5">
                   <button
@@ -600,6 +574,42 @@ export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({
               </div>
             )}
           </div>
+
+          {/* Dedicated Muted Cue & Reminder Zone (Separated from primary progress tracking) */}
+          {(() => {
+            const reminderCue = (goal.miniHabitLabel || '').trim();
+            const reminderSummary = formatGoalReminderSummary(goal, isEn);
+            const hasReminder = !goal.reminderDisabled && Boolean(reminderSummary);
+            if (!reminderCue && !hasReminder) return null;
+            return (
+              <div className="rounded-2xl bg-[#F8F6F1]/85 dark:bg-white/[0.03] border border-dashed border-black/10 dark:border-white/10 p-3.5 space-y-2 text-[#5E6B63] dark:text-[#98A69D]">
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-[#4A5951] dark:text-[#B0BEB6]">
+                  <Sparkles className="w-3.5 h-3.5 shrink-0 opacity-75" />
+                  <span>{isEn ? 'Tips & Reminder' : 'คำแนะนำ / การแจ้งเตือน'}</span>
+                </div>
+                {reminderCue && (
+                  <div className="text-xs leading-relaxed space-y-0.5">
+                    <div className="text-[11px] opacity-85">
+                      {isEn
+                        ? 'Mini-Habit / Reminder Cue (not counted toward goal total):'
+                        : 'ก้าวเล็กๆ / ตัวช่วยเตือนใจ (ไม่นับรวมในยอดเป้าหมาย):'}
+                    </div>
+                    <p className="text-[#3C4B43] dark:text-[#C5D1CA] font-medium break-words">
+                      💡 {reminderCue}
+                    </p>
+                  </div>
+                )}
+                <div className="flex items-center gap-1.5 text-[11px] pt-0.5">
+                  {goal.reminderDisabled ? (
+                    <BellOff className="w-3 h-3 shrink-0 opacity-75" />
+                  ) : (
+                    <Bell className="w-3 h-3 shrink-0 opacity-75" />
+                  )}
+                  <span className="break-words">{reminderSummary}</span>
+                </div>
+              </div>
+            );
+          })()}
 
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
             {onOpenGoalCompletion && (

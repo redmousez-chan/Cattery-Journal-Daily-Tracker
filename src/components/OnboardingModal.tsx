@@ -718,6 +718,19 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
     }
 
     // periodicFreq === 'daily'
+    // Guard against day/night units (e.g. "30 วัน") being multiplied 30 * 30 = 900 days
+    const isDayOrNightUnit = /^(วัน|days?|คืน|nights?)$/i.test(unit.trim());
+    if (isDayOrNightUnit) {
+      const effectiveTotal = safePeriod > 1 ? safePeriod : Math.max(1, daysUntilTarget);
+      return {
+        effectiveTotal,
+        perSession: 1,
+        weekly: Math.min(7, effectiveTotal),
+        monthly: Math.min(30, effectiveTotal),
+        sessionLabel: isEn ? 'Per day' : 'ต่อวัน',
+      };
+    }
+
     const effectiveTotal = Math.max(safePeriod, safePeriod * daysUntilTarget);
     return {
       effectiveTotal,
@@ -726,7 +739,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
       monthly: safePeriod * 30,
       sessionLabel: isEn ? 'Per day' : 'ต่อวัน',
     };
-  }, [trackingMode, periodicFreq, periodTarget, totalTarget, daysUntilTarget, isEn]);
+  }, [trackingMode, periodicFreq, periodTarget, totalTarget, daysUntilTarget, unit, isEn]);
 
   if (!isOpen) return null;
 
@@ -1007,7 +1020,11 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
         ? `${DIMENSION_MAP[dimension].labelEn} Goal`
         : `เป้าหมายด้าน${DIMENSION_MAP[dimension].labelTh}`);
 
-    const safePeriodTarget = Math.max(1, Number(periodTarget) || 1);
+    const isDayOrNightUnit = /^(วัน|days?|คืน|nights?)$/i.test(cleanUnit.trim());
+    const safePeriodTarget =
+      trackingMode === 'periodic' && periodicFreq === 'daily' && isDayOrNightUnit
+        ? 1
+        : Math.max(1, Number(periodTarget) || 1);
     const safeCumulativeTotal = Math.max(1, Number(totalTarget) || 1);
     const mappedFrequency: GoalFrequency =
       trackingMode === 'cumulative'
@@ -1929,13 +1946,19 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                 </div>
               )}
 
-              {/* Compact Real-time Goal Summary + Subtle Non-Contradictory Starter Tip */}
+              {/* Compact Real-time Goal Summary (Main Goal Target Only) */}
               {(() => {
                 const safeTotalVal = Math.max(1, Number(totalTarget) || 1);
                 const safePeriodVal = Math.max(1, Number(periodTarget) || 1);
-                const starterTipText = actionPlanTitle.trim() || miniHabitLabel.trim();
+                const isDayUnit = /^(วัน|days?|คืน|nights?)$/i.test(unit.trim());
+                const summaryAmount =
+                  trackingMode === 'cumulative'
+                    ? safeTotalVal
+                    : periodicFreq === 'daily' && isDayUnit
+                    ? 1
+                    : safePeriodVal;
                 const step2SummaryLabel = formatGoalTargetSummary({
-                  amount: trackingMode === 'cumulative' ? safeTotalVal : safePeriodVal,
+                  amount: summaryAmount,
                   rawUnit: unit,
                   trackingMode,
                   periodicFreq,
@@ -1950,16 +1973,14 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                         ? isEn
                           ? `Goal: ${step2SummaryLabel}`
                           : `เป้าหมายหลัก: สะสม${step2SummaryLabel}`
+                        : periodicFreq === 'daily' && isDayUnit && safePeriodVal > 1
+                        ? isEn
+                          ? `Goal: 1 ${unit.trim()}/day (${safePeriodVal.toLocaleString(numLocale)} ${unit.trim()} total)`
+                          : `เป้าหมายหลัก: วันละ 1 ${unit.trim()} (รวมครบ ${safePeriodVal.toLocaleString(numLocale)} ${unit.trim()})`
                         : isEn
                         ? `Goal: ${step2SummaryLabel}`
                         : `เป้าหมายหลัก: ${step2SummaryLabel}`}
                     </div>
-                    {starterTipText && (
-                      <p className="text-xs text-[#425249] dark:text-[#B9CBC1] leading-relaxed whitespace-normal break-words">
-                        💡 {isEn ? 'Starter tip: ' : 'ตัวช่วยเริ่มต้น: '}
-                        {starterTipText}
-                      </p>
-                    )}
                     {trackingMode === 'periodic' && (periodicFreq === 'weekly' || periodicFreq === 'monthly') && (
                       <div className="text-[11px] text-[#2F6B4F]/90 dark:text-[#7AC49D]/90 leading-snug whitespace-normal break-words">
                         {isEn
@@ -2009,12 +2030,12 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
 
                 {advancedOpen && (
                   <div className="px-4 pb-4 pt-2 border-t border-black/8 dark:border-white/10 space-y-4">
-                    {/* Optional Starter Tip / Action Plan */}
+                    {/* Optional Mini-Habit / Reminder Cue (Not counted toward main goal total) */}
                     <div>
                       <label className="block text-xs font-semibold mb-1 text-[#1A2620] dark:text-[#EDF2EE] whitespace-normal break-words">
                         {isEn
-                          ? 'Starter Tip / Action Hint (Optional)'
-                          : 'ตัวช่วยเริ่มต้น / เคล็ดลับ (ไม่บังคับ)'}
+                          ? 'Mini-Habit / Reminder Cue (not counted toward goal total)'
+                          : 'ก้าวเล็กๆ / ตัวช่วยเตือนใจ (ไม่นับรวมในยอดเป้าหมาย)'}
                       </label>
                       <div className="flex items-center gap-1.5">
                         <input
@@ -2029,8 +2050,8 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                           }}
                           placeholder={
                             isEn
-                              ? 'e.g. Start with your first glass after waking up or keep a bottle nearby'
-                              : 'เช่น เริ่มแก้วแรกหลังตื่นนอน หรือวางขวดน้ำไว้ใกล้ตัว'
+                              ? 'e.g. Keep a water bottle nearby or start with 1 gentle step'
+                              : 'เช่น วางขวดน้ำไว้ใกล้ตัว หรือเริ่มทำเบาๆ แค่ 1 ก้าว'
                           }
                           className="flex-1 min-w-0 min-h-[44px] rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-3.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#2F6B4F]"
                         />
@@ -2043,8 +2064,8 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                               setSubtitleEditedByUser(true);
                               setSubtitleClearedByUser(true);
                             }}
-                            aria-label={isEn ? 'Clear starter tip' : 'ล้างตัวช่วยเริ่มต้น'}
-                            title={isEn ? 'Clear starter tip' : 'ล้างตัวช่วยเริ่มต้น'}
+                            aria-label={isEn ? 'Clear reminder cue' : 'ล้างตัวช่วยเตือนใจ'}
+                            title={isEn ? 'Clear reminder cue' : 'ล้างตัวช่วยเตือนใจ'}
                             className="min-h-[44px] min-w-[40px] rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] flex items-center justify-center text-[#5E6B63] hover:text-rose-600 shrink-0 cursor-pointer"
                           >
                             <X className="w-4 h-4" />
@@ -2053,8 +2074,8 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                       </div>
                       <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] mt-1 leading-relaxed whitespace-normal break-words">
                         {isEn
-                          ? 'A gentle reminder or trick to help you start easily without pressuring your main target.'
-                          : 'ข้อความช่วยจำหรือทริคเล็กๆ ให้เริ่มลงมือได้ง่ายขึ้น โดยไม่เปลี่ยนตัวเลขเป้าหมายหลัก'}
+                          ? 'Shown only as a gentle cue inside Goal Details and Reminder Notifications — never alters your main goal tracking.'
+                          : 'แสดงเป็นคำแนะนำในหน้ารายละเอียดเป้าหมายและข้อความแจ้งเตือนเท่านั้น โดยไม่นับรวมหรือเปลี่ยนยอดเป้าหมายหลัก'}
                       </p>
                     </div>
 

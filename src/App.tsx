@@ -4618,6 +4618,7 @@ export default function App() {
     customizeMode,
     activeTab,
     language: state.language,
+    rewardHistoryModalFilter,
   });
   backStateRef.current = {
     authErrorDialog,
@@ -4651,11 +4652,13 @@ export default function App() {
     customizeMode,
     activeTab,
     language: state.language,
+    rewardHistoryModalFilter,
   };
 
   const closeTopmostLayer = useCallback((): boolean => {
     const s = backStateRef.current;
     // Highest-priority global dialogs / reveal overlays
+    if (s.rewardHistoryModalFilter !== null) { setRewardHistoryModalFilter(null); return true; }
     if (s.authErrorDialog) { setAuthErrorDialog(null); return true; }
     if (s.sharePayload) { setSharePayload(null); return true; }
     if (s.recentlyUnlockedSecretCat) { dismissUnlockedSecretCat(); return true; }
@@ -4955,12 +4958,17 @@ export default function App() {
             state.healthData
           ).sleepMinutes,
         }).tone;
-        const msg = getGentleReminderMessage(
+        const baseMsg = getGentleReminderMessage(
           formatGoalActionLabel(dueGoal, state.language),
           now.getHours(),
           state.language,
           currentTone
         );
+        const reminderCue = (dueGoal.miniHabitLabel || '').trim();
+        const msg =
+          reminderCue && !baseMsg.includes(reminderCue)
+            ? `${baseMsg}\n💡 ${state.language === 'en' ? 'Cue' : 'ตัวช่วยเตือนใจ'}: ${reminderCue}`
+            : baseMsg;
         setActiveGoalReminder({ goal: dueGoal, message: msg });
         playGentleAlertChime();
         const nextFired = {
@@ -8385,6 +8393,7 @@ export default function App() {
             history={state.rewardHistory || []}
             availableCoins={availableMilestoneCoins}
             sharedTreats={state.sharedTreats ?? 0}
+            personalCatTreats={state.foodUnits ?? 0}
             todayKey={todayKey}
             yesterdayKey={yKey}
             language={state.language}

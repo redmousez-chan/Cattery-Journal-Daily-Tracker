@@ -1879,13 +1879,13 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
                 role="tablist"
                 data-senior-hscroll="true"
                 aria-label={isEn ? 'Display format' : 'เลือกรูปแบบการแสดงผล'}
-                className="flex items-center gap-1 overflow-x-auto no-scrollbar sm:inline-flex p-1 rounded-xl bg-[#EEF5F0] dark:bg-[#14231B] border border-[#2F6B4F]/20 w-full sm:w-auto"
+                className="grid grid-cols-3 sm:inline-flex items-center gap-1 p-1 rounded-xl bg-[#EEF5F0] dark:bg-[#14231B] border border-[#2F6B4F]/20 w-full sm:w-auto"
               >
                 {(
                   [
                     { id: 'report' as const, labelTh: 'รายงานสรุป', labelEn: 'Report', icon: FileText },
                     { id: 'chart' as const, labelTh: 'กราฟเปรียบเทียบ', labelEn: 'Chart', icon: BarChart3 },
-                    { id: 'calendar' as const, labelTh: 'ปฏิทินติดตาม', labelEn: 'Calendar', icon: CalendarDays },
+                    { id: 'calendar' as const, labelTh: 'ปฏิทิน', labelEn: 'Calendar', icon: CalendarDays },
                   ] as const
                 ).map((mode) => {
                   const Icon = mode.icon;
@@ -1897,13 +1897,13 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
                       role="tab"
                       aria-selected={active}
                       onClick={() => setDisplayMode(mode.id)}
-                      className={`min-h-[34px] px-2.5 sm:px-3 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1 whitespace-nowrap shrink-0 transition-colors ${
+                      className={`min-h-[34px] px-1.5 sm:px-3 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1 whitespace-nowrap min-w-0 transition-colors ${
                         active
                           ? 'bg-[#2F6B4F] text-white shadow-2xs'
                           : 'text-[#324039] dark:text-[#C5D1CA] hover:text-[#2F6B4F]'
                       }`}
                     >
-                      <Icon className="w-3.5 h-3.5 shrink-0" />
+                      <Icon className="w-3.5 h-3.5 shrink-0 hidden min-[370px]:inline-block" />
                       <span>{isEn ? mode.labelEn : mode.labelTh}</span>
                       {mode.id === 'chart' && !isPro && (
                         <Lock className="w-2.5 h-2.5 text-[#C98827] dark:text-[#F2C078] shrink-0" />

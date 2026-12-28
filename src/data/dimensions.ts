@@ -552,8 +552,8 @@ export const SAMPLE_GOALS_BY_DIMENSION: Record<LifeDimension, SampleGoalTemplate
     {
       id: 'sample-mental-gratitude',
       dimension: 'mental',
-      title: 'จดเรื่องดีๆ ที่ขอบคุณวันนี้ 30 วัน',
-      titleEn: 'Write 1 gratitude note a day for 30 days',
+      title: 'จดเรื่องดีๆ ที่ขอบคุณวันนี้',
+      titleEn: 'Write 1 gratitude note today',
       vision: 'มองเห็นเรื่องน่ารักเล็กๆ รอบตัวและใจดีกับตัวเองมากขึ้น',
       visionEn: 'Notice lovely little moments around you and be kinder to yourself',
       actionPlanTitle: 'จดสิ่งเล็กๆ ที่ทำให้ยิ้มได้วันละ 1 ข้อ',

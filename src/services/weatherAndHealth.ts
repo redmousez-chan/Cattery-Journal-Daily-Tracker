@@ -529,8 +529,20 @@ export function parseExplicitDailyTargetFromTitle(
     return null;
   }
 
+  // Day/night units (e.g. "ครบ 30 วัน") describe total challenge duration, never > 1 day/day
+  if (/^(วัน|days?|คืน|nights?)$/i.test(u)) {
+    return null;
+  }
+
   const escapedUnit = u.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const generic = t.match(new RegExp(`(?:วันละ|ต่อวัน)?\\s*(\\d+(?:,\\d+)*)\\s*${escapedUnit}`, 'i'));
+  const generic =
+    t.match(new RegExp(`(?:วันละ|ต่อวัน|ทุกวัน)\\s*(\\d+(?:,\\d+)*)\\s*${escapedUnit}`, 'i')) ||
+    t.match(
+      new RegExp(
+        `(\\d+(?:,\\d+)*)\\s*${escapedUnit}\\s*(?:\\/\\s*วัน|ต่อวัน|ทุกวัน|per\\s*day|\\\/day|daily)`,
+        'i'
+      )
+    );
   if (generic) {
     return parseNum(generic[1]);
   }

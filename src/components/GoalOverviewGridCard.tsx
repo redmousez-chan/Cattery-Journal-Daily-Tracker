@@ -89,49 +89,26 @@ export const GoalOverviewGridCard: React.FC<GoalOverviewGridCardProps> = ({
           : 'bg-white dark:bg-[#17211C] border-black/8 dark:border-white/10 shadow-2xs'
       }`}
     >
-      {/* Top Row: Icon + Title + Summary Ratio + 1-Tap Check-in */}
-      <div data-no-elderly-wrap="true" className="flex items-center justify-between gap-2.5 min-w-0">
-        <div className="flex items-center gap-2.5 min-w-0 flex-1">
-          <span
-            className="w-10 h-10 rounded-xl flex items-center justify-center text-lg shrink-0 border"
-            style={{
-              backgroundColor: hexToRgba(accentHex, 0.14),
-              borderColor: hexToRgba(accentHex, 0.3),
-            }}
-            aria-hidden="true"
-          >
-            {icon}
-          </span>
-          <div className="min-w-0 flex-1">
-            <div className="text-sm font-bold text-[#1A2620] dark:text-[#EDF2EE] leading-snug line-clamp-1 break-words">
-              {goal.title}
-            </div>
-            <div className="flex items-center gap-1.5 text-[11px] text-[#5E6B63] dark:text-[#98A69D] leading-snug truncate">
-              <span className="truncate">{isEn ? dimMeta.shortEn : dimMeta.shortTh}</span>
-              <span>·</span>
-              <span className="font-mono-num">
-                {todayDisplay.logged.toLocaleString(numLocale)}/
-                {todayDisplay.target.toLocaleString(numLocale)} {goal.unit}
-              </span>
+      {/* Top Row: Icon + Full-width Title + 1-Tap Check-in */}
+      <div className="space-y-2">
+        <div data-no-elderly-wrap="true" className="flex items-start justify-between gap-2.5 min-w-0">
+          <div className="flex items-start gap-2.5 min-w-0 flex-1">
+            <span
+              className="w-9 h-9 rounded-xl flex items-center justify-center text-base shrink-0 border mt-0.5"
+              style={{
+                backgroundColor: hexToRgba(accentHex, 0.14),
+                borderColor: hexToRgba(accentHex, 0.3),
+              }}
+              aria-hidden="true"
+            >
+              {icon}
+            </span>
+            <div className="min-w-0 flex-1 pt-0.5">
+              <div className="text-sm font-bold text-[#1A2620] dark:text-[#EDF2EE] leading-snug line-clamp-2 break-words">
+                {goal.title}
+              </div>
             </div>
           </div>
-        </div>
-
-        <div data-no-elderly-wrap="true" className="flex items-center gap-2 shrink-0">
-          <span
-            className="px-2 py-0.5 rounded-lg text-xs font-mono-num font-bold whitespace-nowrap"
-            style={{
-              backgroundColor: hexToRgba(accentHex, 0.13),
-              color: accentHex,
-            }}
-            title={
-              isEn
-                ? `${heatmap.doneDays} completed days out of last ${heatmap.totalDays} days`
-                : `ทำสำเร็จ ${heatmap.doneDays} จาก ${heatmap.totalDays} วันล่าสุด`
-            }
-          >
-            {heatmap.doneDays}/{heatmap.totalDays} {isEn ? 'd' : 'วัน'}
-          </span>
 
           <button
             type="button"
@@ -174,6 +151,35 @@ export const GoalOverviewGridCard: React.FC<GoalOverviewGridCardProps> = ({
               </span>
             )}
           </button>
+        </div>
+
+        {/* Category + Today Progress + X/14 วัน Summary Badge Row (zero truncation) */}
+        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+          <div className="flex items-center gap-1.5 text-xs text-[#5E6B63] dark:text-[#98A69D] leading-snug min-w-0">
+            <span className="font-medium whitespace-nowrap shrink-0">
+              {isEn ? dimMeta.shortEn : dimMeta.shortTh}
+            </span>
+            <span aria-hidden="true">·</span>
+            <span className="font-mono-num whitespace-nowrap">
+              {todayDisplay.logged.toLocaleString(numLocale)}/
+              {todayDisplay.target.toLocaleString(numLocale)} {goal.unit}
+            </span>
+          </div>
+
+          <span
+            className="px-2 py-0.5 rounded-lg text-[11px] font-mono-num font-bold whitespace-nowrap shrink-0"
+            style={{
+              backgroundColor: hexToRgba(accentHex, 0.13),
+              color: accentHex,
+            }}
+            title={
+              isEn
+                ? `${heatmap.doneDays} completed days out of last ${heatmap.totalDays} days`
+                : `ทำสำเร็จ ${heatmap.doneDays} จาก ${heatmap.totalDays} วันล่าสุด`
+            }
+          >
+            {heatmap.doneDays}/{heatmap.totalDays} {isEn ? 'd' : 'วัน'}
+          </span>
         </div>
       </div>
 

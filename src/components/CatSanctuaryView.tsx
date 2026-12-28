@@ -2226,11 +2226,17 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                   );
                 })()}
                 <div className="relative z-20 flex items-center gap-1.5 shrink-0">
-                  <div className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-2xl bg-white/95 dark:bg-[#17211C]/95 border border-black/8 dark:border-white/12 text-[11px] font-semibold text-[#1A2620] dark:text-white shadow-2xs whitespace-nowrap">
+                  <button
+                    type="button"
+                    onClick={() => onOpenRewardHistory?.('treats')}
+                    title={isEn ? 'View Coin & Treat History' : 'ดูประวัติเหรียญและขนมแมว'}
+                    aria-label={isEn ? 'View Coin & Treat History' : 'ดูประวัติเหรียญและขนมแมว'}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-2xl bg-white/95 dark:bg-[#17211C]/95 hover:bg-white dark:hover:bg-[#1E2B24] border border-black/8 dark:border-white/12 hover:border-[#2F6B4F] text-[11px] font-semibold text-[#1A2620] dark:text-white shadow-2xs whitespace-nowrap transition-colors cursor-pointer"
+                  >
                     <span>🔥 {familyCoopStats.streakDays} {isEn ? 'd' : 'วัน'}</span>
                     <span className="opacity-35">|</span>
                     <span>🐟 {sharedTreats}</span>
-                  </div>
+                  </button>
                   <button
                     type="button"
                     onClick={handleShuffleParkCats}
@@ -5084,22 +5090,30 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
 
               {/* Compact 3-Line Fish & Cat Care Rules Toggle */}
               <div className="space-y-2">
-                <div className="flex items-center justify-between gap-2 px-1">
+                <div data-no-elderly-wrap="true" className="flex items-center gap-2 px-1">
                   <button
                     type="button"
                     onClick={() => setShowCatRules((prev) => !prev)}
                     aria-expanded={showCatRules}
-                    className={`min-h-[34px] px-3 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+                    className={`min-h-[34px] px-3 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer ${
                       showCatRules
                         ? 'bg-[var(--accent)] text-white border-[var(--accent)]'
                         : 'bg-white dark:bg-[#17211C] border-black/10 dark:border-white/12 text-[#324039] dark:text-[#D1DDD6] hover:border-[var(--accent)] hover:text-[var(--accent)]'
                     }`}
                   >
                     <HelpCircle className="w-3.5 h-3.5 shrink-0" />
-                    <span>
-                      {isEn ? 'How Cat Food & Care Work' : 'กติกาบ้านแมว & รางวัลปลา 🐟'}
-                    </span>
+                    <span>{isEn ? 'Rules' : 'กติกา'}</span>
                   </button>
+                  {onOpenRewardHistory && (
+                    <button
+                      type="button"
+                      onClick={() => onOpenRewardHistory('all')}
+                      className="min-h-[34px] px-3 rounded-xl bg-[#F4F8F5] dark:bg-[#1A2B22] border border-[#CFE2D6] dark:border-[#2C4637] text-[#23593E] dark:text-[#86CEA6] hover:bg-[#E7F3EC] dark:hover:bg-[#21362A] text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer"
+                    >
+                      <History className="w-3.5 h-3.5 shrink-0" />
+                      <span>{isEn ? 'History' : 'ประวัติ'}</span>
+                    </button>
+                  )}
                 </div>
                 {showCatRules && (
                   <CatHouseRulesPanel

@@ -2545,8 +2545,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 kind: 'personal',
                 id: goal.id,
                 title: trimmedTitle || trimmedAction,
-                subtitle:
-                  trimmedAction && trimmedAction !== trimmedTitle ? trimmedAction : undefined,
+                subtitle: undefined,
                 unit: goal.unit,
                 logged: todayDisp.logged,
                 target: todayDisp.target,
