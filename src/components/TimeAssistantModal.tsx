@@ -794,6 +794,10 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
   const [, setEditingCompletedBedtimeMood] = useState(false);
   const [addingAnotherDream, setAddingAnotherDream] = useState(false);
   const [mindfulOffset, setMindfulOffset] = useState(0);
+  const [activeQuickPromptId, setActiveQuickPromptId] = useState<
+    'boost' | 'weekly' | 'spending' | 'next_goal' | null
+  >(null);
+  const [quickPromptTick, setQuickPromptTick] = useState(0);
   const [periodStoryOpen, setPeriodStoryOpen] = useState(false);
   const [periodStoryDraft, setPeriodStoryDraft] = useState('');
   const periodStoryInputRef = useRef<HTMLTextAreaElement | null>(null);
@@ -834,6 +838,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
       setRescheduleDate(dayKey);
       setNoteReminderDate(dayKey);
       setSavedNotice('');
+      setActiveQuickPromptId(null);
       setHealthNoteInput('');
       setDreamText('');
       setSelectedDreamTags(todayLog.dreamTags || []);
@@ -1901,6 +1906,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                             type="button"
                             onClick={() => {
                               setRestEncouragementAccepted(false);
+                              setActiveQuickPromptId(null);
                               setMindfulOffset((prev) => prev + 1);
                             }}
                             className="min-h-[36px] px-3 rounded-xl bg-white/90 dark:bg-white/6 border border-[#E5D4C1] dark:border-[#4A3B30] text-xs font-medium text-[#7A5E48] dark:text-[#D5C3B3] hover:border-[var(--accent)] transition-colors whitespace-nowrap"
@@ -1910,6 +1916,358 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                         </div>
                       </div>
                     </div>
+
+                    {/* Quick Prompt Chips (Horizontal scrollable instant Daily Sister Q&A) */}
+                    {(() => {
+                      const quickPromptChips: Array<{
+                        id: 'boost' | 'weekly' | 'spending' | 'next_goal';
+                        emoji: string;
+                        labelTh: string;
+                        labelEn: string;
+                      }> = [
+                        {
+                          id: 'boost',
+                          emoji: '✨',
+                          labelTh: 'ขอกำลังใจสั้นๆ วันนี้',
+                          labelEn: 'Quick boost today',
+                        },
+                        {
+                          id: 'weekly',
+                          emoji: '🗓️',
+                          labelTh: 'สรุปสัปดาห์นี้ให้หน่อย',
+                          labelEn: 'Weekly summary',
+                        },
+                        {
+                          id: 'spending',
+                          emoji: '💸',
+                          labelTh: 'วันนี้ใช้เงินไปเท่าไรแล้ว?',
+                          labelEn: "Today's spending?",
+                        },
+                        {
+                          id: 'next_goal',
+                          emoji: '🎯',
+                          labelTh: 'ควรเริ่มจากเป้าหมายไหนก่อนดี',
+                          labelEn: 'Which goal first?',
+                        },
+                      ];
+
+                      const displayName = userName?.trim();
+                      const addressTh = displayName ? `คุณ${displayName}` : 'เธอ';
+                      const addressEn = displayName || 'friend';
+
+                      const computeQuickPromptReply = (
+                        id: 'boost' | 'weekly' | 'spending' | 'next_goal'
+                      ): { primary: string; secondary: string } => {
+                        if (id === 'boost') {
+                          const thBoosts = [
+                            {
+                              primary: `วันนี้แค่${addressTh}ค่อยๆ เดินทีละก้าวเล็กๆ ก็เก่งมากแล้วนะคะ 🌿`,
+                              secondary:
+                                'ไม่ต้องรีบทำให้สมบูรณ์แบบทุกอย่าง แค่ใจดีกับตัวเองและพักหายใจลึกๆ สักครู่ก็พอแล้วค่ะ',
+                            },
+                            {
+                              primary: `เหนื่อยเมื่อไรก็แวะพักจิบน้ำก่อนนะ พี่สาวกับน้องแมวคอยเชียร์อยู่ข้างๆ เสมอ 🐾`,
+                              secondary:
+                                'เรื่องเล็กๆ ที่ทำสำเร็จวันนี้มีค่ามากเสมอ อย่าลืมชื่นชมตัวเองก่อนนอนนะ',
+                            },
+                            {
+                              primary: `วันไหนที่ใจหนักๆ แค่ผ่านวันนี้ไปอย่างอ่อนโยนก็ถือว่าเก่งมากๆ แล้วค่ะ 💛`,
+                              secondary:
+                                'ค่อยๆ เลือกทำแค่เรื่องที่ไหวก่อน ส่วนที่เหลือวางไว้ก่อนได้ไม่เป็นไรเลย',
+                            },
+                            {
+                              primary: `ความสม่ำเสมอไม่ได้แปลว่าต้องเร่งทุกวัน แปลว่ากลับมาดูแลใจตัวเองได้เสมอ ✨`,
+                              secondary:
+                                'ลองยืดไหล่เบาๆ ยิ้มให้ตัวเองนิดหนึ่ง แล้วค่อยไปต่อในจังหวะที่สบายใจนะคะ',
+                            },
+                          ];
+                          const enBoosts = [
+                            {
+                              primary: `One gentle step at a time is already more than enough today, ${addressEn} 🌿`,
+                              secondary:
+                                'You do not need perfection — take a calm breath and move at a pace that feels kind.',
+                            },
+                            {
+                              primary: `Take a sip of water whenever you feel tired — your cats and I are cheering for you 🐾`,
+                              secondary:
+                                'Even the tiniest check-in counts toward taking care of yourself.',
+                            },
+                            {
+                              primary: `On heavier days, simply making it through kindly is a real win 💛`,
+                              secondary:
+                                'Pick just one small thing that feels doable, and let the rest wait.',
+                            },
+                            {
+                              primary: `Consistency is never about rushing — it is about gently coming back to yourself ✨`,
+                              secondary:
+                                'Relax your shoulders, take a slow exhale, and keep going at your own rhythm.',
+                            },
+                          ];
+                          const list = isEn ? enBoosts : thBoosts;
+                          return list[quickPromptTick % list.length];
+                        }
+
+                        if (id === 'spending') {
+                          const todayTxs = (transactions || []).filter((tx) => tx.date === todayKey);
+                          const todayExpenses = todayTxs.filter((tx) => tx.type === 'expense');
+                          const totalExpense = todayExpenses.reduce(
+                            (sum, tx) => sum + (Number(tx.amount) || 0),
+                            0
+                          );
+                          const todayIncome = todayTxs
+                            .filter((tx) => tx.type === 'income')
+                            .reduce((sum, tx) => sum + (Number(tx.amount) || 0), 0);
+                          const dailyLimit =
+                            budgetSettings?.enabled &&
+                            typeof budgetSettings.dailyLimit === 'number' &&
+                            budgetSettings.dailyLimit > 0
+                              ? budgetSettings.dailyLimit
+                              : undefined;
+                          const fmt = (n: number) =>
+                            n.toLocaleString(isEn ? 'en-US' : 'th-TH', {
+                              maximumFractionDigits: 0,
+                            });
+
+                          if (todayExpenses.length === 0) {
+                            return isEn
+                              ? {
+                                  primary: `No expenses recorded yet today${
+                                    todayIncome > 0 ? ` (income logged: ฿${fmt(todayIncome)})` : ''
+                                  } 🌿`,
+                                  secondary: dailyLimit
+                                    ? `Your daily budget is ฿${fmt(dailyLimit)} — a calm start for your wallet.`
+                                    : 'If you had coffee, snacks, or transit today, you can log them anytime via the + button.',
+                                }
+                              : {
+                                  primary: `วันนี้ยังไม่มีรายจ่ายที่บันทึกไว้เลยค่ะ${
+                                    todayIncome > 0 ? ` (มีรายรับ ฿${fmt(todayIncome)})` : ''
+                                  } 🌿`,
+                                  secondary: dailyLimit
+                                    ? `งบรายวันของคุณตั้งไว้ที่ ฿${fmt(dailyLimit)} ยังเหลือเต็มกระเป๋าเลยค่ะ`
+                                    : 'ถ้าวันนี้มีค่ากาแฟ อาหาร หรือค่าเดินทาง ลองแวะจดสั้นๆ ผ่านปุ่ม + เก็บไว้ได้เลยนะ',
+                                };
+                          }
+
+                          const budgetNoteTh = dailyLimit
+                            ? totalExpense <= dailyLimit
+                              ? `ยังอยู่ในงบรายวัน ฿${fmt(dailyLimit)} เหลืออีก ฿${fmt(
+                                  Math.max(0, dailyLimit - totalExpense)
+                                )} ค่ะ`
+                              : `เกินงบรายวัน ฿${fmt(dailyLimit)} มา ฿${fmt(
+                                  totalExpense - dailyLimit
+                                )} มื้อหน้าค่อยๆ คุมจังหวะกันเบาๆ นะ`
+                            : 'จดไว้ครบแบบนี้ช่วยให้เห็นภาพการใช้เงินแต่ละวันชัดขึ้นมากเลยค่ะ';
+                          const budgetNoteEn = dailyLimit
+                            ? totalExpense <= dailyLimit
+                              ? `Still within your ฿${fmt(dailyLimit)} daily budget (฿${fmt(
+                                  Math.max(0, dailyLimit - totalExpense)
+                                )} left).`
+                              : `฿${fmt(totalExpense - dailyLimit)} above your ฿${fmt(
+                                  dailyLimit
+                                )} daily limit — no stress, just pace gently ahead.`
+                            : 'Keeping track like this gives you calm clarity over your day.';
+
+                          return isEn
+                            ? {
+                                primary: `Today's spending is ฿${fmt(totalExpense)} across ${
+                                  todayExpenses.length
+                                } ${todayExpenses.length === 1 ? 'item' : 'items'}.`,
+                                secondary: budgetNoteEn,
+                              }
+                            : {
+                                primary: `วันนี้ใช้จ่ายไปแล้ว ฿${fmt(totalExpense)} (${todayExpenses.length} รายการ)`,
+                                secondary: budgetNoteTh,
+                              };
+                        }
+
+                        if (id === 'weekly') {
+                          const baseDate = getLogicalTodayDate(customDayStart);
+                          let loggedDays = 0;
+                          let goalCheckins = 0;
+                          const moodScores: number[] = [];
+                          const weekKeys = new Set<string>();
+
+                          for (let i = 0; i < 7; i += 1) {
+                            const d = new Date(baseDate);
+                            d.setDate(d.getDate() - i);
+                            const key = formatLocalDateKey(d);
+                            weekKeys.add(key);
+                            const log = effectiveDailyLogs[key];
+                            if (!log) continue;
+                            const gpValues = Object.values(log.goalProgress || {}).filter(
+                              (v) => typeof v === 'number' && v > 0
+                            );
+                            goalCheckins += gpValues.length;
+                            if (typeof log.moodScore === 'number') {
+                              moodScores.push(log.moodScore);
+                            }
+                            if (
+                              typeof log.moodScore === 'number' ||
+                              log.restDay ||
+                              gpValues.length > 0 ||
+                              Boolean(log.tarotDraw)
+                            ) {
+                              loggedDays += 1;
+                            }
+                          }
+
+                          const sourceEntries = allEntries && allEntries.length > 0 ? allEntries : todayEntries;
+                          const weeklyNotes = sourceEntries.filter((e) => weekKeys.has(e.date)).length;
+                          const avgMoodScore =
+                            moodScores.length > 0
+                              ? (Math.min(
+                                  5,
+                                  Math.max(
+                                    1,
+                                    Math.round(
+                                      moodScores.reduce((a, b) => a + b, 0) / moodScores.length
+                                    )
+                                  )
+                                ) as 1 | 2 | 3 | 4 | 5)
+                              : null;
+                          const moodSummaryTh = avgMoodScore
+                            ? `อารมณ์ส่วนใหญ่ช่วงนี้อยู่ในโทน "${MOOD_META[avgMoodScore].emoji} ${MOOD_META[avgMoodScore].labelTh}"`
+                            : 'สัปดาห์นี้ยังไม่ได้เช็กอินอารมณ์ ลองแตะเลือกอารมณ์ด้านล่างได้นะ';
+                          const moodSummaryEn = avgMoodScore
+                            ? `Your overall mood this week leaned "${MOOD_META[avgMoodScore].emoji} ${MOOD_META[avgMoodScore].labelEn}".`
+                            : 'No mood check-ins logged this week yet — tap one below anytime.';
+
+                          return isEn
+                            ? {
+                                primary: `In the last 7 days, you checked in on ${loggedDays}/7 days with ${goalCheckins} goal check-ins and ${weeklyNotes} journal notes.`,
+                                secondary: moodSummaryEn,
+                              }
+                            : {
+                                primary: `7 วันที่ผ่านมา คุณเข้ามาดูแลตัวเอง ${loggedDays}/7 วัน · เช็กอินเป้าหมาย ${goalCheckins} ครั้ง · บันทึก ${weeklyNotes} เรื่อง`,
+                                secondary: moodSummaryTh,
+                              };
+                        }
+
+                        // 'next_goal'
+                        if (activeGoals.length === 0) {
+                          return isEn
+                            ? {
+                                primary: 'You do not have an active goal yet — start with just 1 tiny habit!',
+                                secondary:
+                                  'Something gentle like drinking water or a 5-minute stretch is a lovely first step.',
+                              }
+                            : {
+                                primary: 'ตอนนี้ยังไม่มีเป้าหมายที่เปิดไว้อยู่ ลองเริ่มจากเป้าหมายเล็กๆ แค่ 1 อย่างก่อนดีไหมคะ 🌱',
+                                secondary:
+                                  'เช่น ดื่มน้ำวันละแก้ว หรือยืดเส้นยืดสาย 5 นาที ทำง่ายๆ ให้ใจรู้สึกสำเร็จก่อนเลย',
+                              };
+                        }
+
+                        const nextGoal = unloggedActiveGoals[0];
+                        if (!nextGoal) {
+                          return isEn
+                            ? {
+                                primary: `You've already checked in on all ${activeGoals.length} goals today! 🎉`,
+                                secondary:
+                                  'Amazing job — take the rest of the day to unwind and pet your cats.',
+                              }
+                            : {
+                                primary: `วันนี้เช็กอินครบทั้ง ${activeGoals.length} เป้าหมายแล้ว เก่งมากๆ เลยค่ะ 🎉`,
+                                secondary:
+                                  'เวลาที่เหลือพักผ่อนสบายๆ หรือแวะเล่นกับน้องแมวให้หายเหนื่อยได้เลยนะ',
+                              };
+                        }
+
+                        const status = getGoalPeriodStatus(nextGoal, effectiveDailyLogs, todayKey);
+                        const remaining = Math.max(
+                          0,
+                          status.trackingMode === 'cumulative'
+                            ? status.todayTarget - status.todayLogged
+                            : status.periodTarget - status.periodLogged
+                        );
+                        const unitSuffix = nextGoal.unit ? ` ${nextGoal.unit}` : '';
+                        const miniStep = nextGoal.miniHabitLabel || nextGoal.title;
+
+                        return isEn
+                          ? {
+                              primary: `Start gently with "${nextGoal.title}" first 🎯`,
+                              secondary:
+                                remaining > 0
+                                  ? `Just ${remaining.toLocaleString('en-US')}${unitSuffix} left to reach today's pace — try "${miniStep}" right now.`
+                                  : `A quick check-in on "${miniStep}" will kick off great momentum.`,
+                            }
+                          : {
+                              primary: `ลองเริ่มเบาๆ จาก "${nextGoal.title}" เป็นอย่างแรกดีไหมคะ 🎯`,
+                              secondary:
+                                remaining > 0
+                                  ? `เหลืออีกเพียง ${remaining.toLocaleString('th-TH')}${unitSuffix} เท่านั้น ลองทำทีละนิดจาก "${miniStep}" ก่อนได้เลยค่ะ`
+                                  : `เช็กอินเล็กๆ กับ "${miniStep}" สักครั้งจะช่วยให้วันนี้เริ่มต้นอย่างสบายใจเลย`,
+                            };
+                      };
+
+                      const activeReply = activeQuickPromptId
+                        ? computeQuickPromptReply(activeQuickPromptId)
+                        : null;
+                      const activeChipMeta = activeQuickPromptId
+                        ? quickPromptChips.find((c) => c.id === activeQuickPromptId)
+                        : null;
+
+                      return (
+                        <div className="mt-2.5 pt-2.5 border-t border-[#E5D4C1]/70 dark:border-white/10 space-y-2">
+                          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 -mx-0.5 px-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                            {quickPromptChips.map((chip) => {
+                              const isSelected = activeQuickPromptId === chip.id;
+                              return (
+                                <button
+                                  key={chip.id}
+                                  type="button"
+                                  onClick={() => {
+                                    if (chip.id === 'boost') {
+                                      setQuickPromptTick((t) => t + 1);
+                                      setActiveQuickPromptId('boost');
+                                    } else {
+                                      setActiveQuickPromptId((prev) =>
+                                        prev === chip.id ? null : chip.id
+                                      );
+                                    }
+                                  }}
+                                  className={`shrink-0 min-h-[32px] px-3 py-1 rounded-full border text-[11px] sm:text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap transition-all active:scale-[0.97] ${
+                                    isSelected
+                                      ? 'bg-[#2F6B4F] border-[#2F6B4F] text-white shadow-2xs'
+                                      : 'bg-white/90 dark:bg-white/[0.06] border-[#E5D4C1] dark:border-[#4A3B30] text-[#5C4533] dark:text-[#DFCFC0] hover:border-[#2F6B4F]/60 hover:bg-[#F3FAF5] dark:hover:bg-[#192A21]'
+                                  }`}
+                                >
+                                  <span aria-hidden="true">{chip.emoji}</span>
+                                  <span>{isEn ? chip.labelEn : chip.labelTh}</span>
+                                </button>
+                              );
+                            })}
+                          </div>
+
+                          {activeReply && activeChipMeta && (
+                            <div className="rounded-xl bg-white/90 dark:bg-[#1A1512] border border-[#2F6B4F]/25 dark:border-[#7AC49D]/25 px-3 py-2.5 space-y-1 shadow-2xs transition-all">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#2F6B4F] dark:text-[#86CEA6]">
+                                  <span aria-hidden="true">{activeChipMeta.emoji}</span>
+                                  <span>
+                                    {isEn ? activeChipMeta.labelEn : activeChipMeta.labelTh}
+                                  </span>
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => setActiveQuickPromptId(null)}
+                                  aria-label={isEn ? 'Close quick answer' : 'ปิดคำตอบสั้น'}
+                                  className="w-6 h-6 rounded-lg flex items-center justify-center text-[#8A705B] hover:text-[#4A3525] dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10 transition-colors shrink-0"
+                                >
+                                  <X className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                              <p className="text-xs sm:text-[13px] font-semibold text-[#3C2C1F] dark:text-[#F4ECE4] leading-snug break-words">
+                                {activeReply.primary}
+                              </p>
+                              <p className="text-[11px] sm:text-xs text-[#6B5442] dark:text-[#CFC0B2] leading-relaxed break-words">
+                                {activeReply.secondary}
+                              </p>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })()}
 
                     {/* Inline Quick Story Note Composer (toggled by "จดเรื่องราวช่วงนี้ →") */}
                     {periodStoryOpen && (

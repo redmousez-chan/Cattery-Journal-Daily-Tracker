@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DismissibleHint } from './DismissibleHint';
+import { SleepingCatEmptyState } from './CozyCatAccents';
 import {
   Activity,
   ArrowDown,
@@ -3667,35 +3668,58 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
               </div>
 
               {groupedDailyNotes.length === 0 && dayTransactions.length === 0 && !hasDayHealthConnectData ? (
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 sm:gap-2">
-                  <button
-                    type="button"
-                    onClick={() => jumpToComposerWithType('meal', 'breakfast')}
-                    className="min-h-[40px] px-2 sm:px-3 rounded-xl bg-[#FFF8F1] dark:bg-[#231B15] border border-[#E6C5A4]/80 hover:border-[#D49B63] text-xs font-semibold text-[#9F5114] dark:text-[#F0AF75] inline-flex items-center justify-center gap-1 whitespace-nowrap transition-colors cursor-pointer"
-                  >
-                    <span>+ {isEn ? 'Meal' : 'มื้ออาหาร'}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => jumpToComposerWithType('dream')}
-                    className="min-h-[40px] px-2 sm:px-3 rounded-xl bg-[#F7F4FF] dark:bg-[#1B1726] border border-[#D5C6EC]/80 hover:border-[#A88CD6] text-xs font-semibold text-[#5A3A82] dark:text-[#C5A7EA] inline-flex items-center justify-center gap-1 whitespace-nowrap transition-colors cursor-pointer"
-                  >
-                    <span>+ {isEn ? 'Dream' : 'ความฝัน'}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => jumpToComposerWithType('idea')}
-                    className="min-h-[40px] px-2 sm:px-3 rounded-xl bg-[#FFFBF0] dark:bg-[#231E12] border border-[#EAD89D]/80 hover:border-[#D4B65E] text-xs font-semibold text-[#8C5E0B] dark:text-[#EDCA72] inline-flex items-center justify-center gap-1 whitespace-nowrap transition-colors cursor-pointer"
-                  >
-                    <span>+ {isEn ? 'Idea' : 'ไอเดีย'}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setHorizon('finance')}
-                    className="min-h-[40px] px-2 sm:px-3 rounded-xl bg-[#FCF5FA] dark:bg-[#221720] border border-[#E4C2DA]/80 hover:border-[#C284B2] text-xs font-semibold text-[#8E4A7D] dark:text-[#DFA0CE] inline-flex items-center justify-center gap-1 whitespace-nowrap transition-colors cursor-pointer"
-                  >
-                    <span>+ {isEn ? 'Finance' : 'รายรับ-จ่าย'}</span>
-                  </button>
+                <div className="space-y-2.5">
+                  <SleepingCatEmptyState
+                    cat={
+                      state.cats.find((c) => !c.inHallOfFame && !c.archivedRetired && c.unlocked) ||
+                      state.cats[0] ||
+                      null
+                    }
+                    goals={state.goals}
+                    allCats={state.cats}
+                    language={state.language}
+                    compact
+                    title={
+                      isEn
+                        ? "Nothing on today's page yet — take it easy~"
+                        : 'วันนี้ยังไม่มีรายการ พักผ่อนให้สบายใจนะ~'
+                    }
+                    subtitle={
+                      isEn
+                        ? 'Whenever you feel like jotting something down, pick a quick button below.'
+                        : 'เมื่อไรที่อยากเริ่มจด เลือกหมวดสั้นๆ ด้านล่างได้เลยนะ'
+                    }
+                  />
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 sm:gap-2">
+                    <button
+                      type="button"
+                      onClick={() => jumpToComposerWithType('meal', 'breakfast')}
+                      className="min-h-[40px] px-2 sm:px-3 rounded-xl bg-[#FFF8F1] dark:bg-[#231B15] border border-[#E6C5A4]/80 hover:border-[#D49B63] text-xs font-semibold text-[#9F5114] dark:text-[#F0AF75] inline-flex items-center justify-center gap-1 whitespace-nowrap transition-colors cursor-pointer"
+                    >
+                      <span>+ {isEn ? 'Meal' : 'มื้ออาหาร'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => jumpToComposerWithType('dream')}
+                      className="min-h-[40px] px-2 sm:px-3 rounded-xl bg-[#F7F4FF] dark:bg-[#1B1726] border border-[#D5C6EC]/80 hover:border-[#A88CD6] text-xs font-semibold text-[#5A3A82] dark:text-[#C5A7EA] inline-flex items-center justify-center gap-1 whitespace-nowrap transition-colors cursor-pointer"
+                    >
+                      <span>+ {isEn ? 'Dream' : 'ความฝัน'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => jumpToComposerWithType('idea')}
+                      className="min-h-[40px] px-2 sm:px-3 rounded-xl bg-[#FFFBF0] dark:bg-[#231E12] border border-[#EAD89D]/80 hover:border-[#D4B65E] text-xs font-semibold text-[#8C5E0B] dark:text-[#EDCA72] inline-flex items-center justify-center gap-1 whitespace-nowrap transition-colors cursor-pointer"
+                    >
+                      <span>+ {isEn ? 'Idea' : 'ไอเดีย'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setHorizon('finance')}
+                      className="min-h-[40px] px-2 sm:px-3 rounded-xl bg-[#FCF5FA] dark:bg-[#221720] border border-[#E4C2DA]/80 hover:border-[#C284B2] text-xs font-semibold text-[#8E4A7D] dark:text-[#DFA0CE] inline-flex items-center justify-center gap-1 whitespace-nowrap transition-colors cursor-pointer"
+                    >
+                      <span>+ {isEn ? 'Finance' : 'รายรับ-จ่าย'}</span>
+                    </button>
+                  </div>
                 </div>
               ) : (
                 <div className="space-y-3.5">

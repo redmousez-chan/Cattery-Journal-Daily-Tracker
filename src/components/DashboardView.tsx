@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { DismissibleHint } from './DismissibleHint';
+import { PeekingEdgeCat, SleepingCatEmptyState } from './CozyCatAccents';
 import {
   Activity,
   ArrowDown,
@@ -1285,7 +1286,28 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                         />
                       </>
                     ) : (
-                      <SleepingCatOnPillowIllustration className="w-full h-auto drop-shadow-2xs" />
+                      <>
+                        {/* Floating animated zZz sleep effect for default pillow illustration */}
+                        <div
+                          aria-hidden="true"
+                          className="pointer-events-none absolute top-0 right-2 flex items-end gap-0.5 select-none font-bold text-[#2F6B4F] dark:text-[#86CEA6]"
+                        >
+                          <span className="text-xs cat-anim-zzz">z</span>
+                          <span
+                            className="text-sm cat-anim-zzz"
+                            style={{ animationDelay: '0.45s' }}
+                          >
+                            Z
+                          </span>
+                          <span
+                            className="text-[11px] cat-anim-zzz"
+                            style={{ animationDelay: '0.9s' }}
+                          >
+                            z
+                          </span>
+                        </div>
+                        <SleepingCatOnPillowIllustration className="w-full h-auto drop-shadow-2xs" />
+                      </>
                     )}
                   </div>
 
@@ -1904,7 +1926,21 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             widget.id,
             idx,
             widget.visible,
-            <section className="rounded-3xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 p-4 sm:p-5 space-y-3.5 shadow-2xs">
+            <section
+              className={`relative overflow-visible rounded-3xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 p-4 sm:p-5 space-y-3.5 shadow-2xs ${
+                !customizeMode ? 'mt-2' : ''
+              }`}
+            >
+              {!customizeMode && (
+                <PeekingEdgeCat
+                  cat={ownedCurrentCats[0] || activeCats[0] || null}
+                  goals={state.goals}
+                  allCats={state.cats}
+                  language={state.language}
+                  size={52}
+                  className="absolute -top-6 right-4"
+                />
+              )}
               {/* Row 1: Locked-Large Daily Sister Portrait (Top-Left) + Rest Day Button (Top-Right) */}
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between gap-3">
@@ -2179,21 +2215,33 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               </div>
 
               {previewEntries.length === 0 ? (
-                <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/[0.03] border border-dashed border-black/12 dark:border-white/12 px-3.5 py-3 flex flex-wrap items-center justify-between gap-2.5">
-                  <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] leading-relaxed flex-1 min-w-[180px]">
-                    {isEn
-                      ? 'No journal notes yet today — jot a quick thought, meal, or dream.'
-                      : 'วันนี้ยังไม่มีบันทึก ลองจดเรื่องราว มื้ออาหาร หรือความฝันสั้นๆ เก็บไว้ได้เลย'}
-                  </p>
-                  <button
-                    type="button"
-                    onClick={handleOpenQuickJournalNote}
-                    className="min-h-[36px] px-3.5 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
-                  >
-                    <Plus className="w-3.5 h-3.5 shrink-0" />
-                    <span>{isEn ? 'Add Note' : 'จดบันทึก'}</span>
-                  </button>
-                </div>
+                <SleepingCatEmptyState
+                  cat={ownedCurrentCats[0] || activeCats[0] || null}
+                  goals={state.goals}
+                  allCats={state.cats}
+                  language={state.language}
+                  compact
+                  title={
+                    isEn
+                      ? "Nothing on today's page yet — take it easy~"
+                      : 'วันนี้ยังไม่มีรายการ พักผ่อนให้สบายใจนะ~'
+                  }
+                  subtitle={
+                    isEn
+                      ? 'Jot a quick thought, meal, or dream whenever you feel ready.'
+                      : 'อยากจดเรื่องราว มื้ออาหาร หรือความฝันสั้นๆ เมื่อไรก็แวะมาจดได้เลย'
+                  }
+                  action={
+                    <button
+                      type="button"
+                      onClick={handleOpenQuickJournalNote}
+                      className="min-h-[36px] px-3.5 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+                    >
+                      <Plus className="w-3.5 h-3.5 shrink-0" />
+                      <span>{isEn ? 'Add Note' : 'จดบันทึก'}</span>
+                    </button>
+                  }
+                />
               ) : (
                 <div className="space-y-2">
                   <div className="rounded-2xl bg-[#FAF8F4]/90 dark:bg-white/[0.03] border border-black/6 dark:border-white/8 divide-y divide-black/6 dark:divide-white/8 overflow-hidden">
@@ -2556,7 +2604,21 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             widget.id,
             idx,
             widget.visible,
-            <section className="rounded-3xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 p-4 sm:p-5 space-y-3.5 shadow-2xs">
+            <section
+              className={`relative overflow-visible rounded-3xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 p-4 sm:p-5 space-y-3.5 shadow-2xs ${
+                !customizeMode ? 'mt-2' : ''
+              }`}
+            >
+              {!customizeMode && (
+                <PeekingEdgeCat
+                  cat={ownedCurrentCats[1] || ownedCurrentCats[0] || activeCats[0] || null}
+                  goals={state.goals}
+                  allCats={state.cats}
+                  language={state.language}
+                  size={54}
+                  className="absolute -top-6 right-4"
+                />
+              )}
               {/* Clickable Progress Summary Header -> Opens Full Goals Page */}
               <button
                 type="button"
