@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { resolveCatToyType } from '../data/catToys';
 import { applyRootFontSizeToDocument } from '../components/FirstTimeFontSizeModal';
 import { isRecurringEntry } from '../utils/recurrence';
@@ -109,6 +109,7 @@ import {
   setActiveLogicalDaySettings,
 } from '../utils/logicalDate';
 import { saveOnboardingLifestyleProfile } from '../utils/onboardingProfile';
+import { appendRewardLogs, normalizeRewardHistory } from '../utils/rewardHistory';
 import type {
   AccentTheme,
   AppFontSize,
@@ -147,6 +148,7 @@ import type {
   PlannerDefaultView,
   PlannerSectionConfig,
   PlannerSectionId,
+  RewardLogItem,
   SecretCatId,
   ShoppingCategory,
   ShoppingItem,
@@ -1161,6 +1163,7 @@ function migrateState(rawInput: Partial<AppState> | null | undefined): AppState 
     lastCloudSyncAt: typeof parsed.lastCloudSyncAt === 'string' ? parsed.lastCloudSyncAt : undefined,
     cloudAccountEmail:
       typeof parsed.cloudAccountEmail === 'string' ? parsed.cloudAccountEmail : undefined,
+    rewardHistory: normalizeRewardHistory(parsed.rewardHistory),
     autoRolloverDate: todayKey,
   };
   } catch {
@@ -1527,6 +1530,16 @@ function evaluateSecretCatUnlocks(nextState: AppState): {
       cats: [...nextState.cats, ...newlyCreated],
       sharedTreats: (nextState.sharedTreats ?? 0) + newlyCreated.length * 25,
       points: nextState.points + newlyCreated.length * 100,
+      rewardHistory: appendRewardLogs(
+        nextState.rewardHistory,
+        newlyCreated.map((sc) => ({
+          assetType: 'treats',
+          amount: 25,
+          reason: `ปลดล็อกน้องแมวลับ: ${sc.name}`,
+          reasonEn: `Unlocked secret cat: ${sc.name}`,
+          dateKey: today,
+        }))
+      ),
     },
     newlyUnlocked: newlyCreated,
   };
@@ -1730,6 +1743,8 @@ function applySmartAutoLink(
 
 export function useJournalStore() {
   const [state, setState] = useState<AppState>(loadState);
+  const earnedMilestoneIdsRef = useRef<Set<string> | null>(null);
+  const skipNextMilestoneDiffRef = useRef<boolean>(false);
   const [pendingSecretUnlockCats, setPendingSecretUnlockCats] = useState<CompanionCat[]>([]);
   const [recentlyReturnedCat, setRecentlyReturnedCat] = useState<CompanionCat | null>(null);
   const [lastAutoLinkEvent, setLastAutoLinkEvent] = useState<AutoLinkNotification | null>(null);
@@ -1823,6 +1838,42 @@ export function useJournalStore() {
 
   useEffect(() => {
     persistStateByMode(state);
+  }, [state]);
+
+  // Automatically record Milestone Coin unlocks into rewardHistory without fabricating historical logs
+  useEffect(() => {
+    const summary = computeMilestones(state);
+    const currentEarned = summary.items.filter((m) => m.earned);
+    const currentEarnedIds = new Set(currentEarned.map((m) => m.id));
+
+    if (earnedMilestoneIdsRef.current === null || skipNextMilestoneDiffRef.current) {
+      earnedMilestoneIdsRef.current = currentEarnedIds;
+      skipNextMilestoneDiffRef.current = false;
+      return;
+    }
+
+    const prevEarnedIds = earnedMilestoneIdsRef.current;
+    const newlyUnlocked = currentEarned.filter(
+      (m) => m.coinReward > 0 && !prevEarnedIds.has(m.id)
+    );
+    earnedMilestoneIdsRef.current = currentEarnedIds;
+
+    if (newlyUnlocked.length > 0) {
+      const todayKey = getLogicalTodayKey(state.customDayStart);
+      setState((prev) => ({
+        ...prev,
+        rewardHistory: appendRewardLogs(
+          prev.rewardHistory,
+          newlyUnlocked.map((m) => ({
+            assetType: 'coins' as const,
+            amount: m.coinReward,
+            reason: `ปลดล็อกรางวัล: ${m.titleTh}`,
+            reasonEn: `Milestone unlocked: ${m.titleEn}`,
+            dateKey: todayKey,
+          }))
+        ),
+      }));
+    }
   }, [state]);
 
   useEffect(() => {
@@ -2268,7 +2319,9 @@ export function useJournalStore() {
   const logGoalProgress = useCallback((goalId: string, amount: number, dateKey?: string) => {
     if (!Number.isFinite(amount) || amount === 0) return;
     setState((prev) => {
-      const targetDate = dateKey || getLogicalTodayKey(prev.customDayStart);
+      const todayKey = getLogicalTodayKey(prev.customDayStart);
+      const targetDate = dateKey || todayKey;
+      const isPastDateBackfill = targetDate < todayKey;
       const goal = prev.goals.find((g) => g.id === goalId);
       if (!goal) return prev;
 
@@ -2300,7 +2353,7 @@ export function useJournalStore() {
       const nextDailyVal = Number(Math.max(0, prevDailyVal + effectiveAmount).toFixed(2));
 
       const nextSnoozedGoalsUntil = { ...(prev.snoozedGoalsUntil || {}) };
-      if (effectiveAmount > 0) {
+      if (effectiveAmount > 0 && !isPastDateBackfill) {
         delete nextSnoozedGoalsUntil[goalId];
       }
 
@@ -2310,7 +2363,13 @@ export function useJournalStore() {
               ...g,
               currentProgress: Number(Math.max(0, g.currentProgress + effectiveAmount).toFixed(2)),
               ...(effectiveAmount > 0
-                ? { coachDismissedDate: targetDate, snoozedUntil: undefined }
+                ? {
+                    coachDismissedDate:
+                      !g.coachDismissedDate || targetDate > g.coachDismissedDate
+                        ? targetDate
+                        : g.coachDismissedDate,
+                    ...(!isPastDateBackfill ? { snoozedUntil: undefined } : {}),
+                  }
                 : nextDailyVal <= 0 && g.coachDismissedDate === targetDate
                 ? { coachDismissedDate: undefined }
                 : {}),
@@ -2348,6 +2407,7 @@ export function useJournalStore() {
         },
       };
 
+      const prevAwardedToday = existingDayLog.goalFoodAwarded?.[goalId] ?? 0;
       const { foodDelta, newAwardedToday, nextWeeklyBonusKeys, xpMult } =
         effectiveAmount > 0
           ? computeFoodAward(
@@ -2360,7 +2420,7 @@ export function useJournalStore() {
             )
           : {
               foodDelta: 0,
-              newAwardedToday: existingDayLog.goalFoodAwarded?.[goalId] ?? 0,
+              newAwardedToday: prevAwardedToday,
               nextWeeklyBonusKeys: prev.weeklyBonusKeys,
               xpMult: 1,
             };
@@ -2401,8 +2461,13 @@ export function useJournalStore() {
       const unlockPointBonus = willUnlockNow ? 35 : 0;
       const buffedFoodDelta = Math.round(foodDelta * manekiFinanceMult * activeBuddyFoodMult);
       const totalCatFoodAward = buffedFoodDelta + unlockFoodBonus;
-      const catSessionXpGain =
-        effectiveAmount > 0 ? Math.round(12 * xpMult * harmonyMult) : 0;
+      // Anti-farming guard: only grant session XP / points / treats / happiness when this log
+      // earns fresh daily reward (either foodDelta > 0 or first check-in of targetDate).
+      const earnedFreshReward =
+        effectiveAmount > 0 && (foodDelta > 0 || prevAwardedToday === 0);
+      const catSessionXpGain = earnedFreshReward
+        ? Math.round(12 * xpMult * harmonyMult)
+        : 0;
 
       const existingUnlockedCoats: CatCoat[] = [
         ...prev.cats.filter((x) => x.unlocked && !x.isSecret).map((x) => x.coat),
@@ -2410,6 +2475,12 @@ export function useJournalStore() {
           .filter((fg) => fg.currentTotal > 0 && fg.catCoat)
           .map((fg) => fg.catCoat)),
       ];
+
+      const keepNewerDate = (existing?: string, candidate?: string): string | undefined => {
+        if (!existing) return candidate;
+        if (!candidate) return existing;
+        return candidate > existing ? candidate : existing;
+      };
 
       const updatedCats = prev.cats.map((c) => {
         if (c.goalId !== goalId) return c;
@@ -2437,8 +2508,8 @@ export function useJournalStore() {
             name: resolvedName,
             unlocked: true,
             unlockedAt: targetDate,
-            lastProgressAt: targetDate,
-            lastFullnessDecayDate: targetDate,
+            lastProgressAt: keepNewerDate(c.lastProgressAt, targetDate),
+            lastFullnessDecayDate: keepNewerDate(c.lastFullnessDecayDate, targetDate),
             happiness: Math.min(100, c.happiness + 15),
             xp: c.xp + Math.round(25 * xpMult * harmonyMult),
             foodUnits: (c.foodUnits || 0) + totalCatFoodAward,
@@ -2452,10 +2523,10 @@ export function useJournalStore() {
             ...c,
             isRunaway: false,
             runawayAt: undefined,
-            returnedAt: targetDate,
-            lastProgressAt: targetDate,
-            lastFedAt: targetDate,
-            lastFullnessDecayDate: targetDate,
+            returnedAt: todayKey,
+            lastProgressAt: keepNewerDate(c.lastProgressAt, targetDate),
+            lastFedAt: keepNewerDate(c.lastFedAt, targetDate),
+            lastFullnessDecayDate: keepNewerDate(c.lastFullnessDecayDate, targetDate),
             runawayWarningDismissedAt: undefined,
             fullness: Math.max(45, c.fullness + 45),
             happiness: Math.min(100, c.happiness + Math.round(20 * phoenixBonus)),
@@ -2468,9 +2539,11 @@ export function useJournalStore() {
 
         return {
           ...c,
-          lastProgressAt: targetDate,
-          runawayWarningDismissedAt: targetDate,
-          happiness: Math.min(100, c.happiness + 4),
+          lastProgressAt: keepNewerDate(c.lastProgressAt, targetDate),
+          runawayWarningDismissedAt: isPastDateBackfill
+            ? c.runawayWarningDismissedAt
+            : keepNewerDate(c.runawayWarningDismissedAt, targetDate),
+          happiness: earnedFreshReward ? Math.min(100, c.happiness + 4) : c.happiness,
           xp: c.xp + catSessionXpGain,
           foodUnits: (c.foodUnits || 0) + totalCatFoodAward,
         };
@@ -2487,9 +2560,12 @@ export function useJournalStore() {
       }
 
       const bonusPoints =
-        (effectiveAmount > 0 ? Math.round((10 * xpMult + Math.round(buffedFoodDelta / 5)) * phoenixBonus) : 0) +
-        unlockPointBonus;
-      const sharedTreatGain = effectiveAmount > 0 ? Math.round(5 * xpMult * manekiFinanceMult) : 0;
+        (earnedFreshReward
+          ? Math.round((10 * xpMult + Math.round(buffedFoodDelta / 5)) * phoenixBonus)
+          : 0) + unlockPointBonus;
+      const sharedTreatGain = earnedFreshReward
+        ? Math.round(5 * xpMult * manekiFinanceMult)
+        : 0;
       const nextTotalFoodUnits = updatedCats.reduce((sum, c) => sum + (c.foodUnits || 0), 0);
 
       return withSecretUnlockCheck({
@@ -2502,6 +2578,22 @@ export function useJournalStore() {
         points: prev.points + bonusPoints,
         dailyLogs: provisionalLogs,
         snoozedGoalsUntil: nextSnoozedGoalsUntil,
+        rewardHistory:
+          sharedTreatGain > 0
+            ? appendRewardLogs(prev.rewardHistory, [
+                {
+                  assetType: 'treats',
+                  amount: sharedTreatGain,
+                  reason: willUnlockNow
+                    ? `ปลดล็อกน้องแมว & เช็กอิน: ${goal.title}`
+                    : `เช็กอินเป้าหมาย: ${goal.title}`,
+                  reasonEn: willUnlockNow
+                    ? `Cat unlocked & check-in: ${goal.title}`
+                    : `Goal check-in: ${goal.title}`,
+                  dateKey: targetDate,
+                },
+              ])
+            : prev.rewardHistory,
         pendingUnlockCatIds: appendPendingUnlockCatIds(
           prev.pendingUnlockCatIds,
           unlockedCatIds
@@ -2554,6 +2646,15 @@ export function useJournalStore() {
           sharedTreats: Math.max(0, currentShared - portion.cost),
           points: prev.points + 15,
           cats: nextCats,
+          rewardHistory: appendRewardLogs(prev.rewardHistory, [
+            {
+              assetType: 'treats',
+              amount: -portion.cost,
+              reason: `ป้อนขนมให้น้อง${cat.name}`,
+              reasonEn: `Fed treat to ${cat.name}`,
+              dateKey: today,
+            },
+          ]),
           dailyLogs: {
             ...prev.dailyLogs,
             [today]: {
@@ -2628,6 +2729,15 @@ export function useJournalStore() {
         foodUnits: nextCats.reduce((sum, c) => sum + (c.foodUnits || 0), 0),
         points: prev.points + 15,
         cats: nextCats,
+        rewardHistory: appendRewardLogs(prev.rewardHistory, [
+          {
+            assetType: 'treats',
+            amount: -portion.cost,
+            reason: `ป้อนขนม/อาหารให้น้อง${cat.name}`,
+            reasonEn: `Fed ${cat.name}`,
+            dateKey: today,
+          },
+        ]),
         dailyLogs: {
           ...prev.dailyLogs,
           [today]: {
@@ -2854,10 +2964,20 @@ export function useJournalStore() {
       if (availableCoins < shopItem.priceCoins) return prev;
       purchased = true;
       const placed = prev.placedCatRoomItems || [];
+      const todayKey = getLogicalTodayKey(prev.customDayStart);
       return {
         ...prev,
         ownedCatRoomItems: [...owned, itemId],
         placedCatRoomItems: placed.includes(itemId) ? placed : [...placed, itemId],
+        rewardHistory: appendRewardLogs(prev.rewardHistory, [
+          {
+            assetType: 'coins',
+            amount: -shopItem.priceCoins,
+            reason: `ซื้อของแต่งบ้านแมว: ${shopItem.nameTh}`,
+            reasonEn: `Bought decor: ${shopItem.nameEn}`,
+            dateKey: todayKey,
+          },
+        ]),
       };
     });
     return purchased;
@@ -3277,6 +3397,18 @@ export function useJournalStore() {
           ),
           points: prev.points + (outcome === 'hall_of_fame' ? 50 : 0),
           sharedTreats: (prev.sharedTreats ?? 0) + (outcome === 'hall_of_fame' ? 20 : 0),
+          rewardHistory:
+            outcome === 'hall_of_fame'
+              ? appendRewardLogs(prev.rewardHistory, [
+                  {
+                    assetType: 'treats',
+                    amount: 20,
+                    reason: `ทำเป้าหมายสำเร็จ: ${goal.title}`,
+                    reasonEn: `Goal completed: ${goal.title}`,
+                    dateKey: today,
+                  },
+                ])
+              : prev.rewardHistory,
         };
       });
       // Evaluate Secret Cat unlocks after Hall of Fame graduation
@@ -3415,6 +3547,15 @@ export function useJournalStore() {
           ),
           points: prev.points + 5,
           sharedTreats: (prev.sharedTreats ?? 0) + 10,
+          rewardHistory: appendRewardLogs(prev.rewardHistory, [
+            {
+              assetType: 'treats',
+              amount: 10,
+              reason: 'จดบันทึกประจำวัน',
+              reasonEn: 'Journal note',
+              dateKey: entryDateKey,
+            },
+          ]),
         };
 
         if (isNoSpendNote) {
@@ -3893,7 +4034,28 @@ export function useJournalStore() {
           focusDimensions: [],
         };
         const mysticMult = hasSecretBuff(prev.cats, 'secret_mystic') ? 1.1 : 1;
-        const newlyLoggedMood = patch.moodScore != null && existing.moodScore == null;
+        const mergedMoodByPeriod = patch.moodByPeriod
+          ? {
+              ...(existing.moodByPeriod || {}),
+              ...patch.moodByPeriod,
+            }
+          : existing.moodByPeriod;
+        let derivedLatestMoodScore: DailyTrackerLog['moodScore'] = patch.moodScore;
+        if (derivedLatestMoodScore == null && patch.moodByPeriod && mergedMoodByPeriod) {
+          let latestTs = -1;
+          for (const entry of Object.values(mergedMoodByPeriod)) {
+            if (!entry || typeof entry.score !== 'number') continue;
+            const ts = Date.parse(entry.updatedAt || '');
+            const comparableTs = Number.isFinite(ts) ? ts : 0;
+            if (comparableTs >= latestTs) {
+              latestTs = comparableTs;
+              derivedLatestMoodScore = entry.score;
+            }
+          }
+        }
+        const newlyLoggedMood =
+          (patch.moodScore != null || derivedLatestMoodScore != null) &&
+          existing.moodScore == null;
         const newlyLoggedNoSpend = patch.noSpendingDay === true && !existing.noSpendingDay;
         const treatBonus =
           (newlyLoggedMood ? Math.round(15 * mysticMult) : 0) +
@@ -3986,6 +4148,8 @@ export function useJournalStore() {
         const mergedDayLog: DailyTrackerLog = {
           ...existing,
           ...patch,
+          ...(mergedMoodByPeriod ? { moodByPeriod: mergedMoodByPeriod } : {}),
+          ...(derivedLatestMoodScore != null ? { moodScore: derivedLatestMoodScore } : {}),
           ...normalizedSleepPatch,
           ...normalizedHealthMeta,
         };
@@ -4069,9 +4233,39 @@ export function useJournalStore() {
           };
         }
 
+        const dailyRewardEntries: Array<{
+          assetType: 'treats';
+          amount: number;
+          reason: string;
+          reasonEn: string;
+          dateKey: string;
+        }> = [];
+        if (newlyLoggedMood) {
+          dailyRewardEntries.push({
+            assetType: 'treats',
+            amount: Math.round(15 * mysticMult),
+            reason: 'เช็กอินอารมณ์',
+            reasonEn: 'Mood check-in',
+            dateKey,
+          });
+        }
+        if (newlyLoggedNoSpend) {
+          dailyRewardEntries.push({
+            assetType: 'treats',
+            amount: 10,
+            reason: 'บันทึกวันงดช้อปปิ้ง',
+            reasonEn: 'No-spending day',
+            dateKey,
+          });
+        }
+
         let nextWorking: AppState = {
           ...prev,
           sharedTreats: (prev.sharedTreats ?? 0) + treatBonus,
+          rewardHistory:
+            dailyRewardEntries.length > 0
+              ? appendRewardLogs(prev.rewardHistory, dailyRewardEntries)
+              : prev.rewardHistory,
           dailyLogs: {
             ...prev.dailyLogs,
             [dateKey]: mergedDayLog,
@@ -4129,6 +4323,18 @@ export function useJournalStore() {
         ...prev,
         points: existing.tarotDraw ? prev.points : prev.points + 10,
         sharedTreats: (prev.sharedTreats ?? 0) + treatBonus,
+        rewardHistory:
+          treatBonus > 0
+            ? appendRewardLogs(prev.rewardHistory, [
+                {
+                  assetType: 'treats',
+                  amount: treatBonus,
+                  reason: 'เปิดไพ่ทาโรต์ประจำวัน',
+                  reasonEn: 'Daily Tarot draw',
+                  dateKey,
+                },
+              ])
+            : prev.rewardHistory,
         dailyLogs: {
           ...prev.dailyLogs,
           [dateKey]: {
@@ -4304,6 +4510,7 @@ export function useJournalStore() {
         const manekiMult =
           tx.type === 'saving' && hasSecretBuff(prev.cats, 'secret_maneki') ? 1.1 : 1;
 
+        const txTreatGain = tx.type === 'saving' ? Math.round(8 * manekiMult) : 3;
         let workingTxState: AppState = {
           ...prev,
           transactions: [newTx, ...prev.transactions],
@@ -4312,8 +4519,16 @@ export function useJournalStore() {
           dailyLogs: nextLogs,
           snoozedGoalsUntil: nextSnoozedGoalsUntil,
           foodUnits: updatedCats.reduce((sum, c) => sum + (c.foodUnits || 0), 0),
-          sharedTreats:
-            (prev.sharedTreats ?? 0) + (tx.type === 'saving' ? Math.round(8 * manekiMult) : 3),
+          sharedTreats: (prev.sharedTreats ?? 0) + txTreatGain,
+          rewardHistory: appendRewardLogs(prev.rewardHistory, [
+            {
+              assetType: 'treats',
+              amount: txTreatGain,
+              reason: tx.type === 'saving' ? 'บันทึกเงินออม' : 'บันทึกรายรับ-รายจ่าย',
+              reasonEn: tx.type === 'saving' ? 'Logged savings' : 'Logged finance entry',
+              dateKey: tx.date || getLogicalTodayKey(prev.customDayStart),
+            },
+          ]),
           weeklyBonusKeys: nextWeeklyBonusKeys,
           points:
             prev.points +
@@ -5090,6 +5305,7 @@ export function useJournalStore() {
     ) => {
       try {
         const replaceMode = Boolean(options?.replaceMode);
+        skipNextMilestoneDiffRef.current = true;
         setState((prev) => {
           const migrated = migrateState(nextState);
           const migratedPriv: Partial<AppState['privacy']> = migrated?.privacy || {};
@@ -5163,6 +5379,7 @@ export function useJournalStore() {
   );
 
   const resetAllData = useCallback(() => {
+    skipNextMilestoneDiffRef.current = true;
     clearMemoryTokens();
     clearStoredAppPin();
     try {
@@ -7007,6 +7224,17 @@ export function useJournalStore() {
           pendingUnlockCatIds: nextPendingUnlockCatIds,
           foodUnits: nextCats.reduce((sum, c) => sum + (c.foodUnits || 0), 0),
           sharedTreats: (prev.sharedTreats ?? 0) + (usesCustomWelcomeFish ? 0 : 10),
+          rewardHistory: !usesCustomWelcomeFish
+            ? appendRewardLogs(prev.rewardHistory, [
+                {
+                  assetType: 'treats',
+                  amount: 10,
+                  reason: 'โบนัสต้อนรับ',
+                  reasonEn: 'Welcome bonus',
+                  dateKey: targetDate,
+                },
+              ])
+            : prev.rewardHistory,
           points: prev.points + (createdGoals.length > 0 ? 50 : 0),
           dailyLogs: nextDailyLogs,
         };
@@ -7059,10 +7287,20 @@ export function useJournalStore() {
     setState((prev) => {
       const hasTwinsBuff = hasSecretBuff(prev.cats, 'secret_harmony_twins');
       const bonusTreats = Math.round(baseTreats * (hasTwinsBuff ? 1.2 : 1));
+      const todayKey = getLogicalTodayKey(prev.customDayStart);
       return {
         ...prev,
         sharedTreats: (prev.sharedTreats ?? 0) + bonusTreats,
         points: prev.points + bonusTreats,
+        rewardHistory: appendRewardLogs(prev.rewardHistory, [
+          {
+            assetType: 'family_treats',
+            amount: bonusTreats,
+            reason: 'รางวัลเป้าหมายครอบครัว',
+            reasonEn: 'Family goal reward',
+            dateKey: todayKey,
+          },
+        ]),
       };
     });
   }, []);
@@ -7070,10 +7308,22 @@ export function useJournalStore() {
   const spendSharedTreats = useCallback((amount: number) => {
     const cost = Math.max(0, Math.round(amount));
     if (cost <= 0) return;
-    setState((prev) => ({
-      ...prev,
-      sharedTreats: Math.max(0, (prev.sharedTreats ?? 0) - cost),
-    }));
+    setState((prev) => {
+      const todayKey = getLogicalTodayKey(prev.customDayStart);
+      return {
+        ...prev,
+        sharedTreats: Math.max(0, (prev.sharedTreats ?? 0) - cost),
+        rewardHistory: appendRewardLogs(prev.rewardHistory, [
+          {
+            assetType: 'family_treats',
+            amount: -cost,
+            reason: 'ป้อนขนมให้น้องแมวสวนครอบครัว',
+            reasonEn: 'Fed family park cat',
+            dateKey: todayKey,
+          },
+        ]),
+      };
+    });
   }, []);
 
   const setFamilyAvatarEmoji = useCallback((emoji: string) => {
@@ -7189,6 +7439,16 @@ export function useJournalStore() {
           cats: [...prev.cats, ...created],
           sharedTreats: (prev.sharedTreats ?? 0) + created.length * 30,
           points: prev.points + created.length * 120,
+          rewardHistory: appendRewardLogs(
+            prev.rewardHistory,
+            created.map((sc) => ({
+              assetType: 'family_treats',
+              amount: 30,
+              reason: `ปลดล็อกน้องแมวครอบครัว: ${sc.name}`,
+              reasonEn: `Unlocked family cat: ${sc.name}`,
+              dateKey: today,
+            }))
+          ),
         };
       });
       setTimeout(() => {

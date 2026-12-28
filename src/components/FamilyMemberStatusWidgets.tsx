@@ -75,7 +75,7 @@ export const FamilyCareCompactCard: React.FC<{
     if (s.isRestingToday) {
       return `${name} วันนี้กำลังพักใจอยู่ 🍃 · ลองถามไถ่หรือส่งกำลังใจให้กันได้นะ`;
     }
-    return `${name} วันนี้ดู${moodPart || 'เหนื่อยล้า 🥺'} · ลองถามไถ่หรือส่งกำลังใจให้กันได้นะ`;
+    return `${name} วันนี้ดู${moodPart || 'เหนื่อย 😔'} · ลองถามไถ่หรือส่งกำลังใจให้กันได้นะ`;
   };
 
   const handleSendHug = async (s: ResolvedFamilyMemberStatus) => {

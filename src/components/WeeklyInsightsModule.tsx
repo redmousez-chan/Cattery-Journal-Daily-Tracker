@@ -186,7 +186,9 @@ const DailyTrendTooltip: React.FC<{
               {MOOD_META[item.moodScore as 1 | 2 | 3 | 4 | 5].emoji}
             </span>
             <span style={{ color: MOOD_META[item.moodScore as 1 | 2 | 3 | 4 | 5].colorHex }}>
-              {item.moodScore}/5
+              {isEn
+                ? MOOD_META[item.moodScore as 1 | 2 | 3 | 4 | 5].labelEn
+                : MOOD_META[item.moodScore as 1 | 2 | 3 | 4 | 5].labelTh}
             </span>
           </span>
         ) : (
@@ -547,10 +549,13 @@ export const WeeklyInsightsModule: React.FC<WeeklyInsightsModuleProps> = ({
                   <YAxis
                     yAxisId="right"
                     orientation="right"
-                    width={22}
+                    width={26}
                     domain={[0, 5]}
                     ticks={[1, 2, 3, 4, 5]}
-                    tick={{ fontSize: 10, fill: '#C26D27' }}
+                    tickFormatter={(val) =>
+                      MOOD_META[val as 1 | 2 | 3 | 4 | 5]?.emoji || ''
+                    }
+                    tick={{ fontSize: 12 }}
                     axisLine={false}
                     tickLine={false}
                   />
@@ -571,7 +576,7 @@ export const WeeklyInsightsModule: React.FC<WeeklyInsightsModuleProps> = ({
                     yAxisId="right"
                     type="monotone"
                     dataKey="moodScore"
-                    name={isEn ? 'Mood (1–5)' : 'อารมณ์ (1-5)'}
+                    name={isEn ? 'Mood' : 'อารมณ์'}
                     stroke="#C26D27"
                     strokeWidth={2.5}
                     dot={(props: { cx?: number; cy?: number; payload?: DayPoint }) => {

@@ -164,6 +164,7 @@ interface GoalsViewProps {
   onToggleGoalHealthConnect?: (goalId: string, enabled: boolean) => void;
   isPro?: boolean;
   onRequestPro?: (reason: ProPaywallReason) => void;
+  onOpenRewardHistory?: (filter?: 'all' | 'coins' | 'treats') => void;
 }
 
 
@@ -213,6 +214,7 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
   onToggleGoalHealthConnect,
   isPro = true,
   onRequestPro,
+  onOpenRewardHistory,
 }) => {
   const isEn = language === 'en';
   const locale = isEn ? 'en-US' : 'th-TH';
@@ -1686,6 +1688,7 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                   ? () => onNavigateTab('garden')
                   : undefined
               }
+              onOpenRewardHistory={onOpenRewardHistory}
             />
           )}
         </>

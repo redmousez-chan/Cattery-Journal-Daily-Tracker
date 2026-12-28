@@ -248,11 +248,20 @@ export interface HealthSyncConflict {
   incomingRecord: HealthDailyRecord;
 }
 
+export type MoodPeriodSlot = 'morning' | 'midday' | 'evening' | 'night' | 'weekend';
+
+export interface PeriodMoodEntry {
+  score: 1 | 2 | 3 | 4 | 5;
+  note?: string;
+  updatedAt: string; // ISO timestamp
+}
+
 export interface DailyTrackerLog {
   date: string; // YYYY-MM-DD
   goalProgress: Record<string, number>; // goalId -> daily logged value
   goalFoodAwarded?: Record<string, number>; // goalId -> food units already awarded today (proportional cap)
   moodScore?: 1 | 2 | 3 | 4 | 5;
+  moodByPeriod?: Partial<Record<MoodPeriodSlot, PeriodMoodEntry>>;
   moodTags: string[];
   subEmotions?: string[]; // Contextual sub-emotions selected in 2-step mood check-in (max 3)
   weatherSnapshot?: WeatherSnapshot; // Frozen historical weather snapshot captured for this date
@@ -770,6 +779,19 @@ export interface AppState {
   snoozedGoalsUntil?: Record<string, string>; // goalId or `family:${id}` -> YYYY-MM-DD (logical tomorrow)
   pendingUnlockCatIds?: string[]; // Queue of newly unlocked cat IDs waiting for the Gift Box Reveal Modal
   onboardingProfile?: OnboardingLifestyleProfile;
+  rewardHistory?: RewardLogItem[]; // Latest coin & cat treat ledger entries (capped at 180)
+}
+
+export type RewardAssetType = 'coins' | 'treats' | 'family_treats';
+
+export interface RewardLogItem {
+  id: string;
+  timestamp: string; // ISO string
+  dateKey: string; // YYYY-MM-DD (logical date)
+  assetType: RewardAssetType;
+  amount: number; // positive when earned, negative when spent
+  reason: string; // concise Thai label
+  reasonEn?: string; // optional English label
 }
 
 export type MorningRhythm = 'early_bird' | 'gentle_coffee' | 'relaxed';
@@ -781,4 +803,5 @@ export interface OnboardingLifestyleProfile {
   focusDimensions?: LifeDimension[];
   updatedAt?: string;
 }
+
 

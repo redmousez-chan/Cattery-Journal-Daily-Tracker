@@ -94,6 +94,7 @@ interface ResolvedContext {
   yesterdaySteps: number;
   todaySteps: number;
   todayMoodScore: 1 | 2 | 3 | 4 | 5 | null;
+  periodMoodScore: 1 | 2 | 3 | 4 | 5 | null;
   completedGoalsToday: number;
   totalActiveGoals: number;
   yesterdayGoalsCount: number;
@@ -548,9 +549,11 @@ function resolveUserContext(params: {
     ? Object.values(yesterdayLog.goalProgress).filter((v) => Number(v) > 0).length
     : 0;
 
-  // Strictly use today's logged mood only — never leak yesterday's mood into today
+  // Prefer current period's mood check-in if logged; otherwise fall back to today's latest moodScore (never yesterday's)
+  const periodMoodScore: 1 | 2 | 3 | 4 | 5 | null =
+    todayLog?.moodByPeriod?.[period]?.score ?? null;
   const todayMoodScore: 1 | 2 | 3 | 4 | 5 | null =
-    userContext?.moodScore ?? todayLog?.moodScore ?? null;
+    periodMoodScore ?? userContext?.moodScore ?? todayLog?.moodScore ?? null;
 
   const rawWeatherSnap = userContext?.weather || todayLog?.weatherSnapshot || null;
   const hasValidLiveWeather = Boolean(
@@ -639,6 +642,7 @@ function resolveUserContext(params: {
     yesterdaySteps,
     todaySteps,
     todayMoodScore,
+    periodMoodScore,
     completedGoalsToday: Math.max(0, userContext?.completedGoalsToday || 0),
     totalActiveGoals: Math.max(0, userContext?.totalActiveGoals || 0),
     yesterdayGoalsCount,
@@ -1902,15 +1906,21 @@ export function buildDynamicSisterMessage(params: {
     store.visitDates = mergedVisitDates;
   }
 
-  // Deterministic slot key includes today's moodScore, rest-day status, and sleep bucket
-  // so switching mood, toggling Rest Day, or logging short sleep immediately generates fresh copy
+  // Deterministic slot key includes period, moodScore, period-mood tag, rest-day status, and sleep bucket
+  // so switching period, checking in mood for this period, or toggling Rest Day immediately returns fresh copy
   const moodKey = resolved.todayMoodScore !== null ? String(resolved.todayMoodScore) : 'none';
+  const periodMoodSourceKey =
+    resolved.periodMoodScore !== null
+      ? `pm-${resolved.periodMoodScore}`
+      : resolved.todayMoodScore !== null
+      ? `dm-${resolved.todayMoodScore}`
+      : 'none';
   const restKey = Boolean(isRestDay ?? userContext?.todayLog?.restDay) ? 'rest' : 'active';
   const sleepBucket =
     resolved.sleepMinutes !== null && resolved.sleepMinutes > 0 && resolved.sleepMinutes < 360
       ? 'low-sleep'
       : 'normal';
-  const slotKey = `${dateKey}::${period}::${tone}::${moodKey}::${restKey}::${sleepBucket}::${language}::${chatOffset}`;
+  const slotKey = `v2-pm::${dateKey}::${period}::${tone}::${moodKey}::${periodMoodSourceKey}::${restKey}::${sleepBucket}::${language}::${chatOffset}`;
   const cached = store.slotCache[slotKey];
   const cachedInvalidDay30 =
     cached?.milestoneId === 'milestone-day-30' &&
@@ -1941,6 +1951,73 @@ export function buildDynamicSisterMessage(params: {
     delete store.slotCache[slotKey];
     delete store.shownMilestones['milestone-day-30'];
     saveStore(store, dateKey);
+  }
+
+  // Priority response when user has checked in mood (period-specific or today's latest) on chatOffset === 0:
+  // Tailored to Mood Level (1–5) + Current Time Period + Gentle Storytelling Prompt
+  if (chatOffset === 0 && resolved.todayMoodScore !== null) {
+    const moodLevel = resolved.todayMoodScore;
+    const periodLabelMap: Record<SisterPeriod, { th: string; en: string }> = {
+      morning: { th: 'เช้านี้', en: 'this morning' },
+      midday: { th: 'ช่วงกลางวันนี้', en: 'this afternoon' },
+      evening: { th: 'เย็นนี้', en: 'this evening' },
+      night: { th: 'คืนนี้', en: 'tonight' },
+      weekend: { th: 'วันหยุดนี้', en: 'this weekend' },
+    };
+    const pLabel = periodLabelMap[period];
+    const nameTh = resolved.nameSuffixTh;
+    const nameEn = resolved.nameSuffixEn;
+
+    let primaryText = '';
+    let secondaryText = '';
+
+    if (moodLevel <= 2) {
+      const stressOrTiredTh =
+        moodLevel === 1
+          ? `${pLabel.th}ดูเครียดและหนักใจอยู่ใช่ไหมคะ${nameTh} ค่อยๆ วางเรื่องที่กดดันลงสักครู่ก่อนนะ`
+          : `${pLabel.th}ดูเหนื่อยล้าหน่อยนะ${nameTh} ไม่ต้องฝืนเก่งเลย แวะพักหายใจเบาๆ อยู่กับพี่สาวก่อนได้นะ`;
+      const stressOrTiredEn =
+        moodLevel === 1
+          ? `Feeling stressed or overwhelmed ${pLabel.en}, ${nameEn}? Set the heavy weight down for a quiet moment.`
+          : `Feeling tired ${pLabel.en}, ${nameEn}? No need to push hard — pause and breathe gently with me.`;
+      primaryText = resolved.isEn ? stressOrTiredEn : stressOrTiredTh;
+      secondaryText = resolved.isEn
+        ? 'You have been carrying a lot — is something weighing on your heart or making you feel down? Try jotting it out gently in your diary; I am always here to listen.'
+        : 'เหนื่อยหน่อยนะช่วงนี้ มีเรื่องอะไรที่ทำให้ไม่สบายใจหรือเสียใจอยู่หรือเปล่าคะ? ลองแวะจดระบายไว้ในสมุดบันทึกดูได้นะ พี่สาวรับฟังเสมอค่ะ';
+    } else if (moodLevel === 3) {
+      primaryText = resolved.isEn
+        ? `Things feel calm and steady ${pLabel.en}, ${nameEn} — a peaceful, unhurried rhythm is lovely too.`
+        : `${pLabel.th}ใจดูนิ่งๆ เรื่อยๆ สบายใจดีจังเลยนะ${nameTh} ค่อยๆ ใช้เวลาในจังหวะของตัวเองได้เลยค่ะ`;
+      secondaryText = resolved.isEn
+        ? 'A calm, neutral heart gives you quiet space — if there is any small moment worth remembering, feel free to jot a short note for this part of your day.'
+        : 'ช่วงนี้ใจนิ่งๆ ดีจัง ถ้ามีเรื่องเล็กๆ ที่อยากเก็บไว้จำ ลองจดบันทึกสั้นๆ ของช่วงวันนี้ดูได้นะคะ';
+    } else {
+      const brightTh =
+        moodLevel === 5
+          ? `${pLabel.th}เบิกบานสดใสเต็มเปี่ยมเลยนะ${nameTh}! พลังความสุขส่งมาถึงพี่สาวเลยค่ะ`
+          : `${pLabel.th}ดูสบายใจและราบรื่นดีจังเลยนะ${nameTh}! อุ่นใจที่ได้เห็นคุณยิ้มได้แบบนี้ค่ะ`;
+      const brightEn =
+        moodLevel === 5
+          ? `You are glowing with bright joy ${pLabel.en}, ${nameEn}! Your happy energy warms my heart too.`
+          : `So glad you are feeling calm and good ${pLabel.en}, ${nameEn}! It makes me smile seeing you at ease.`;
+      primaryText = resolved.isEn ? brightEn : brightTh;
+      secondaryText = resolved.isEn
+        ? 'Seeing you in such good spirits makes me smile too! What made you happy? Jot this bright feeling down as a little spark of encouragement for another day.'
+        : 'เห็นคุณอารมณ์ดีพี่สาวก็ยิ้มตามเลย! ดีใจเรื่องอะไรอยู่คะ? ลองจดความรู้สึกดีๆ นี้เก็บไว้เป็นพลังใจในวันหน้าดูนะ';
+    }
+
+    const moodPromptMsg: DynamicSisterMessage = {
+      primary: primaryText,
+      secondary: secondaryText,
+      comboId: `period-mood:${period}:${moodLevel}`,
+    };
+    store.slotCache[slotKey] = {
+      ...moodPromptMsg,
+      date: dateKey,
+      weatherSig: resolved.weatherSig,
+    };
+    saveStore(store, dateKey);
+    return moodPromptMsg;
   }
 
   // Check Milestone & Context Triggers ONLY on chatOffset === 0 AND when user has NOT explicitly logged today's mood
@@ -2126,8 +2203,12 @@ export function buildHomeSisterTeaser(params: {
     return restPool[stableHash(`home-rest|${dateKey}|${period}`) % restPool.length];
   }
 
-  // Strictly today's selected mood (1..5) gets distinct, immediate Home teasers
-  const todayMoodScore = userContext?.moodScore ?? userContext?.todayLog?.moodScore ?? null;
+  // Strictly today's selected mood (preferring current period check-in, then today's latest moodScore)
+  const todayMoodScore =
+    userContext?.todayLog?.moodByPeriod?.[period]?.score ??
+    userContext?.moodScore ??
+    userContext?.todayLog?.moodScore ??
+    null;
   if (todayMoodScore !== null) {
     const moodTeaserPools: Record<1 | 2 | 3 | 4 | 5, { th: string[]; en: string[] }> = {
       1: {

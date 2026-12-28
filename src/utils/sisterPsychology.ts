@@ -81,14 +81,15 @@ function hashDateKey(dateKey: string, salt = 0): number {
  */
 export function detectAdaptiveEmotionalTone(params: {
   todayLog?: Partial<DailyTrackerLog> | null;
+  moodScoreOverride?: 1 | 2 | 3 | 4 | 5;
   sleepMinutes?: number | null;
   completedGoalsToday?: number;
   totalActiveGoals?: number;
 }): AdaptiveToneResult {
-  const { todayLog, completedGoalsToday = 0, totalActiveGoals = 0 } = params;
+  const { todayLog, moodScoreOverride, completedGoalsToday = 0, totalActiveGoals = 0 } = params;
 
   const isRestDay = Boolean(todayLog?.restDay);
-  const moodScore = todayLog?.moodScore;
+  const moodScore = moodScoreOverride ?? todayLog?.moodScore;
   const sleepMinutes =
     params.sleepMinutes !== undefined ? params.sleepMinutes : resolveSleepMinutes(todayLog);
   const moodTags = [
@@ -662,7 +663,10 @@ export function getSisterConversation(params: {
           };
     }
 
-    const todayMoodScore = userContext?.moodScore ?? userContext?.todayLog?.moodScore;
+    const todayMoodScore =
+      userContext?.todayLog?.moodByPeriod?.[period]?.score ??
+      userContext?.moodScore ??
+      userContext?.todayLog?.moodScore;
     const hasTodayMood = typeof todayMoodScore === 'number';
 
     // Priority 2: If user explicitly logged today's mood, skip late-night, short-sleep, & milestone overrides

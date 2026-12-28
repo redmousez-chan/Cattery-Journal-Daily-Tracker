@@ -46,6 +46,7 @@ import {
   AUSPICIOUS_COLORS_BY_DAY,
   DIMENSION_MAP,
   JOURNAL_CATEGORY_THEMES,
+  MOOD_LEVELS,
   MOOD_META,
   SUB_EMOTION_GROUPS,
   formatSubEmotionLabel,
@@ -217,6 +218,7 @@ interface DashboardViewProps {
   ) => void;
   onToggleRestDay?: (enabled?: boolean) => void;
   onMarkYesterdayRestDay?: (yesterdayKey: string) => void;
+  onOpenYesterdayCatchup?: (yesterdayKey: string) => void;
   onAddTransaction: (tx: Omit<FinanceTransaction, 'id'>) => void;
   onPetCat: (catId: string) => void;
   onFeedCatQuick?: (catId: string) => boolean;
@@ -430,6 +432,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   onUpdateDailyLog,
   onToggleRestDay,
   onMarkYesterdayRestDay,
+  onOpenYesterdayCatchup,
   onPetCat,
   onFeedCatQuick,
   onToggleWidget,
@@ -1146,11 +1149,15 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <button
               type="button"
               onClick={() => {
-                onOpenPlannerTarget({
-                  horizon: 'day',
-                  date: yesterdayKey,
-                  diaryMode: false,
-                });
+                if (onOpenYesterdayCatchup) {
+                  onOpenYesterdayCatchup(yesterdayKey);
+                } else {
+                  onOpenPlannerTarget({
+                    horizon: 'day',
+                    date: yesterdayKey,
+                    diaryMode: false,
+                  });
+                }
               }}
               className="min-h-[38px] px-3.5 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs sm:text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 transition-colors active:scale-[0.98]"
             >
@@ -1507,8 +1514,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               />
             </div>
             <div className="grid grid-cols-5 gap-1">
-              {([5, 4, 3, 2, 1] as const).map((score) => {
-                const meta = MOOD_META[score];
+              {MOOD_LEVELS.map((meta) => {
+                const score = meta.score;
                 const active = todayLog.moodScore === score;
                 return (
                   <button

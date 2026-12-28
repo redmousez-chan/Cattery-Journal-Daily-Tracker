@@ -1,5 +1,6 @@
 import type { AppState } from '../types/journal';
 import {
+  formatMoodDisplay,
   getFinanceCategoryLabel,
   getFolderLabel,
   getGoalProgressPercent,
@@ -534,7 +535,10 @@ export async function buildJournalPdfReportBlob(
       const tags = (log.moodTags || []).join(', ');
       const sleepText =
         sleepMins !== null ? formatSleepDuration(sleepMins, isEn) : '-';
-      const headerLine = `${log.date} · ${isEn ? 'Mood' : 'อารมณ์'} ${log.moodScore || '-'}/5 · ${
+      const moodText = log.moodScore
+        ? formatMoodDisplay(log.moodScore, isEn ? 'en' : 'th')
+        : '-';
+      const headerLine = `${log.date} · ${isEn ? 'Mood' : 'อารมณ์'} ${moodText} · ${
         isEn ? 'Sleep' : 'นอน'
       } ${sleepText}${tags ? ` · ${tags}` : ''}`;
       const noteText = (log.moodReason || log.bedtimeStory || '').trim();
@@ -723,9 +727,12 @@ export function buildPrintableHtmlReport(
           .slice(0, 30)
           .map(({ log, sleepMins }) => {
             const sleepText = sleepMins !== null ? formatSleepDuration(sleepMins, isEn) : '-';
+            const moodText = log.moodScore
+              ? formatMoodDisplay(log.moodScore, isEn ? 'en' : 'th')
+              : '-';
             const note = log.moodReason || log.bedtimeStory || '';
             return `<div class="card">
-              <div><strong>${escapeHtml(log.date)}</strong> · ${escapeHtml(isEn ? 'Mood' : 'อารมณ์')} ${escapeHtml(log.moodScore || '-')}/5 · ${escapeHtml(isEn ? 'Sleep' : 'นอน')} ${escapeHtml(sleepText)}</div>
+              <div><strong>${escapeHtml(log.date)}</strong> · ${escapeHtml(isEn ? 'Mood' : 'อารมณ์')} ${escapeHtml(moodText)} · ${escapeHtml(isEn ? 'Sleep' : 'นอน')} ${escapeHtml(sleepText)}</div>
               ${log.moodTags?.length ? `<div class="muted">${escapeHtml(log.moodTags.join(', '))}</div>` : ''}
               ${note ? `<div>${escapeHtml(note)}</div>` : ''}
             </div>`;

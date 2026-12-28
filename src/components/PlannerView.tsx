@@ -77,6 +77,7 @@ import {
   EXPENSE_CATEGORIES,
   JOURNAL_CATEGORY_THEMES,
   MEAL_PERIOD_OPTIONS,
+  MOOD_LEVELS,
   MOOD_META,
   PLANNER_SECTION_LABELS,
   SUB_EMOTION_GROUPS,
@@ -2400,8 +2401,8 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                     </span>
                   </div>
                   <div className="flex flex-wrap gap-3 text-xs text-[#5E6B63] dark:text-[#98A69D]">
-                    {([5, 4, 3, 2, 1] as const).map((score) => {
-                      const meta = MOOD_META[score];
+                    {MOOD_LEVELS.map((meta) => {
+                      const score = meta.score;
                       return (
                         <div key={score} className="inline-flex items-center gap-1.5">
                           <span aria-hidden="true">{meta.emoji}</span>
@@ -4237,8 +4238,8 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                     )}
                   </div>
                   <div className="grid grid-cols-5 gap-1">
-                    {([5, 4, 3, 2, 1] as const).map((score) => {
-                      const meta = MOOD_META[score];
+                    {MOOD_LEVELS.map((meta) => {
+                      const score = meta.score;
                       const selected = dayLog.moodScore === score;
                       return (
                         <button

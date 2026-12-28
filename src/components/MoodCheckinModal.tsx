@@ -4,6 +4,7 @@ import {
   ACTIVITY_CATEGORY_LIST,
   ACTIVITY_CATEGORY_META,
   ACTIVITY_EMOJI_CHOICES,
+  MOOD_LEVELS,
   MOOD_META,
   SUB_EMOTION_GROUPS,
   formatSubEmotionLabel,
@@ -430,8 +431,8 @@ export const MoodCheckinModal: React.FC<MoodCheckinModalProps> = ({
                 : 'วันนี้เป็นยังไงบ้าง ลองเลือกสีอารมณ์ดูนะ'}
             </label>
             <div className="grid grid-cols-5 gap-1">
-              {([5, 4, 3, 2, 1] as const).map((score) => {
-                const meta = MOOD_META[score];
+              {MOOD_LEVELS.map((meta) => {
+                const score = meta.score;
                 const active = selectedMood === score;
                 return (
                   <button

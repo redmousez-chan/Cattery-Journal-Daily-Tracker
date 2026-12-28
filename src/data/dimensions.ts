@@ -158,23 +158,16 @@ export const HORIZON_META: Record<
   day: { labelTh: 'รายวัน (Day)', labelEn: 'Daily', shortTh: 'รายวัน', shortEn: 'Daily' },
 };
 
-export interface MoodMeta {
-  score: 1 | 2 | 3 | 4 | 5;
-  emoji: string;
-  labelTh: string;
-  labelEn: string;
-  shortTh: string;
-  shortEn: string;
-  colorHex: string;
-}
-
-export const MOOD_META: Record<1 | 2 | 3 | 4 | 5, MoodMeta> = {
-  5: { score: 5, emoji: '😄', labelTh: 'เบิกบาน อิ่มใจ', labelEn: 'Joyful & Fulfilled', shortTh: 'เบิกบาน', shortEn: 'Joyful', colorHex: '#2F6B4F' },
-  4: { score: 4, emoji: '😊', labelTh: 'สบายใจ ราบรื่น', labelEn: 'Calm & Good', shortTh: 'สบายใจ', shortEn: 'Good', colorHex: '#5FA380' },
-  3: { score: 3, emoji: '😌', labelTh: 'เฉยๆ เรียบง่าย', labelEn: 'Okay & Steady', shortTh: 'เฉยๆ', shortEn: 'Okay', colorHex: '#DFB44E' },
-  2: { score: 2, emoji: '😔', labelTh: 'เหนื่อยล้า นิดหน่อย', labelEn: 'A Bit Tired', shortTh: 'เหนื่อยล้า', shortEn: 'Tired', colorHex: '#DF8447' },
-  1: { score: 1, emoji: '😣', labelTh: 'เครียด ต้องการพัก', labelEn: 'Stressed / Need Rest', shortTh: 'เครียด', shortEn: 'Stressed', colorHex: '#C95867' },
-};
+export {
+  MOOD_CONFIG_MAP as MOOD_META,
+  MOOD_LEVELS,
+  MOOD_SCORE_ORDER,
+  getMoodConfig,
+  getMoodLabel,
+  formatMoodDisplay,
+  type MoodConfigItem as MoodMeta,
+  type MoodScore,
+} from './moodConfig';
 
 export interface ActivityCategoryMeta {
   id: ActivityCategory;

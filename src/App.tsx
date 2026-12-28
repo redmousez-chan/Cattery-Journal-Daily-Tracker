@@ -180,6 +180,11 @@ import {
 } from './components/TimeAssistantModal';
 import { PrivacySettingsModal, type SettingsTab } from './components/PrivacySettingsModal';
 import { ManualHealthEntryModal } from './components/ManualHealthEntryModal';
+import { YesterdayCatchupModal } from './components/YesterdayCatchupModal';
+import {
+  RewardHistoryModal,
+  type RewardHistoryFilter,
+} from './components/RewardHistoryModal';
 import { HealthSyncConflictModal } from './components/HealthSyncConflictModal';
 import { AppLockScreen } from './components/AppLockScreen';
 import {
@@ -853,6 +858,9 @@ export default function App() {
   const lastNativeHealthAutoSyncMsRef = useRef(0);
   const isAndroidNativeHealthConnect = useMemo(() => isAndroidNativeHealthConnectPlatform(), []);
   const [manualHealthEntryDate, setManualHealthEntryDate] = useState<string | null>(null);
+  const [yesterdayCatchupDateKey, setYesterdayCatchupDateKey] = useState<string | null>(null);
+  const [rewardHistoryModalFilter, setRewardHistoryModalFilter] =
+    useState<RewardHistoryFilter | null>(null);
   const [pendingHealthConflicts, setPendingHealthConflicts] = useState<{
     conflicts: HealthSyncConflict[];
     source: string;
@@ -5684,6 +5692,7 @@ export default function App() {
             }}
             onToggleRestDay={handleToggleRestDay}
             onMarkYesterdayRestDay={handleMarkYesterdayRestDay}
+            onOpenYesterdayCatchup={(yKey) => setYesterdayCatchupDateKey(yKey)}
             onActionToast={showActionToast}
             familyRoom={activeFamilyRoom}
             currentFamilyUid={effectiveFamilyUid}
@@ -5803,6 +5812,7 @@ export default function App() {
             }
             nativeHealthSyncBusy={nativeHealthSyncBusy}
             isAndroidNativeHealthConnect={isAndroidNativeHealthConnect}
+            onOpenRewardHistory={(filter = 'all') => setRewardHistoryModalFilter(filter)}
             onToggleGoalHealthConnect={(goalId, enabled) => {
               if (!isPro && enabled) {
                 openProPaywall('sync');
@@ -5951,6 +5961,7 @@ export default function App() {
             onResetCatPositions={resetCatPositions}
             onAssignCatScene={assignCatScene}
             onOpenGoalCompletion={(goalId) => setCompletionGoalId(goalId)}
+            onOpenRewardHistory={(filter = 'coins') => setRewardHistoryModalFilter(filter)}
             onDismissRunawayAlert={(catId) => {
               dismissRunawayAlert(catId);
               muteNotificationForToday(`cat_${catId}`);
@@ -7993,6 +8004,70 @@ export default function App() {
         onActionToast={showActionToast}
         onClose={() => setManualHealthEntryDate(null)}
       />
+
+      {yesterdayCatchupDateKey && (
+        <YesterdayCatchupModal
+          dateKey={yesterdayCatchupDateKey}
+          yesterdayLog={
+            state.dailyLogs[yesterdayCatchupDateKey] || {
+              date: yesterdayCatchupDateKey,
+              goalProgress: {},
+              moodTags: [],
+              focusDimensions: [],
+            }
+          }
+          goals={state.goals}
+          language={state.language}
+          onUpdateYesterdayMood={(score) => {
+            updateDailyLog(yesterdayCatchupDateKey, { moodScore: score });
+          }}
+          onToggleYesterdayRestDay={(enabled) => {
+            toggleRestDay(yesterdayCatchupDateKey, enabled);
+            if (enabled) {
+              showActionToast(
+                isEn ? '🌿 Yesterday Marked as Rest Day' : '🌿 ตั้งเมื่อวานเป็นวันพักใจแล้ว',
+                isEn
+                  ? 'Your Self-Care Streak and companion cats are safely protected.'
+                  : 'อัปเดตวันดูแลตัวเองต่อเนื่อง (Streak) และดูแลน้องแมวให้เรียบร้อยแล้วค่ะ'
+              );
+            }
+          }}
+          onLogYesterdayGoal={(goalId, amount) => {
+            logGoalProgress(goalId, amount, yesterdayCatchupDateKey);
+          }}
+          onOpenYesterdayDiary={(yKey) => {
+            setYesterdayCatchupDateKey(null);
+            openPlannerTarget(
+              { horizon: 'day', date: yKey, diaryMode: true },
+              'dashboard'
+            );
+          }}
+          onClose={() => setYesterdayCatchupDateKey(null)}
+        />
+      )}
+
+      {rewardHistoryModalFilter !== null && (() => {
+        const parts = todayKey.split('-').map(Number);
+        const yDate =
+          parts.length === 3 && parts.every((n) => Number.isFinite(n))
+            ? new Date(parts[0], parts[1] - 1, parts[2] - 1, 12, 0, 0)
+            : new Date(Date.now() - 86400000);
+        const yKey = formatLocalDateKey(yDate);
+        return (
+          <RewardHistoryModal
+            key={rewardHistoryModalFilter}
+            isOpen={true}
+            history={state.rewardHistory || []}
+            availableCoins={availableMilestoneCoins}
+            sharedTreats={state.sharedTreats ?? 0}
+            todayKey={todayKey}
+            yesterdayKey={yKey}
+            language={state.language}
+            initialFilter={rewardHistoryModalFilter}
+            onClose={() => setRewardHistoryModalFilter(null)}
+          />
+        );
+      })()}
 
       <HealthSyncConflictModal
         conflicts={pendingHealthConflicts?.conflicts || []}

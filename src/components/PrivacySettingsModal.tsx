@@ -17,6 +17,7 @@ import {
   buildJournalPdfReportBlob,
   buildPrintableHtmlReport,
 } from '../utils/reportExport';
+import { formatMoodDisplay } from '../data/moodConfig';
 import {
   ArrowDown,
   ArrowLeft,
@@ -2311,7 +2312,9 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
             [
               'Mood/Sleep',
               log.date,
-              `Mood ${log.moodScore || '-'}/5`,
+              log.moodScore
+                ? formatMoodDisplay(log.moodScore, state.language)
+                : '-',
               log.moodTags.join(' / '),
               logSleepMins !== null
                 ? `${isEn ? 'Sleep' : 'นอน'} ${formatSleepDuration(logSleepMins, isEn)}`

@@ -42,6 +42,7 @@ import {
   DIMENSIONS,
   EXPENSE_CATEGORIES,
   MEAL_PERIOD_OPTIONS,
+  MOOD_LEVELS,
   MOOD_META,
   SAMPLE_GOALS_BY_DIMENSION,
   SUB_EMOTION_GROUPS,
@@ -119,6 +120,7 @@ import type {
   HealthConnectData,
   HealthDailyRecord,
   LifeDimension,
+  MoodPeriodSlot,
   PeriodCycleEntry,
   PeriodTrackerSettings,
   ShoppingCategory,
@@ -462,13 +464,15 @@ interface TimeAssistantModalProps {
   onSendFamilyCheer?: (input: FamilyCheerSenderInput) => Promise<void> | void;
 }
 
-const MOOD_OPTIONS: { score: 1 | 2 | 3 | 4 | 5; labelTh: string; labelEn: string }[] = [
-  { score: 5, labelTh: 'เบิกบาน อิ่มใจ', labelEn: 'Joyful & Fulfilled' },
-  { score: 4, labelTh: 'สบายใจ ราบรื่น', labelEn: 'Calm & Smooth' },
-  { score: 3, labelTh: 'เฉยๆ เรียบง่าย', labelEn: 'Neutral & Steady' },
-  { score: 2, labelTh: 'เหนื่อยล้า นิดหน่อย', labelEn: 'A Little Tired' },
-  { score: 1, labelTh: 'เครียด ต้องการพัก', labelEn: 'Stressed, Need Rest' },
-];
+const PERIOD_MOOD_ORDER: MoodPeriodSlot[] = ['morning', 'midday', 'evening', 'night', 'weekend'];
+
+const PERIOD_SHORT_LABELS: Record<MoodPeriodSlot, { th: string; en: string }> = {
+  morning: { th: 'เช้า', en: 'Morning' },
+  midday: { th: 'บ่าย', en: 'Midday' },
+  evening: { th: 'เย็น', en: 'Evening' },
+  night: { th: 'ก่อนนอน', en: 'Bedtime' },
+  weekend: { th: 'วันหยุด', en: 'Weekend' },
+};
 
 const BASE_WEEKEND_GUIDES = [
   { labelTh: 'ซักผ้า / พับผ้า', labelEn: 'Do laundry & fold clothes', folder: 'บ้านและกิจวัตร', topic: 'บ้าน' },
@@ -790,14 +794,21 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
   const [, setEditingCompletedBedtimeMood] = useState(false);
   const [addingAnotherDream, setAddingAnotherDream] = useState(false);
   const [mindfulOffset, setMindfulOffset] = useState(0);
-  const prevMoodScoreRef = useRef<DailyTrackerLog['moodScore']>(todayLog.moodScore);
+  const [periodStoryOpen, setPeriodStoryOpen] = useState(false);
+  const [periodStoryDraft, setPeriodStoryDraft] = useState('');
+  const periodStoryInputRef = useRef<HTMLTextAreaElement | null>(null);
+  const activePeriodMoodScore = todayLog.moodByPeriod?.[period]?.score;
+  const prevMoodScoreRef = useRef<DailyTrackerLog['moodScore']>(
+    activePeriodMoodScore ?? todayLog.moodScore
+  );
 
   useEffect(() => {
-    if (prevMoodScoreRef.current !== todayLog.moodScore) {
-      prevMoodScoreRef.current = todayLog.moodScore;
+    const nextEffective = activePeriodMoodScore ?? todayLog.moodScore;
+    if (prevMoodScoreRef.current !== nextEffective) {
+      prevMoodScoreRef.current = nextEffective;
       setMindfulOffset(0);
     }
-  }, [todayLog.moodScore]);
+  }, [activePeriodMoodScore, todayLog.moodScore]);
 
   // Swipe-to-dismiss state for Period/Ovulation alert + Pre-period PMS symptom check-in state
   const [periodAlertDragX, setPeriodAlertDragX] = useState(0);
@@ -888,6 +899,8 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
   useEffect(() => {
     if (isOpen) {
       setCompletedCards(loadClearedForSlot(getLogicalTodayKey(customDayStart), period));
+      setPeriodStoryOpen(false);
+      setPeriodStoryDraft('');
     }
   }, [isOpen, period, customDayStart]);
 
@@ -1133,8 +1146,101 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
     effectiveDailyLogs,
     healthData
   );
+  const currentPeriodMoodEntry = todayLog.moodByPeriod?.[period];
+  const effectivePeriodMoodScore = currentPeriodMoodEntry?.score ?? todayLog.moodScore;
+
+  const handleSelectPeriodMood = (score: 1 | 2 | 3 | 4 | 5) => {
+    const meta = MOOD_META[score];
+    const validSubIds = new Set(SUB_EMOTION_GROUPS[score].options.map((o) => o.id));
+    const preservedSubs = (todayLog.subEmotions || []).filter((id) => validSubIds.has(id));
+    setMindfulOffset(0);
+    setGreetingCollapsedForSlot(`${todayKey}::${period}`, false);
+    onUpdateDailyLog({
+      moodScore: score,
+      subEmotions: preservedSubs,
+      moodByPeriod: {
+        [period]: {
+          score,
+          note: todayLog.moodByPeriod?.[period]?.note,
+          updatedAt: new Date().toISOString(),
+        },
+      },
+    });
+    const periodLabel = isEn ? PERIOD_SHORT_LABELS[period].en : PERIOD_SHORT_LABELS[period].th;
+    showSaved(
+      isEn
+        ? `Checked in (${periodLabel}): ${meta.emoji} ${meta.shortEn}`
+        : `เช็กอินช่วง${periodLabel}แล้ว: ${meta.emoji} ${meta.shortTh}`
+    );
+  };
+
+  const handleOpenPeriodStoryBox = () => {
+    setPeriodStoryOpen((prev) => {
+      const next = !prev;
+      if (next) {
+        window.setTimeout(() => {
+          periodStoryInputRef.current?.focus();
+        }, 40);
+      }
+      return next;
+    });
+  };
+
+  const handleSavePeriodStoryNote = () => {
+    const trimmed = periodStoryDraft.trim();
+    if (!trimmed) return;
+    const periodLabel = isEn ? PERIOD_SHORT_LABELS[period].en : PERIOD_SHORT_LABELS[period].th;
+    const moodEmoji = effectivePeriodMoodScore ? ` ${MOOD_META[effectivePeriodMoodScore].emoji}` : '';
+    const prefix = isEn ? `[${periodLabel}${moodEmoji}] ` : `[ช่วง${periodLabel}${moodEmoji}] `;
+    const fullContent = `${prefix}${trimmed}`;
+
+    if (todayLog.moodByPeriod?.[period]) {
+      onUpdateDailyLog({
+        moodByPeriod: {
+          [period]: {
+            ...todayLog.moodByPeriod[period]!,
+            note: trimmed,
+            updatedAt: new Date().toISOString(),
+          },
+        },
+      });
+    }
+
+    onAddBuJoEntry({
+      date: todayKey,
+      type: 'note',
+      content: fullContent,
+      topic: 'บันทึกประจำวัน',
+      folder: 'หน้าหลัก',
+      tags: inferAutoTags({
+        type: 'note',
+        topic: 'บันทึกประจำวัน',
+        folder: 'หน้าหลัก',
+        content: fullContent,
+      }),
+      dimension: 'mental',
+      reminderEnabled: false,
+    });
+
+    setPeriodStoryDraft('');
+    setPeriodStoryOpen(false);
+    showSaved(
+      isEn
+        ? `Saved your ${periodLabel.toLowerCase()} note to Diary!`
+        : `บันทึกเรื่องราวช่วง${periodLabel}ลงสมุดบันทึกแล้วค่ะ!`
+    );
+  };
+
+  const loggedPeriodMoodTrail = PERIOD_MOOD_ORDER.map((slot) => ({
+    slot,
+    entry: todayLog.moodByPeriod?.[slot],
+  })).filter((item): item is { slot: MoodPeriodSlot; entry: NonNullable<typeof item.entry> } =>
+    Boolean(item.entry)
+  );
+
   const adaptiveTone = detectAdaptiveEmotionalTone({
     todayLog,
+    moodScoreOverride: effectivePeriodMoodScore,
     sleepMinutes: todayEffectiveHealth.sleepMinutes,
     completedGoalsToday: completedGoalsTodayCount,
     totalActiveGoals: activeGoals.length,
@@ -1171,7 +1277,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
       weather: activeWeatherSnapshot,
       completedGoalsToday: completedGoalsTodayCount,
       totalActiveGoals: activeGoals.length,
-      moodScore: todayLog.moodScore,
+      moodScore: effectivePeriodMoodScore,
       firstActiveDate,
       isDemoMode,
       isPro,
@@ -1778,6 +1884,21 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
 
                           <button
                             type="button"
+                            onClick={handleOpenPeriodStoryBox}
+                            className={`min-h-[36px] px-3 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+                              periodStoryOpen
+                                ? 'bg-[#2F6B4F] border-[#2F6B4F] text-white'
+                                : 'bg-[#EAF4EE] dark:bg-[#193024] border-[#2F6B4F]/30 text-[#23543D] dark:text-[#98D9B6] hover:bg-[#DEF0E5] dark:hover:bg-[#1F3A2C]'
+                            }`}
+                          >
+                            <PenLine className="w-3.5 h-3.5 shrink-0" />
+                            <span>
+                              {isEn ? 'Jot this moment →' : 'จดเรื่องราวช่วงนี้ →'}
+                            </span>
+                          </button>
+
+                          <button
+                            type="button"
                             onClick={() => {
                               setRestEncouragementAccepted(false);
                               setMindfulOffset((prev) => prev + 1);
@@ -1787,6 +1908,144 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                             {isEn ? 'Chat more' : 'คุยต่ออีกนิด'}
                           </button>
                         </div>
+                      </div>
+                    </div>
+
+                    {/* Inline Quick Story Note Composer (toggled by "จดเรื่องราวช่วงนี้ →") */}
+                    {periodStoryOpen && (
+                      <div className="mt-3 pt-2.5 border-t border-[#E5D4C1]/70 dark:border-white/10 space-y-2">
+                        <textarea
+                          ref={periodStoryInputRef}
+                          rows={2}
+                          value={periodStoryDraft}
+                          onChange={(e) => setPeriodStoryDraft(e.target.value)}
+                          placeholder={
+                            effectivePeriodMoodScore && effectivePeriodMoodScore <= 2
+                              ? isEn
+                                ? 'Let out whatever is on your mind right now...'
+                                : 'มีเรื่องอะไรที่ทำให้เหนื่อยหรือกังวล ลองพิมพ์ระบายสั้นๆ ตรงนี้ได้เลยนะคะ...'
+                              : effectivePeriodMoodScore && effectivePeriodMoodScore >= 4
+                              ? isEn
+                                ? 'What made you smile during this part of your day?'
+                                : 'มีเรื่องดีๆ อะไรที่ทำให้ยิ้มได้ในช่วงนี้ จดเก็บไว้เป็นพลังใจได้เลยค่ะ...'
+                              : isEn
+                              ? 'Jot down a quick note from this moment...'
+                              : 'จดบันทึกเรื่องราวสั้นๆ ของช่วงเวลานี้เก็บไว้ได้เลยค่ะ...'
+                          }
+                          className="w-full rounded-xl bg-white dark:bg-[#141C18] border border-[#DFD2C0] dark:border-white/15 px-3 py-2 text-xs sm:text-sm text-[#1F2A24] dark:text-[#F4F6F3] placeholder:text-[#8E8173] focus:outline-none focus:ring-2 focus:ring-[#2F6B4F]/40 resize-none"
+                        />
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onClose();
+                              onJumpToPlanner();
+                            }}
+                            className="text-xs font-semibold text-[#2F6B4F] dark:text-[#86CEA6] hover:underline inline-flex items-center gap-1 whitespace-nowrap"
+                          >
+                            <BookOpen className="w-3.5 h-3.5 shrink-0" />
+                            <span>{isEn ? 'Open Diary →' : 'เปิดสมุดบันทึก →'}</span>
+                          </button>
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => setPeriodStoryOpen(false)}
+                              className="min-h-[34px] px-3 rounded-xl text-xs font-medium text-[#7A5E48] dark:text-[#C8B7A6] hover:bg-black/5 dark:hover:bg-white/10 transition-colors whitespace-nowrap"
+                            >
+                              {isEn ? 'Cancel' : 'ยกเลิก'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={handleSavePeriodStoryNote}
+                              disabled={!periodStoryDraft.trim()}
+                              className="min-h-[34px] px-3.5 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] disabled:opacity-45 text-white text-xs font-semibold transition-colors whitespace-nowrap"
+                            >
+                              {isEn ? 'Save note' : 'บันทึกเรื่องราว'}
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Compact Period Mood Check-in Bar (1–5) + Previous Periods Summary Trail */}
+                    <div className="mt-3 pt-2.5 border-t border-[#E5D4C1]/70 dark:border-white/10 space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                        <span className="text-[11px] sm:text-xs font-semibold text-[#5E4A39] dark:text-[#D5C3B3]">
+                          {isEn
+                            ? `Mood check-in · ${PERIOD_SHORT_LABELS[period].en}`
+                            : `เช็กอินอารมณ์ช่วง${PERIOD_SHORT_LABELS[period].th}`}
+                        </span>
+                        {loggedPeriodMoodTrail.length > 0 && (
+                          <div className="flex flex-wrap items-center gap-1 text-[11px] font-medium text-[#6B5A49] dark:text-[#C8B7A6]">
+                            {loggedPeriodMoodTrail.map((item, idx) => {
+                              const isCurrentSlot = item.slot === period;
+                              const label = isEn
+                                ? PERIOD_SHORT_LABELS[item.slot].en
+                                : PERIOD_SHORT_LABELS[item.slot].th;
+                              return (
+                                <React.Fragment key={item.slot}>
+                                  {idx > 0 && (
+                                    <span className="opacity-50" aria-hidden="true">
+                                      →
+                                    </span>
+                                  )}
+                                  <span
+                                    className={`inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 whitespace-nowrap ${
+                                      isCurrentSlot
+                                        ? 'bg-[#EAF4EE] dark:bg-[#193024] text-[#23543D] dark:text-[#98D9B6] font-bold'
+                                        : 'bg-white/70 dark:bg-white/5'
+                                    }`}
+                                  >
+                                    <span>{label}</span>
+                                    <span aria-hidden="true">{MOOD_META[item.entry.score].emoji}</span>
+                                    <span>
+                                      {isEn
+                                        ? MOOD_META[item.entry.score].labelEn
+                                        : MOOD_META[item.entry.score].labelTh}
+                                    </span>
+                                  </span>
+                                </React.Fragment>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="grid grid-cols-5 gap-1">
+                        {MOOD_LEVELS.map((meta) => {
+                          const score = meta.score;
+                          const isSelectedForPeriod = currentPeriodMoodEntry?.score === score;
+                          return (
+                            <button
+                              key={score}
+                              type="button"
+                              onClick={() => handleSelectPeriodMood(score)}
+                              title={isEn ? meta.labelEn : meta.labelTh}
+                              aria-label={isEn ? meta.labelEn : meta.labelTh}
+                              aria-pressed={isSelectedForPeriod}
+                              className={`min-h-[54px] px-0.5 py-1.5 rounded-xl border-2 flex flex-col items-center justify-center gap-0.5 transition-all ${
+                                isSelectedForPeriod
+                                  ? 'shadow-2xs'
+                                  : 'bg-white/85 dark:bg-[#19221D] border-[#E5D4C1]/85 dark:border-white/12 text-[#5E4A39] dark:text-[#D5C3B3] hover:border-[#2F6B4F]/50'
+                              }`}
+                              style={
+                                isSelectedForPeriod
+                                  ? {
+                                      borderColor: meta.colorHex,
+                                      backgroundColor: meta.bgTintHex,
+                                    }
+                                  : undefined
+                              }
+                            >
+                              <span className="text-lg leading-none" aria-hidden="true">
+                                {meta.emoji}
+                              </span>
+                              <span className="text-[11px] font-semibold leading-tight text-center whitespace-nowrap">
+                                {isEn ? meta.labelEn : meta.labelTh}
+                              </span>
+                            </button>
+                          );
+                        })}
                       </div>
                     </div>
                   </div>
@@ -1965,8 +2224,8 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                     </span>
                   </div>
                   <div className="grid grid-cols-5 gap-1">
-                    {([5, 4, 3, 2, 1] as const).map((score) => {
-                      const meta = MOOD_META[score];
+                    {MOOD_LEVELS.map((meta) => {
+                      const score = meta.score;
                       const active = todayLog.moodScore === score;
                       return (
                         <button
@@ -1980,7 +2239,17 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                               validSubIds.has(id)
                             );
                             setMindfulOffset(0);
-                            onUpdateDailyLog({ moodScore: score, subEmotions: preservedSubs });
+                            onUpdateDailyLog({
+                              moodScore: score,
+                              subEmotions: preservedSubs,
+                              moodByPeriod: {
+                                [period]: {
+                                  score,
+                                  note: todayLog.moodByPeriod?.[period]?.note,
+                                  updatedAt: new Date().toISOString(),
+                                },
+                              },
+                            });
                             setRestSubEmotionOpen(true);
                             showSaved(
                               isEn
@@ -4893,8 +5162,8 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
               {openQuickPanel === 'night-mood' && (
                 <div className="p-3.5 rounded-2xl bg-[#FFFDF9] dark:bg-[#17211C] border border-[#E5D4C1] dark:border-white/12 space-y-3">
                   <div className="grid grid-cols-5 gap-1">
-                    {MOOD_OPTIONS.map((m) => {
-                      const meta = MOOD_META[m.score];
+                    {MOOD_LEVELS.map((meta) => {
+                      const m = meta;
                       const selected = todayLog.moodScore === m.score;
                       return (
                         <button
@@ -4911,7 +5180,17 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                             setBedtimeMoodExpanded(true);
                             setBedtimeSubEmotionOpen(true);
                             setMindfulOffset(0);
-                            onUpdateDailyLog({ moodScore: m.score, subEmotions: preserved });
+                            onUpdateDailyLog({
+                              moodScore: m.score,
+                              subEmotions: preserved,
+                              moodByPeriod: {
+                                [period]: {
+                                  score: m.score,
+                                  note: todayLog.moodByPeriod?.[period]?.note,
+                                  updatedAt: new Date().toISOString(),
+                                },
+                              },
+                            });
                           }}
                           title={isEn ? meta.labelEn : meta.labelTh}
                           className={`min-h-[62px] rounded-2xl border-2 px-0.5 py-1 flex flex-col items-center justify-center gap-1 transition-all ${

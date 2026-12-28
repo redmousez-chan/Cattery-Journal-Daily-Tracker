@@ -4,58 +4,11 @@ import type {
   FamilyMemberProfile,
   FamilyRoom,
 } from '../types/journal';
+import { MOOD_CONFIG_MAP, type MoodConfigItem } from '../data/moodConfig';
 
-export interface FamilyMoodMeta {
-  score: 1 | 2 | 3 | 4 | 5;
-  emoji: string;
-  shortTh: string;
-  shortEn: string;
-  labelTh: string;
-  labelEn: string;
-}
+export type FamilyMoodMeta = MoodConfigItem;
 
-export const FAMILY_MOOD_META: Record<1 | 2 | 3 | 4 | 5, FamilyMoodMeta> = {
-  5: {
-    score: 5,
-    emoji: '🥰',
-    shortTh: 'สดใสมาก',
-    shortEn: 'Radiant',
-    labelTh: 'สดใสมาก',
-    labelEn: 'Radiant',
-  },
-  4: {
-    score: 4,
-    emoji: '😊',
-    shortTh: 'สบายใจ',
-    shortEn: 'Calm',
-    labelTh: 'สบายใจ',
-    labelEn: 'Calm & Happy',
-  },
-  3: {
-    score: 3,
-    emoji: '😌',
-    shortTh: 'เรื่อยๆ',
-    shortEn: 'Steady',
-    labelTh: 'เรื่อยๆ นิ่งๆ',
-    labelEn: 'Steady',
-  },
-  2: {
-    score: 2,
-    emoji: '🥺',
-    shortTh: 'เหนื่อยล้า',
-    shortEn: 'Tired',
-    labelTh: 'เหนื่อยล้า',
-    labelEn: 'Tired',
-  },
-  1: {
-    score: 1,
-    emoji: '🌧️',
-    shortTh: 'เครียด',
-    shortEn: 'Stressed',
-    labelTh: 'เครียด',
-    labelEn: 'Stressed',
-  },
-};
+export const FAMILY_MOOD_META: Record<1 | 2 | 3 | 4 | 5, FamilyMoodMeta> = MOOD_CONFIG_MAP;
 
 const STRESSED_OR_TIRED_TAG_RE =
   /เครียด|เหนื่อย|ล้า|หมดแรง|กังวล|ท้อ|เศร้า|ไม่ไหว|หนักใจ|stress|stressed|tired|exhaust|drain|overwhelm|anxious|burnout/i;

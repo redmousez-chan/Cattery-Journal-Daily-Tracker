@@ -32,6 +32,7 @@ import {
   X,
 } from 'lucide-react';
 import type { ProPaywallReason } from '../services/proEntitlement';
+import { formatMoodDisplay, getMoodLabel } from '../data/moodConfig';
 import {
   Bar,
   BarChart,
@@ -1269,7 +1270,7 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
             String(health.workoutMinutes ?? ''),
             health.sleepMinutes !== null ? formatSleepDuration(health.sleepMinutes, isEn) : '',
             String(health.sleepMinutes ?? ''),
-            String(log?.moodScore ?? ''),
+            log?.moodScore ? getMoodLabel(log.moodScore, state.language) : '',
             String(fin?.income ?? 0),
             String(fin?.expense ?? 0),
             String(entryCount),
@@ -1366,7 +1367,7 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
               health.sleepMinutes !== null
                 ? escapeHtml(formatSleepDuration(health.sleepMinutes, isEn))
                 : '-';
-            return `<tr><td>${escapeHtml(dk)}</td><td>${health.steps ?? '-'}</td><td>${sleepCell}</td><td>${log?.moodScore ?? '-'}</td><td>${cnt}</td></tr>`;
+            return `<tr><td>${escapeHtml(dk)}</td><td>${health.steps ?? '-'}</td><td>${sleepCell}</td><td>${escapeHtml(log?.moodScore ? formatMoodDisplay(log.moodScore, state.language) : '-')}</td><td>${cnt}</td></tr>`;
           })
           .join('');
         const htmlDoc = `<!DOCTYPE html><html lang="${isEn ? 'en' : 'th'}"><head><meta charset="utf-8"/><title>Cattery Journal Report</title><style>body{font-family:sans-serif;padding:24px;color:#1a2620;}h1{font-size:20px;margin:0 0 4px;}p{color:#5e6b63;margin:0 0 16px;font-size:13px;}.cards{display:flex;gap:12px;margin-bottom:16px;flex-wrap:wrap;}.card{border:1px solid #d7dfd9;border-radius:10px;padding:10px 14px;min-width:120px;}table{width:100%;border-collapse:collapse;font-size:12px;}th,td{border:1px solid #e2e7e3;padding:6px 8px;text-align:left;}th{background:#f2f6f3;}</style></head><body><h1>Cattery Journal — ${escapeHtml(topicTitle)}</h1><p>${escapeHtml(rangeLabel)}</p><div class="cards"><div class="card"><b>${isEn ? 'Entries' : 'บันทึก'}</b><div>${totalEntriesInRange}</div></div><div class="card"><b>${isEn ? 'Income' : 'รายรับ'}</b><div>฿${Math.round(totalIncome).toLocaleString(locale)}</div></div><div class="card"><b>${isEn ? 'Expense' : 'รายจ่าย'}</b><div>฿${Math.round(totalExpense).toLocaleString(locale)}</div></div><div class="card"><b>${isEn ? 'Saving' : 'เงินออม'}</b><div>฿${Math.round(totalSaving).toLocaleString(locale)}</div></div></div><table><thead><tr><th>${isEn ? 'Date' : 'วันที่'}</th><th>${isEn ? 'Steps' : 'ก้าวเดิน'}</th><th>${isEn ? 'Sleep' : 'การนอน'}</th><th>${isEn ? 'Mood' : 'อารมณ์'}</th><th>${isEn ? 'Entries' : 'บันทึก'}</th></tr></thead><tbody>${tableRows}</tbody></table></body></html>`;

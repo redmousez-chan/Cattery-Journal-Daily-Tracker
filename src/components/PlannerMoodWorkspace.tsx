@@ -25,6 +25,7 @@ import {
   ACTIVITY_CATEGORY_LIST,
   ACTIVITY_CATEGORY_META,
   ACTIVITY_EMOJI_CHOICES,
+  MOOD_LEVELS,
   MOOD_META,
   SUB_EMOTION_GROUPS,
   formatLocalDateKey,
@@ -1156,8 +1157,8 @@ export const PlannerMoodWorkspace: React.FC<PlannerMoodWorkspaceProps> = ({
               </div>
 
               <div className="space-y-2.5">
-                {([5, 4, 3, 2, 1] as const).map((score) => {
-                  const meta = MOOD_META[score];
+                {MOOD_LEVELS.map((meta) => {
+                  const score = meta.score;
                   const count = monthStats.counts[score];
                   const pct =
                     monthStats.loggedDays > 0
@@ -1630,8 +1631,8 @@ export const PlannerMoodWorkspace: React.FC<PlannerMoodWorkspaceProps> = ({
                 </div>
 
                 <div className="grid grid-cols-5 gap-1">
-                  {([5, 4, 3, 2, 1] as const).map((score) => {
-                    const meta = MOOD_META[score];
+                  {MOOD_LEVELS.map((meta) => {
+                    const score = meta.score;
                     const selected = dayLog.moodScore === score;
                     return (
                       <button

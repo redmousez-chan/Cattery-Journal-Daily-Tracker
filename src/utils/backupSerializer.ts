@@ -17,6 +17,7 @@ import {
   type FeatureHubPreferences,
   type FeatureShortcutId,
 } from './featureShortcuts';
+import { normalizeRewardHistory } from './rewardHistory';
 
 export const BACKUP_APP_NAME = 'Cattery Journal' as const;
 export const BACKUP_SCHEMA_VERSION = 1;
@@ -267,6 +268,7 @@ export function buildSafeBackupPayload(state: AppState): SanitizedBackupDocument
 
   const basePayload = {
     ...restState,
+    rewardHistory: normalizeRewardHistory(state.rewardHistory),
     shownMilestones: mergedShownMilestones,
     sisterMessageHistory: {
       ...sisterHistory,
@@ -376,6 +378,7 @@ export function validateAndSummarizeBackupPayload(
   void _stripMeta;
 
   const sanitizedPayload = stripSensitiveBackupFields(restRaw) as unknown as AppState;
+  sanitizedPayload.rewardHistory = normalizeRewardHistory(raw.rewardHistory);
 
   let cleanShownMilestones: Record<string, string> | null = null;
   const hasShownMilestonesField = isPlainRecord(raw.shownMilestones);
