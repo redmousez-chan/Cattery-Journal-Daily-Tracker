@@ -2307,13 +2307,13 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
         </div>
 
         {/* Compact Single-Row Horizontal Sticky Bottom Footer */}
-        <div className="shrink-0 px-4 py-3 pb-safe border-t border-[#ECE7DC] dark:border-white/10 bg-[#FAF8F4]/95 dark:bg-[#171F1B]/95">
+        <div className="shrink-0 px-3.5 sm:px-4 py-3 pb-safe border-t border-[#ECE7DC] dark:border-white/10 bg-[#FAF8F4]/95 dark:bg-[#171F1B]/95">
           <div className="flex items-center gap-2">
             {step > 1 && !(step === 4 && step4Phase === 'unboxing' && allBoxesOpened) && (
               <button
                 type="button"
                 onClick={handleBack}
-                className="shrink-0 inline-flex items-center justify-center gap-1 rounded-2xl border border-[#DFDBD0] dark:border-white/15 bg-white dark:bg-[#1C2420] px-3 py-2.5 text-xs sm:text-sm font-bold text-[#49564E] dark:text-[#D5DFD9] hover:bg-[#F3EFE6] dark:hover:bg-white/10 transition-colors whitespace-nowrap"
+                className="shrink-0 inline-flex items-center justify-center gap-1 rounded-2xl border border-[#DFDBD0] dark:border-white/15 bg-white dark:bg-[#1C2420] px-3 py-2.5 text-sm font-bold text-[#49564E] dark:text-[#D5DFD9] hover:bg-[#F3EFE6] dark:hover:bg-white/10 transition-colors whitespace-nowrap"
               >
                 <ArrowLeft className="w-4 h-4 shrink-0" />
                 <span>{isEn ? 'Back' : 'ย้อนกลับ'}</span>
@@ -2329,7 +2329,7 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
                   (step === 2 && selectedDimensions.length === 0) ||
                   (step === 3 && selectedGoalObjects.length === 0)
                 }
-                className="flex-1 min-w-0 inline-flex items-center justify-center gap-1.5 rounded-2xl bg-[#2F6B4F] hover:bg-[#255840] disabled:opacity-45 text-white px-4 py-2.5 text-xs sm:text-sm font-bold shadow-sm transition-colors whitespace-nowrap"
+                className="flex-1 min-w-0 inline-flex items-center justify-center gap-1.5 rounded-2xl bg-[#2F6B4F] hover:bg-[#255840] disabled:opacity-45 text-white px-4 py-2.5 text-sm font-bold shadow-sm transition-colors whitespace-nowrap"
               >
                 <span>
                   {step === 3
@@ -2346,13 +2346,13 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
               <button
                 type="button"
                 onClick={handleStartUnboxing}
-                className="flex-1 min-w-0 inline-flex items-center justify-center gap-1.5 rounded-2xl bg-[#2F6B4F] hover:bg-[#255840] text-white px-3.5 py-2.5 text-xs sm:text-sm font-bold shadow-md transition-colors whitespace-nowrap"
+                className="flex-1 min-w-0 inline-flex items-center justify-center gap-1.5 rounded-2xl bg-[#2F6B4F] hover:bg-[#255840] text-white px-4 py-2.5 text-sm font-bold shadow-md transition-colors whitespace-nowrap"
               >
                 <Gift className="w-4 h-4 shrink-0" />
                 <span>
                   {isEn
-                    ? `Open ${totalWelcomeBoxes} ${totalWelcomeBoxes === 1 ? 'Box' : 'Boxes'}`
-                    : `เปิดกล่อง (${totalWelcomeBoxes} กล่อง)`}
+                    ? `Open (${totalWelcomeBoxes})`
+                    : `เปิดกล่อง (${totalWelcomeBoxes})`}
                 </span>
                 <ArrowRight className="w-4 h-4 shrink-0" />
               </button>
@@ -2360,25 +2360,25 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
               <button
                 type="button"
                 onClick={handleOpenCurrentBox}
-                className="flex-1 min-w-0 inline-flex items-center justify-center gap-1.5 rounded-2xl bg-[#2F6B4F] hover:bg-[#255840] text-white px-4 py-2.5 text-xs sm:text-sm font-bold shadow-md transition-colors whitespace-nowrap"
+                className="flex-1 min-w-0 inline-flex items-center justify-center gap-1.5 rounded-2xl bg-[#2F6B4F] hover:bg-[#255840] text-white px-4 py-2.5 text-sm font-bold shadow-md transition-colors whitespace-nowrap"
               >
                 <Gift className="w-4 h-4 shrink-0" />
                 <span>
                   {isEn
-                    ? `Open Box ${activeBoxIndex + 1}/${unboxingBoxes.length}`
-                    : `เปิดกล่องที่ ${activeBoxIndex + 1}/${unboxingBoxes.length}`}
+                    ? `Open (${activeBoxIndex + 1}/${unboxingBoxes.length})`
+                    : `เปิดกล่อง (${activeBoxIndex + 1}/${unboxingBoxes.length})`}
                 </span>
               </button>
             ) : activeBoxIndex < unboxingBoxes.length - 1 ? (
               <button
                 type="button"
                 onClick={handleAdvanceNextBox}
-                className="flex-1 min-w-0 inline-flex items-center justify-center gap-1.5 rounded-2xl bg-[#2F6B4F] hover:bg-[#255840] text-white px-4 py-2.5 text-xs sm:text-sm font-bold shadow-md transition-colors whitespace-nowrap"
+                className="flex-1 min-w-0 inline-flex items-center justify-center gap-1.5 rounded-2xl bg-[#2F6B4F] hover:bg-[#255840] text-white px-4 py-2.5 text-sm font-bold shadow-md transition-colors whitespace-nowrap"
               >
                 <span>
                   {isEn
-                    ? `Next Box (${activeBoxIndex + 2}/${unboxingBoxes.length})`
-                    : `เปิดกล่องถัดไป (${activeBoxIndex + 2}/${unboxingBoxes.length})`}
+                    ? `Next (${activeBoxIndex + 2}/${unboxingBoxes.length})`
+                    : `กล่องถัดไป (${activeBoxIndex + 2}/${unboxingBoxes.length})`}
                 </span>
                 <ArrowRight className="w-4 h-4 shrink-0" />
               </button>
@@ -2386,7 +2386,7 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
               <button
                 type="button"
                 onClick={handleEnterCatHouse}
-                className="flex-1 min-w-0 inline-flex items-center justify-center gap-1.5 rounded-2xl bg-[#2F6B4F] hover:bg-[#255840] text-white px-4 py-2.5 text-xs sm:text-sm font-bold shadow-md transition-colors whitespace-nowrap"
+                className="flex-1 min-w-0 inline-flex items-center justify-center gap-1.5 rounded-2xl bg-[#2F6B4F] hover:bg-[#255840] text-white px-4 py-2.5 text-sm font-bold shadow-md transition-colors whitespace-nowrap"
               >
                 <Sparkles className="w-4 h-4 shrink-0" />
                 <span>

@@ -3425,59 +3425,65 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                                 </div>
                               </div>
 
-                              {/* Row 1.5: Body Shape Box (0..100) */}
+                              {/* Row 1.5: Body Shape Gradient Gauge (0..100) */}
                               <div className="rounded-xl bg-[#FAF8F4] dark:bg-white/[0.04] border border-black/6 dark:border-white/8 px-3 py-2 space-y-1.5">
                                 <div className="flex flex-wrap items-center justify-between gap-1.5 text-xs">
-                                  <span className="font-semibold text-[#1A2620] dark:text-white inline-flex items-center gap-1.5">
+                                  <span className="font-semibold text-[#1A2620] dark:text-white inline-flex items-baseline gap-1.5 min-w-0">
                                     <span>{isEn ? 'Body Shape' : 'รูปร่างน้องแมว'}</span>
-                                    <span
-                                      className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold ${
-                                        stats.bodyCondition === 'slim'
-                                          ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300'
-                                          : stats.bodyCondition === 'chubby'
-                                          ? 'bg-amber-500/15 text-amber-800 dark:text-amber-300'
-                                          : 'bg-[#2F6B4F]/15 text-[#2F6B4F] dark:text-[#7AC49D]'
-                                      }`}
-                                    >
-                                      {bodyLabel}
+                                    <span className="text-[11px] font-bold text-[#5E6B63] dark:text-[#98A69D] inline-flex items-baseline gap-1 whitespace-nowrap">
+                                      <span className="font-mono-num">{stats.bodyScore}/100</span>
+                                      <span aria-hidden="true">·</span>
+                                      <span>
+                                        {isEn ? ageStage.labelEn : ageStage.labelTh} (
+                                        <span className="font-mono-num">{stats.growthProgress}%</span>)
+                                        {ageStage.hasCrown ? ' 👑' : ''}
+                                      </span>
                                     </span>
                                   </span>
-                                  <span className="text-[11px] font-bold text-[#5E6B63] dark:text-[#98A69D] inline-flex items-baseline gap-1 whitespace-nowrap">
-                                    <span className="font-mono-num">{stats.bodyScore}/100</span>
-                                    <span aria-hidden="true">·</span>
-                                    <span>
-                                      {isEn ? ageStage.labelEn : ageStage.labelTh} (
-                                      <span className="font-mono-num">{stats.growthProgress}%</span>)
-                                      {ageStage.hasCrown ? ' 👑' : ''}
-                                    </span>
-                                  </span>
-                                </div>
-                                <div className="relative h-2 rounded-full bg-black/8 dark:bg-white/10 overflow-hidden">
-                                  <div
-                                    className="absolute inset-y-0 left-[30%] w-[45%] bg-[#2F6B4F]/15 dark:bg-[#7AC49D]/15"
-                                    aria-hidden="true"
-                                  />
-                                  <div
-                                    className={`h-full rounded-full transition-all duration-300 ${
+                                  <span
+                                    className={`px-2 py-0.5 rounded-md text-[10px] font-bold whitespace-nowrap shrink-0 ${
                                       stats.bodyCondition === 'slim'
-                                        ? 'bg-rose-500'
+                                        ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300'
                                         : stats.bodyCondition === 'chubby'
-                                        ? 'bg-amber-500'
-                                        : 'bg-[#2F6B4F]'
+                                        ? 'bg-amber-500/15 text-amber-800 dark:text-amber-300'
+                                        : 'bg-[#2F6B4F]/15 text-[#2F6B4F] dark:text-[#7AC49D]'
                                     }`}
-                                    style={{ width: `${stats.bodyScore}%` }}
-                                  />
+                                  >
+                                    {bodyLabel}
+                                  </span>
                                 </div>
-                                <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[10px] text-[#5E6B63] dark:text-[#98A69D]">
-                                  <span className="whitespace-nowrap">
-                                    {isEn ? 'Thin (<30)' : 'ผอมโซ (<30)'}
-                                  </span>
-                                  <span className="whitespace-nowrap">
-                                    {isEn ? 'Fit (30–75)' : 'สมส่วน (30–75)'}
-                                  </span>
-                                  <span className="whitespace-nowrap">
-                                    {isEn ? 'Chubby (>75)' : 'อ้วนกลม (>75)'}
-                                  </span>
+                                <div
+                                  className="relative py-1.5"
+                                  role="meter"
+                                  aria-label={isEn ? 'Cat body shape gauge' : 'แถบรูปร่างน้องแมว'}
+                                  aria-valuemin={0}
+                                  aria-valuemax={100}
+                                  aria-valuenow={stats.bodyScore}
+                                >
+                                  <div className="h-2.5 w-full rounded-full bg-[linear-gradient(90deg,#E05A5A_0%,#EA9B4C_24%,#41A16D_34%,#2F855A_52%,#41A16D_70%,#EA9B4C_80%,#E05A5A_100%)] shadow-inner" />
+                                  <div
+                                    className={`absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-4 h-4 rounded-full bg-white dark:bg-[#101714] border-2 shadow-sm flex items-center justify-center transition-all duration-300 ${
+                                      stats.bodyCondition === 'slim'
+                                        ? 'border-rose-500'
+                                        : stats.bodyCondition === 'chubby'
+                                        ? 'border-amber-500'
+                                        : 'border-[#2F6B4F] dark:border-[#7AC49D]'
+                                    }`}
+                                    style={{
+                                      left: `${Math.max(3, Math.min(97, stats.bodyScore))}%`,
+                                    }}
+                                    aria-hidden="true"
+                                  >
+                                    <span
+                                      className={`w-1.5 h-1.5 rounded-full ${
+                                        stats.bodyCondition === 'slim'
+                                          ? 'bg-rose-500'
+                                          : stats.bodyCondition === 'chubby'
+                                          ? 'bg-amber-500'
+                                          : 'bg-[#2F6B4F] dark:bg-[#7AC49D]'
+                                      }`}
+                                    />
+                                  </div>
                                 </div>
                               </div>
 
@@ -6758,54 +6764,66 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                 </div>
               </div>
 
-              {/* Row 1.5: Body Condition Score (0..100: <30 Slim, 30..75 Healthy, >75 Chubby) & Age Stage (Goal %) */}
+              {/* Row 1.5: Body Condition Gradient Gauge (0..100) & Age Stage (Goal %) */}
               {!activeCat.isSecret && (
                 <div className="rounded-xl bg-[#FAF8F4] dark:bg-white/[0.04] border border-black/6 dark:border-white/8 px-3 py-2 space-y-1.5">
                   <div className="flex flex-wrap items-center justify-between gap-1.5 text-xs">
-                    <span className="font-semibold text-[#1A2620] dark:text-white inline-flex items-center gap-1.5">
+                    <span className="font-semibold text-[#1A2620] dark:text-white inline-flex items-baseline gap-1.5 min-w-0">
                       <span>{isEn ? 'Body Shape' : 'รูปร่างน้องแมว'}</span>
-                      <span
-                        className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold ${
-                          activeCatBodyCondition === 'slim'
-                            ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300'
-                            : activeCatBodyCondition === 'chubby'
-                            ? 'bg-amber-500/15 text-amber-800 dark:text-amber-300'
-                            : 'bg-[#2F6B4F]/15 text-[#2F6B4F] dark:text-[#7AC49D]'
-                        }`}
-                      >
-                        {activeCatBodyLabel}
+                      <span className="text-[11px] font-bold text-[#5E6B63] dark:text-[#98A69D] inline-flex items-baseline gap-1 whitespace-nowrap">
+                        <span className="font-mono-num">{activeCatBodyScore}/100</span>
+                        <span aria-hidden="true">·</span>
+                        <span>
+                          {isEn ? activeCatAgeStage.labelEn : activeCatAgeStage.labelTh} (
+                          <span className="font-mono-num">{activeCatGoalPct}%</span>)
+                          {activeCatAgeStage.hasCrown ? ' 👑' : ''}
+                        </span>
                       </span>
                     </span>
-                    <span className="text-[11px] font-bold text-[#5E6B63] dark:text-[#98A69D] inline-flex items-baseline gap-1 whitespace-nowrap">
-                      <span className="font-mono-num">{activeCatBodyScore}/100</span>
-                      <span aria-hidden="true">·</span>
-                      <span>
-                        {isEn ? activeCatAgeStage.labelEn : activeCatAgeStage.labelTh} (
-                        <span className="font-mono-num">{activeCatGoalPct}%</span>)
-                        {activeCatAgeStage.hasCrown ? ' 👑' : ''}
-                      </span>
-                    </span>
-                  </div>
-                  <div className="relative h-2 rounded-full bg-black/8 dark:bg-white/10 overflow-hidden">
-                    <div
-                      className="absolute inset-y-0 left-[30%] w-[45%] bg-[#2F6B4F]/15 dark:bg-[#7AC49D]/15"
-                      aria-hidden="true"
-                    />
-                    <div
-                      className={`h-full rounded-full transition-all duration-300 ${
+                    <span
+                      className={`px-2 py-0.5 rounded-md text-[10px] font-bold whitespace-nowrap shrink-0 ${
                         activeCatBodyCondition === 'slim'
-                          ? 'bg-rose-500'
+                          ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300'
                           : activeCatBodyCondition === 'chubby'
-                          ? 'bg-amber-500'
-                          : 'bg-[#2F6B4F]'
+                          ? 'bg-amber-500/15 text-amber-800 dark:text-amber-300'
+                          : 'bg-[#2F6B4F]/15 text-[#2F6B4F] dark:text-[#7AC49D]'
                       }`}
-                      style={{ width: `${activeCatBodyScore}%` }}
-                    />
+                    >
+                      {activeCatBodyLabel}
+                    </span>
                   </div>
-                  <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[10px] text-[#5E6B63] dark:text-[#98A69D]">
-                    <span className="whitespace-nowrap">{isEn ? 'Thin (<30)' : 'ผอมโซ (<30)'}</span>
-                    <span className="whitespace-nowrap">{isEn ? 'Fit (30–75)' : 'สมส่วน (30–75)'}</span>
-                    <span className="whitespace-nowrap">{isEn ? 'Chubby (>75)' : 'อ้วนกลม (>75)'}</span>
+                  <div
+                    className="relative py-1.5"
+                    role="meter"
+                    aria-label={isEn ? 'Cat body shape gauge' : 'แถบรูปร่างน้องแมว'}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-valuenow={activeCatBodyScore}
+                  >
+                    <div className="h-2.5 w-full rounded-full bg-[linear-gradient(90deg,#E05A5A_0%,#EA9B4C_24%,#41A16D_34%,#2F855A_52%,#41A16D_70%,#EA9B4C_80%,#E05A5A_100%)] shadow-inner" />
+                    <div
+                      className={`absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-4 h-4 rounded-full bg-white dark:bg-[#101714] border-2 shadow-sm flex items-center justify-center transition-all duration-300 ${
+                        activeCatBodyCondition === 'slim'
+                          ? 'border-rose-500'
+                          : activeCatBodyCondition === 'chubby'
+                          ? 'border-amber-500'
+                          : 'border-[#2F6B4F] dark:border-[#7AC49D]'
+                      }`}
+                      style={{
+                        left: `${Math.max(3, Math.min(97, activeCatBodyScore))}%`,
+                      }}
+                      aria-hidden="true"
+                    >
+                      <span
+                        className={`w-1.5 h-1.5 rounded-full ${
+                          activeCatBodyCondition === 'slim'
+                            ? 'bg-rose-500'
+                            : activeCatBodyCondition === 'chubby'
+                            ? 'bg-amber-500'
+                            : 'bg-[#2F6B4F] dark:bg-[#7AC49D]'
+                        }`}
+                      />
+                    </div>
                   </div>
                 </div>
               )}

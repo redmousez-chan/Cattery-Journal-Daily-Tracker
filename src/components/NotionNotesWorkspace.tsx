@@ -3424,25 +3424,28 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
             data-shopping-scope-tabs="true"
             data-no-elderly-wrap="true"
             aria-label={isEn ? 'Filter shopping list by scope' : 'กรองช้อปปิ้งลิสต์ตามประเภท'}
-            className="grid grid-cols-3 gap-1.5 sm:gap-2 bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 rounded-2xl p-1.5"
+            className="grid grid-cols-3 gap-1 sm:gap-1.5 bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 rounded-2xl p-1"
           >
             {(
               [
                 {
                   id: 'all' as const,
+                  emoji: '',
                   label: isEn ? 'All' : 'ทั้งหมด',
                   count: shoppingScopeCounts.all,
                   activeClass: 'bg-[#2F6B4F] text-white shadow-xs',
                 },
                 {
                   id: 'personal' as const,
-                  label: isEn ? '👤 Personal' : '👤 ส่วนตัว',
+                  emoji: '👤',
+                  label: isEn ? 'Personal' : 'ส่วนตัว',
                   count: shoppingScopeCounts.personal,
                   activeClass: 'bg-[#2F6B4F] text-white shadow-xs',
                 },
                 {
                   id: 'family' as const,
-                  label: isEn ? '🏠 Shared' : '🏠 ส่วนกลาง',
+                  emoji: '🏠',
+                  label: isEn ? 'Shared' : 'ส่วนกลาง',
                   count: shoppingScopeCounts.family,
                   activeClass: 'bg-amber-500 text-white shadow-xs',
                 },
@@ -3457,13 +3460,18 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
                   aria-selected={active}
                   data-senior-keep-size="true"
                   onClick={() => setShoppingScopeFilter(tab.id)}
-                  className={`w-full min-w-0 min-h-[38px] px-1.5 sm:px-2.5 py-1.5 rounded-xl text-[12px] sm:text-xs font-semibold inline-flex items-center justify-center gap-1 sm:gap-1.5 whitespace-nowrap transition-colors ${
+                  className={`w-full min-w-0 min-h-[36px] px-1.5 sm:px-2.5 py-1.5 rounded-xl text-[11px] sm:text-xs font-semibold inline-flex items-center justify-center gap-1 whitespace-nowrap transition-colors ${
                     active
                       ? tab.activeClass
                       : 'text-[#5E6B63] dark:text-[#98A69D] hover:bg-black/5 dark:hover:bg-white/5'
                   }`}
                 >
-                  <span className="truncate">{tab.label}</span>
+                  {tab.emoji && (
+                    <span className="hidden sm:inline shrink-0" aria-hidden="true">
+                      {tab.emoji}
+                    </span>
+                  )}
+                  <span>{tab.label}</span>
                   <span
                     data-scope-count="true"
                     data-senior-keep-size="true"
@@ -3483,28 +3491,27 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
           {/* Shared Household Controls & Quick-Add (shown inside the "ส่วนกลาง" tab only) */}
           {shoppingScopeFilter === 'family' && familyRoom && (
             <div className="rounded-2xl bg-gradient-to-br from-[#FFFBF2] via-white to-[#F4FAF6] dark:from-[#221D13]/85 dark:via-[#17211C] dark:to-[#15221B] border border-amber-400/40 p-3.5 space-y-2.5">
-              <div
-                data-senior-stack="true"
-                className="flex flex-wrap items-center justify-between gap-2"
-              >
-                <div className="flex items-center gap-2 min-w-0 flex-1">
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-800 dark:text-amber-300 text-[11px] font-bold shrink-0">
+              <div className="space-y-1">
+                <div className="flex items-center justify-between gap-2 flex-nowrap">
+                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-500/15 text-amber-800 dark:text-amber-300 text-xs font-bold whitespace-nowrap shrink-0">
                     🏠 {isEn ? 'Shared Home' : 'ส่วนกลางบ้าน'}
                   </span>
-                  <span className="text-xs font-semibold text-[#1A2620] dark:text-[#EDF2EE] leading-snug break-words">
-                    {isEn ? 'Household Items & Meals' : 'ของใช้ในบ้าน & มื้ออาหาร'}
-                  </span>
+                  {onOpenFamilyManage && (
+                    <button
+                      type="button"
+                      onClick={onOpenFamilyManage}
+                      className="min-h-[32px] px-2.5 rounded-xl bg-white/90 dark:bg-[#101714] border border-black/10 dark:border-white/12 text-[11px] font-medium inline-flex items-center justify-center gap-1 hover:border-[#2F6B4F] whitespace-nowrap shrink-0"
+                    >
+                      <Settings className="w-3 h-3 shrink-0" />
+                      <span>{isEn ? 'Manage Home' : 'จัดการบ้าน'}</span>
+                    </button>
+                  )}
                 </div>
-                {onOpenFamilyManage && (
-                  <button
-                    type="button"
-                    onClick={onOpenFamilyManage}
-                    className="min-h-[32px] px-2.5 rounded-xl bg-white/90 dark:bg-[#101714] border border-black/10 dark:border-white/12 text-[11px] font-medium inline-flex items-center justify-center gap-1 hover:border-[#2F6B4F] whitespace-nowrap shrink-0"
-                  >
-                    <Settings className="w-3 h-3 shrink-0" />
-                    <span>{isEn ? 'Manage Home' : 'จัดการบ้านครอบครัว'}</span>
-                  </button>
-                )}
+                <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] leading-snug">
+                  {isEn
+                    ? 'Shared household items & family meal ideas'
+                    : 'ของใช้ในบ้าน & มื้ออาหารส่วนกลาง'}
+                </p>
               </div>
 
               {onAddFamilyHouseItem && (
@@ -3551,11 +3558,11 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
                     placeholder={
                       famHouseKind === 'shopping'
                         ? isEn
-                          ? 'Add shared item (e.g., Cat litter, milk)...'
-                          : 'เพิ่มของที่ต้องซื้อเข้าบ้าน เช่น ทรายแมว, ไข่ไก่...'
+                          ? 'Add item to buy...'
+                          : 'เพิ่มของที่ต้องซื้อ...'
                         : isEn
-                        ? 'Add family meal idea (e.g., Shabu tonight)...'
-                        : 'เพิ่มไอเดียมื้ออาหารบ้านเรา เช่น เย็นนี้กินชาบู...'
+                        ? 'Add meal idea...'
+                        : 'เพิ่มไอเดียมื้ออาหาร...'
                     }
                     className="flex-1 min-w-[160px] min-h-[36px] px-3 rounded-xl bg-white dark:bg-[#101714] border border-amber-400/40 text-xs sm:text-sm"
                   />
