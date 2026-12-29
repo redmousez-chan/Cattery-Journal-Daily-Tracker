@@ -51,6 +51,13 @@ import {
 } from '../utils/focusStorage';
 import { getLogicalTodayKey } from '../utils/logicalDate';
 
+export interface FocusTimerLaunchPreset {
+  goalId?: string;
+  durationMinutes?: number;
+  mode?: FocusTimerMode;
+  nonce: number;
+}
+
 export interface FocusTimerViewProps {
   isOpen: boolean;
   language: AppLanguage;
@@ -59,6 +66,7 @@ export interface FocusTimerViewProps {
   goals: Goal[];
   todoList: TodoItem[];
   customDayStart?: CustomDayStartSettings;
+  launchPreset?: FocusTimerLaunchPreset | null;
   onClose: () => void;
   onAwardFocusReward: (payload: {
     fishAmount: number;
@@ -177,7 +185,7 @@ const NON_FOCUS_GOAL_EXCLUDE_KEYWORDS = [
   'meal',
 ];
 
-function isFocusRelevantGoal(goal: Goal): boolean {
+export function isFocusRelevantGoal(goal: Goal): boolean {
   const combined = `${goal.title || ''} ${goal.actionPlanTitle || ''} ${goal.unit || ''}`.toLowerCase();
   const hasExplicitFocusKeyword = FOCUS_GOAL_INCLUDE_KEYWORDS.some((kw) =>
     combined.includes(kw.toLowerCase())
@@ -191,7 +199,7 @@ function isFocusRelevantGoal(goal: Goal): boolean {
   return hasExplicitFocusKeyword;
 }
 
-function extractFocusMinutesFromGoal(goal: Goal): number | null {
+export function extractFocusMinutesFromGoal(goal: Goal): number | null {
   const text = `${goal.title || ''} ${goal.actionPlanTitle || ''}`;
 
   const hourMatch = text.match(/(\d+(?:\.\d+)?)\s*(?:ชั่วโมง|ชม\.?|hours?|hrs?)\b/i);
@@ -272,6 +280,7 @@ export const FocusTimerView: React.FC<FocusTimerViewProps> = ({
   goals,
   todoList,
   customDayStart,
+  launchPreset = null,
   onClose,
   onAwardFocusReward,
   onLogGoalProgress,
@@ -394,13 +403,55 @@ export const FocusTimerView: React.FC<FocusTimerViewProps> = ({
 
   // Reset to Step 1 ONLY on fresh open transition (never when toggling preview sound on Step 2/2)
   const wasOpenRef = useRef(false);
+  const lastAppliedPresetNonceRef = useRef<number | null>(null);
   useEffect(() => {
     const freshlyOpened = isOpen && !wasOpenRef.current;
     wasOpenRef.current = isOpen;
 
-    if (freshlyOpened && !isRunning && !hasStarted && !completedBanner) {
+    if (
+      isOpen &&
+      launchPreset &&
+      lastAppliedPresetNonceRef.current !== launchPreset.nonce &&
+      !isRunning &&
+      !hasStarted
+    ) {
+      lastAppliedPresetNonceRef.current = launchPreset.nonce;
+      setCompletedBanner(null);
+      setSetupStep(1);
+      setElapsedSeconds(0);
+      accumulatedSecRef.current = 0;
+
+      const matchedGoal = launchPreset.goalId
+        ? goals.find((g) => g.id === launchPreset.goalId && !g.trackingEnded) || null
+        : null;
+
+      if (matchedGoal) {
+        setLinkValue(`goal:${matchedGoal.id}`);
+        setManualCatId(null);
+      } else {
+        setLinkValue('');
+      }
+
+      const resolvedMins =
+        typeof launchPreset.durationMinutes === 'number' && launchPreset.durationMinutes > 0
+          ? launchPreset.durationMinutes
+          : matchedGoal
+          ? extractFocusMinutesFromGoal(matchedGoal)
+          : null;
+
+      if (resolvedMins !== null) {
+        const clampedTotalMins = Math.max(1, Math.min(359, Math.round(resolvedMins)));
+        setMode(launchPreset.mode || 'countdown');
+        setCountdownHours(Math.min(5, Math.floor(clampedTotalMins / 60)));
+        setCountdownMins(clampedTotalMins % 60);
+        setCountdownSecs(0);
+      } else if (launchPreset.mode) {
+        setMode(launchPreset.mode);
+      }
+    } else if (freshlyOpened && !isRunning && !hasStarted && !completedBanner) {
       setSetupStep(1);
     }
+
     if (!isOpen) {
       clearSlotTimers();
       setIsSpinningCat(false);
@@ -411,7 +462,7 @@ export const FocusTimerView: React.FC<FocusTimerViewProps> = ({
         focusAmbientAudio.stop();
       }
     }
-  }, [isOpen, isRunning, hasStarted, completedBanner, clearSlotTimers]);
+  }, [isOpen, launchPreset, goals, isRunning, hasStarted, completedBanner, clearSlotTimers]);
 
   // Focus-relevant active goals & open todos for linking dropdown
   const focusRelevantGoals = useMemo(

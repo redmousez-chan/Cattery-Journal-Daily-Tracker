@@ -169,7 +169,7 @@ import {
   type FamilyParkCelebration,
 } from './components/CatSanctuaryView';
 import { MoreHubView } from './components/MoreHubView';
-import { FocusTimerView } from './components/FocusTimerView';
+import { FocusTimerView, type FocusTimerLaunchPreset } from './components/FocusTimerView';
 import { FamilyMembersStatusModal } from './components/FamilyMemberStatusWidgets';
 import { OnboardingModal } from './components/OnboardingModal';
 import { FirstTimeFontSizeModal } from './components/FirstTimeFontSizeModal';
@@ -848,6 +848,7 @@ export default function App() {
   const [luckyColorsModalOpen, setLuckyColorsModalOpen] = useState(false);
   const [moodModalOpen, setMoodModalOpen] = useState(false);
   const [focusTimerOpen, setFocusTimerOpen] = useState(false);
+  const [focusTimerPreset, setFocusTimerPreset] = useState<FocusTimerLaunchPreset | null>(null);
   const [quickTxOpen, setQuickTxOpen] = useState(false);
   const [quickTxContext, setQuickTxContext] = useState<{
     type?: 'expense' | 'income' | 'saving';
@@ -8067,6 +8068,11 @@ export default function App() {
           setPlannerLaunchTarget({ horizon: 'week' });
           handleSetActiveTab('planner');
         }}
+        onOpenFocusTimer={(preset) => {
+          setAssistantOpen(false);
+          setFocusTimerPreset(preset ? { ...preset, nonce: Date.now() } : null);
+          setFocusTimerOpen(true);
+        }}
         onNavigateAfterSave={handleAssistantNavigateAfterSave}
         onActionToast={showActionToast}
         isPro={isPro}
@@ -8274,7 +8280,11 @@ export default function App() {
         goals={state.goals}
         todoList={state.todoList}
         customDayStart={state.customDayStart}
-        onClose={() => setFocusTimerOpen(false)}
+        launchPreset={focusTimerPreset}
+        onClose={() => {
+          setFocusTimerOpen(false);
+          setFocusTimerPreset(null);
+        }}
         onAwardFocusReward={(payload) => {
           awardFocusReward(payload);
           showActionToast(

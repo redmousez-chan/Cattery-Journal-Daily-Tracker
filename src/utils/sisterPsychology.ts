@@ -925,41 +925,43 @@ export function getNonJudgmentalGoalNudge(
   language: AppLanguage = 'th'
 ): string {
   const isEn = language === 'en';
-  const isEveningOrNight = hour >= 18 || hour < 5;
-  const trimmed = actionLabel.trim();
-  const shortLabel = trimmed.length > 26 ? `${trimmed.slice(0, 25)}…` : trimmed;
+  const fullLabel = actionLabel.trim();
+  const periodTh =
+    hour >= 5 && hour < 12
+      ? 'เช้านี้'
+      : hour >= 12 && hour < 17
+      ? 'บ่ายนี้'
+      : hour >= 17 && hour < 21
+      ? 'เย็นนี้'
+      : 'คืนนี้';
+  const periodEn =
+    hour >= 5 && hour < 12
+      ? 'this morning'
+      : hour >= 12 && hour < 17
+      ? 'this afternoon'
+      : hour >= 17 && hour < 21
+      ? 'this evening'
+      : 'tonight';
 
   if (tone === 'compassion') {
     if (isEn) {
-      return isEveningOrNight
-        ? `Soft check-in: 2 mins on “${shortLabel}” is great, or rest tonight.`
-        : `Gentle nudge: a tiny step on “${shortLabel}” is plenty, or rest anytime.`;
+      return `${periodEn.charAt(0).toUpperCase() + periodEn.slice(1)}, if you have the energy, try starting “${fullLabel}” little by little — or rest anytime.`;
     }
-    return isEveningOrNight
-      ? `สะกิดเบาๆ ถ้าไหวลองขยับ “${shortLabel}” สัก 2 นาทีนะ ถ้าล้าพักได้เลย`
-      : `แวะทักเบาๆ ลองขยับ “${shortLabel}” สัก 2 นาทีไหม เหนื่อยก็พักได้นะ`;
+    return `${periodTh}ถ้าพอมีแรง ลองเริ่ม “${fullLabel}” ทีละนิดก็ได้นะ ถ้าล้าพักได้เลย`;
   }
 
   if (tone === 'momentum') {
     if (isEn) {
-      return isEveningOrNight
-        ? `Great energy today! Quick 2-min touch on “${shortLabel}” before rest?`
-        : `Bright focus today — ready for a light step on “${shortLabel}”?`;
+      return `Great energy ${periodEn} — ready for a light step on “${fullLabel}”?`;
     }
-    return isEveningOrNight
-      ? `วันนี้พลังดีมาก แวะเก็บ “${shortLabel}” อีกนิดก่อนพักผ่อนไหม?`
-      : `จังหวะดีเลย แวะขยับ “${shortLabel}” เบาๆ ต่อยอดพลังบวกกันนะ`;
+    return `จังหวะดีเลย ${periodTh}แวะขยับ “${fullLabel}” สักหน่อยต่อยอดพลังบวกกันไหม?`;
   }
 
   // Gentle / default tone
   if (isEn) {
-    return isEveningOrNight
-      ? `Evening hello — 2 calm mins for “${shortLabel}”, or rest tonight.`
-      : `Gentle nudge: 2 spare mins for “${shortLabel}”? Resting is okay too.`;
+    return `Gentle nudge: try a small step on “${fullLabel}” ${periodEn}? Resting is okay too.`;
   }
-  return isEveningOrNight
-    ? `สะกิดเบาๆ เย็นนี้ลองขยับ “${shortLabel}” สัก 2 นาทีไหม ล้าก็พักได้นะ`
-    : `สะกิดเบาๆ พอมี 2 นาทีขยับ “${shortLabel}” ไหม เหนื่อยก็พักก่อนได้นะ`;
+  return `สะกิดเบาๆ ${periodTh}ลองขยับ “${fullLabel}” สักหน่อยไหม ล้าก็พักได้นะ`;
 }
 
 /**

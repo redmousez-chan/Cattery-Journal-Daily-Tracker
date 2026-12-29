@@ -98,6 +98,18 @@ import { FREE_MAX_GOALS, type ProPaywallReason } from '../services/proEntitlemen
 import { computeWeekendWeeklySummary } from '../utils/weekendWeeklySummary';
 import { WeekendWeeklySummaryCard } from './WeekendWeeklySummaryCard';
 import {
+  getEveningUnplugReply,
+  getLunchPromptReply,
+  getMiddayBreatheReply,
+  getMorningBoostReply,
+  getNightGoodThingsReply,
+} from '../utils/quickPromptEngine';
+import {
+  extractFocusMinutesFromGoal,
+  isFocusRelevantGoal,
+  type FocusTimerLaunchPreset,
+} from './FocusTimerView';
+import {
   FamilyCareCompactCard,
   type FamilyCheerSenderInput,
 } from './FamilyMemberStatusWidgets';
@@ -450,6 +462,7 @@ interface TimeAssistantModalProps {
   onVisitCatHouse?: () => void;
   onOpenInsights?: () => void;
   onPlanNextWeek?: () => void;
+  onOpenFocusTimer?: (preset?: Omit<FocusTimerLaunchPreset, 'nonce'>) => void;
   onNavigateAfterSave?: (dest: AssistantSaveDest) => void;
   onActionToast?: (title: string, detail?: string) => void;
   isPro?: boolean;
@@ -569,6 +582,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
   onVisitCatHouse,
   onOpenInsights,
   onPlanNextWeek,
+  onOpenFocusTimer,
   onNavigateAfterSave,
   onActionToast,
   isPro = true,
@@ -799,7 +813,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
     | 'weekend_plan'
     | null
   >(null);
-  const [quickPromptTick, setQuickPromptTick] = useState(0);
+  const [quickPromptTicks, setQuickPromptTicks] = useState<Record<string, number>>({});
   // Collapsible accordions for secondary info cards (default collapsed to keep modal scannable)
   const [sleepCardExpanded, setSleepCardExpanded] = useState(false);
   const [goalNudgeExpanded, setGoalNudgeExpanded] = useState(false);
@@ -994,6 +1008,9 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
   const lateNightNow = isInLateNightCarryover(customDayStart, nowDate);
   const todayDate = getLogicalTodayDate(customDayStart, nowDate);
   const todayKey = getLogicalTodayKey(customDayStart, nowDate);
+  const yesterday = new Date(todayDate);
+  yesterday.setDate(yesterday.getDate() - 1);
+  const yesterdayKey = formatLocalDateKey(yesterday);
   const tomorrow = new Date(todayDate);
   tomorrow.setDate(tomorrow.getDate() + 1);
   const tomorrowKey = formatLocalDateKey(tomorrow);
@@ -1663,36 +1680,61 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
       onActionToast?.(isEn ? 'Done!' : 'บันทึกสำเร็จแล้ว!', detail);
     };
 
+    const nudgePeriodHour =
+      period === 'morning'
+        ? 8
+        : period === 'midday'
+        ? 13
+        : period === 'evening'
+        ? 18
+        : period === 'night'
+        ? 22
+        : currentHour;
+    const progressLabelText =
+      dueGoalNudge.frequency === 'weekly_once' || dueGoalNudge.frequency === 'custom_weekly'
+        ? isEn
+          ? "This week's progress"
+          : 'ความคืบหน้าสัปดาห์นี้'
+        : dueGoalNudge.frequency === 'monthly'
+        ? isEn
+          ? "This month's progress"
+          : 'ความคืบหน้าเดือนนี้'
+        : isEn
+        ? "Today's progress"
+        : 'ความคืบหน้าวันนี้';
+    const progressRatioText = `${dueGoalPeriodStatus.periodLogged.toLocaleString(
+      isEn ? 'en-US' : 'th-TH'
+    )}/${dueGoalPeriodStatus.periodTarget.toLocaleString(
+      isEn ? 'en-US' : 'th-TH'
+    )}${dueGoalNudge.unit ? ` ${dueGoalNudge.unit}` : ''}`;
+
     return (
       <div className="rounded-2xl bg-[#F4F9F5] dark:bg-[#14231B] border border-[#2F6B4F]/25 dark:border-[#7AC49D]/25 overflow-hidden">
-        <div className="flex items-center justify-between gap-1.5 px-3.5 py-2.5">
+        <div className="flex items-start justify-between gap-1.5 px-3.5 py-2.5">
           <button
             type="button"
             onClick={() => setGoalNudgeExpanded((prev) => !prev)}
             aria-expanded={goalNudgeExpanded}
-            className="flex-1 min-w-0 flex items-center justify-between gap-2 text-left"
+            className="flex-1 min-w-0 flex items-start justify-between gap-2 text-left"
           >
-            <div className="flex items-center gap-2 min-w-0">
-              <Target className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
-              <div className="min-w-0 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-xs">
+            <div className="flex items-start gap-2 min-w-0 flex-1">
+              <Target className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0 mt-0.5" />
+              <div className="min-w-0 flex-1 text-xs leading-snug break-words">
                 <span className="font-semibold text-[#2F6B4F] dark:text-[#7AC49D] whitespace-nowrap">
                   {isEn ? 'Goal Nudge' : 'สะกิดเป้าหมาย'}
                 </span>
-                <span className="text-black/25 dark:text-white/25" aria-hidden="true">·</span>
-                <span className="font-medium text-[#1A2620] dark:text-[#EDF2EE] truncate max-w-[140px] sm:max-w-[220px]">
-                  {dueGoalNudge.title}
+                <span className="mx-1.5 text-black/25 dark:text-white/25" aria-hidden="true">
+                  ·
                 </span>
-                <span className="text-[11px] font-mono-num text-[#5E6B63] dark:text-[#98A69D] whitespace-nowrap">
-                  ({dueGoalPeriodStatus.periodLogged.toLocaleString(isEn ? 'en-US' : 'th-TH')}/
-                  {dueGoalPeriodStatus.periodTarget.toLocaleString(isEn ? 'en-US' : 'th-TH')}
-                  {dueGoalNudge.unit ? ` ${dueGoalNudge.unit}` : ''})
+                <span className="font-medium text-[#1A2620] dark:text-[#EDF2EE] break-words">
+                  {dueGoalNudge.title}
                 </span>
               </div>
             </div>
             {goalNudgeExpanded ? (
-              <ChevronUp className="w-4 h-4 text-[#5E6B63] dark:text-[#98A69D] shrink-0" />
+              <ChevronUp className="w-4 h-4 text-[#5E6B63] dark:text-[#98A69D] shrink-0 mt-0.5" />
             ) : (
-              <ChevronDown className="w-4 h-4 text-[#5E6B63] dark:text-[#98A69D] shrink-0" />
+              <ChevronDown className="w-4 h-4 text-[#5E6B63] dark:text-[#98A69D] shrink-0 mt-0.5" />
             )}
           </button>
           <button
@@ -1700,39 +1742,62 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
             onClick={() => markCardCompleted(`goal-nudge-${dueGoalNudge.id}`)}
             aria-label={isEn ? 'Dismiss goal nudge for now' : 'ซ่อนการสะกิดเป้าหมายนี้ชั่วคราว'}
             data-elderly-compact="true"
-            className="w-7 h-7 rounded-lg flex items-center justify-center text-[#5E6B63] dark:text-[#98A69D] hover:text-[#1A2620] dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10 transition-colors shrink-0"
+            className="w-7 h-7 -mt-0.5 rounded-lg flex items-center justify-center text-[#5E6B63] dark:text-[#98A69D] hover:text-[#1A2620] dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10 transition-colors shrink-0"
           >
             <X className="w-3.5 h-3.5" />
           </button>
         </div>
 
         {goalNudgeExpanded && (
-          <div className="px-3.5 pb-3 pt-2 border-t border-[#2F6B4F]/15 dark:border-[#7AC49D]/15 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-            <p className="text-xs font-medium text-[#1A2620] dark:text-[#EDF2EE] leading-relaxed break-words">
-              {getGentleReminderMessage(
-                nudgeActionLabel,
-                currentHour,
-                language,
-                adaptiveTone.tone
-              )}
-            </p>
-            {onLogGoalProgress && (
-              <div className="shrink-0">
-                {isDueGoalLockedDoneToday ? (
-                  <span className="min-h-[36px] px-3.5 rounded-xl bg-[#2F6B4F]/15 text-[#2F6B4F] dark:text-[#7AC49D] text-xs font-semibold inline-flex items-center justify-center whitespace-nowrap">
-                    {isEn ? 'Completed today ✓' : 'บันทึกวันนี้แล้ว ✓'}
-                  </span>
-                ) : (
+          <div className="px-3.5 pb-3 pt-2 border-t border-[#2F6B4F]/15 dark:border-[#7AC49D]/15 flex flex-col gap-2.5">
+            <div className="min-w-0 space-y-1">
+              <p className="text-xs font-medium text-[#1A2620] dark:text-[#EDF2EE] leading-relaxed break-words">
+                {getGentleReminderMessage(
+                  nudgeActionLabel,
+                  nudgePeriodHour,
+                  language,
+                  adaptiveTone.tone
+                )}
+              </p>
+              <p className="text-[11px] font-mono-num text-[#5E6B63] dark:text-[#98A69D]">
+                {progressLabelText}: {progressRatioText}
+              </p>
+            </div>
+            {(onLogGoalProgress || (onOpenFocusTimer && isFocusRelevantGoal(dueGoalNudge))) && (
+              <div className="flex flex-wrap items-center gap-2">
+                {onLogGoalProgress &&
+                  (isDueGoalLockedDoneToday ? (
+                    <span className="min-h-[34px] px-3 rounded-xl bg-[#2F6B4F]/15 text-[#2F6B4F] dark:text-[#7AC49D] text-xs font-semibold inline-flex items-center justify-center whitespace-nowrap">
+                      {isEn ? 'Completed today ✓' : 'บันทึกวันนี้แล้ว ✓'}
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={handleCompleteGoalNudge}
+                      className="min-h-[34px] px-3.5 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-xs font-semibold inline-flex items-center justify-center gap-1 whitespace-nowrap shadow-2xs transition-colors"
+                    >
+                      <span>
+                        {isEn
+                          ? `Done (+${stepIncrementFormatted}${nudgeUnitSuffix}) ✓`
+                          : `ทำแล้ว (+${stepIncrementFormatted}${nudgeUnitSuffix}) ✓`}
+                      </span>
+                    </button>
+                  ))}
+                {onOpenFocusTimer && isFocusRelevantGoal(dueGoalNudge) && (
                   <button
                     type="button"
-                    onClick={handleCompleteGoalNudge}
-                    className="w-full sm:w-auto min-h-[36px] px-3.5 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-xs font-semibold inline-flex items-center justify-center gap-1 whitespace-nowrap shadow-2xs transition-colors"
+                    onClick={() => {
+                      const parsedMins = extractFocusMinutesFromGoal(dueGoalNudge);
+                      onOpenFocusTimer({
+                        goalId: dueGoalNudge.id,
+                        durationMinutes: parsedMins ?? undefined,
+                        mode: 'countdown',
+                      });
+                    }}
+                    className="min-h-[34px] px-3 rounded-xl bg-white/90 dark:bg-white/[0.06] border border-[#2F6B4F]/35 dark:border-[#7AC49D]/35 text-[#2F6B4F] dark:text-[#86CEA6] hover:bg-[#EAF4EE] dark:hover:bg-[#1B3126] text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors active:scale-[0.98]"
                   >
-                    <span>
-                      {isEn
-                        ? `Done (+${stepIncrementFormatted}${nudgeUnitSuffix}) ✓`
-                        : `ทำแล้ว (+${stepIncrementFormatted}${nudgeUnitSuffix}) ✓`}
-                    </span>
+                    <Clock className="w-3.5 h-3.5 shrink-0" />
+                    <span>{isEn ? 'Open Focus Timer' : 'เปิดในโหมดโฟกัส'}</span>
                   </button>
                 )}
               </div>
@@ -2153,72 +2218,76 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                             {greetingSecondary}
                           </p>
                         )}
-                        <div className="flex flex-wrap items-center gap-2 pt-1">
-                          {todayLog.restDay && (
-                            <button
-                              type="button"
-                              onClick={() => setRestEncouragementAccepted(true)}
-                              className={`min-h-[36px] px-3.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1 transition-colors whitespace-nowrap shadow-2xs ${
-                                restEncouragementAccepted
-                                  ? 'bg-amber-500/15 text-amber-800 dark:text-amber-200 border border-amber-400/40'
-                                  : 'bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white'
-                              }`}
-                            >
-                              <span>
-                                {restEncouragementAccepted
-                                  ? isEn
-                                    ? 'Received with warmth 💛'
-                                    : 'รับกำลังใจไว้แล้วนะ 💛'
-                                  : isEn
-                                  ? 'Receive Encouragement 💛'
-                                  : 'รับกำลังใจแล้ว 💛'}
-                              </span>
-                            </button>
+                        <div className="space-y-1.5 pt-1">
+                          {(todayLog.restDay || showLowMoodRestSuggestion) && (
+                            <div className="flex flex-wrap items-center gap-2">
+                              {todayLog.restDay && (
+                                <button
+                                  type="button"
+                                  onClick={() => setRestEncouragementAccepted(true)}
+                                  className={`min-h-[34px] px-3 rounded-xl text-xs font-semibold inline-flex items-center gap-1 transition-colors whitespace-nowrap shadow-2xs ${
+                                    restEncouragementAccepted
+                                      ? 'bg-amber-500/15 text-amber-800 dark:text-amber-200 border border-amber-400/40'
+                                      : 'bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white'
+                                  }`}
+                                >
+                                  <span>
+                                    {restEncouragementAccepted
+                                      ? isEn
+                                        ? 'Received with warmth 💛'
+                                        : 'รับกำลังใจไว้แล้วนะ 💛'
+                                      : isEn
+                                      ? 'Receive Encouragement 💛'
+                                      : 'รับกำลังใจแล้ว 💛'}
+                                  </span>
+                                </button>
+                              )}
+
+                              {showLowMoodRestSuggestion && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    onToggleRestDay?.(true);
+                                    showSaved(
+                                      isEn
+                                        ? 'Switched to Rest Day 🌿 Your Self-Care Days and cats are safely cared for.'
+                                        : 'เปิดโหมดวันนี้ขอพักใจให้แล้วนะ 🌿 พี่ช่วยดูแลวันต่อเนื่องและน้องแมวให้เรียบร้อยค่ะ'
+                                    );
+                                  }}
+                                  className="min-h-[34px] px-3 rounded-xl bg-[#EAF4EE] dark:bg-[#193024] border border-[#2F6B4F]/30 text-xs font-semibold text-[#23543D] dark:text-[#98D9B6] hover:bg-[#DEF0E5] dark:hover:bg-[#1F3A2C] transition-colors whitespace-nowrap"
+                                >
+                                  {isEn ? '🌿 Need a Rest Day?' : '🌿 วันนี้ขอพักใจไหม?'}
+                                </button>
+                              )}
+                            </div>
                           )}
 
-                          {showLowMoodRestSuggestion && (
+                          <div className="flex flex-row items-center gap-2 flex-nowrap">
+                            <button
+                              type="button"
+                              onClick={handleOpenPeriodStoryBox}
+                              className={`min-h-[34px] px-3 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
+                                periodStoryOpen
+                                  ? 'bg-[#2F6B4F] border-[#2F6B4F] text-white'
+                                  : 'bg-[#EAF4EE] dark:bg-[#193024] border-[#2F6B4F]/30 text-[#23543D] dark:text-[#98D9B6] hover:bg-[#DEF0E5] dark:hover:bg-[#1F3A2C]'
+                              }`}
+                            >
+                              <PenLine className="w-3.5 h-3.5 shrink-0" />
+                              <span>{isEn ? 'Jot note' : 'จดเรื่องราว'}</span>
+                            </button>
+
                             <button
                               type="button"
                               onClick={() => {
-                                onToggleRestDay?.(true);
-                                showSaved(
-                                  isEn
-                                    ? 'Switched to Rest Day 🌿 Your Self-Care Days and cats are safely cared for.'
-                                    : 'เปิดโหมดวันนี้ขอพักใจให้แล้วนะ 🌿 พี่ช่วยดูแลวันต่อเนื่องและน้องแมวให้เรียบร้อยค่ะ'
-                                );
+                                setRestEncouragementAccepted(false);
+                                setActiveQuickPromptId(null);
+                                setMindfulOffset((prev) => prev + 1);
                               }}
-                              className="min-h-[36px] px-3.5 rounded-xl bg-[#EAF4EE] dark:bg-[#193024] border border-[#2F6B4F]/30 text-xs font-semibold text-[#23543D] dark:text-[#98D9B6] hover:bg-[#DEF0E5] dark:hover:bg-[#1F3A2C] transition-colors whitespace-nowrap"
+                              className="min-h-[34px] px-3 rounded-xl bg-white/90 dark:bg-white/6 border border-[#E5D4C1] dark:border-[#4A3B30] text-xs font-medium text-[#7A5E48] dark:text-[#D5C3B3] hover:border-[var(--accent)] transition-colors whitespace-nowrap shrink-0"
                             >
-                              {isEn ? '🌿 Need a Rest Day?' : '🌿 วันนี้ขอพักใจไหม?'}
+                              {isEn ? 'Chat more' : 'คุยต่อ'}
                             </button>
-                          )}
-
-                          <button
-                            type="button"
-                            onClick={handleOpenPeriodStoryBox}
-                            className={`min-h-[36px] px-3 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
-                              periodStoryOpen
-                                ? 'bg-[#2F6B4F] border-[#2F6B4F] text-white'
-                                : 'bg-[#EAF4EE] dark:bg-[#193024] border-[#2F6B4F]/30 text-[#23543D] dark:text-[#98D9B6] hover:bg-[#DEF0E5] dark:hover:bg-[#1F3A2C]'
-                            }`}
-                          >
-                            <PenLine className="w-3.5 h-3.5 shrink-0" />
-                            <span>
-                              {isEn ? 'Jot this moment →' : 'จดเรื่องราวช่วงนี้ →'}
-                            </span>
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setRestEncouragementAccepted(false);
-                              setActiveQuickPromptId(null);
-                              setMindfulOffset((prev) => prev + 1);
-                            }}
-                            className="min-h-[36px] px-3 rounded-xl bg-white/90 dark:bg-white/6 border border-[#E5D4C1] dark:border-[#4A3B30] text-xs font-medium text-[#7A5E48] dark:text-[#D5C3B3] hover:border-[var(--accent)] transition-colors whitespace-nowrap"
-                          >
-                            {isEn ? 'Chat more' : 'คุยต่ออีกนิด'}
-                          </button>
+                          </div>
                         </div>
                       </div>
                     </div>
@@ -2289,6 +2358,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                             emoji: '🌆',
                             labelTh: 'ปิดโหมดทำงาน',
                             labelEn: 'Unplug from work',
+                            cyclable: true,
                           },
                         ],
                         night: [
@@ -2303,6 +2373,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                             emoji: '🌙',
                             labelTh: 'เรื่องดีๆ วันนี้',
                             labelEn: "Today's good moments",
+                            cyclable: true,
                           },
                         ],
                         weekend: [
@@ -2329,53 +2400,28 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                       const computeQuickPromptReply = (
                         id: PeriodQuickChipId
                       ): { primary: string; secondary: string } => {
+                        const chipTick = quickPromptTicks[id] || 0;
+                        const unlockedCats = (cats || []).filter(
+                          (c) => c.unlocked && !c.isRunaway && !c.archivedRetired
+                        );
+                        const dynamicCtx = {
+                          todayKey,
+                          tick: chipTick,
+                          isEn,
+                          addressTh,
+                          addressEn,
+                          weather: activeWeatherSnapshot,
+                          unlockedCats,
+                          activeGoals,
+                          unloggedActiveGoals,
+                          workUnfinishedCount: workUnfinishedTasks.length,
+                          todayCompletedTasksCount,
+                          completedGoalsTodayCount,
+                          todayEntriesCount: todayEntries.length,
+                        };
+
                         if (id === 'morning_boost') {
-                          const thBoosts = [
-                            {
-                              primary: `เช้านี้แค่${addressTh}ค่อยๆ เดินทีละก้าวเล็กๆ ก็เก่งมากแล้วนะคะ ☀️`,
-                              secondary:
-                                'ไม่ต้องรีบทำให้สมบูรณ์แบบทุกอย่าง แค่จิบน้ำอุ่นๆ ยิ้มให้ตัวเอง แล้วค่อยเริ่มจากเรื่องที่เบาที่สุดก่อนนะ',
-                            },
-                            {
-                              primary: `เริ่มต้นวันใหม่ด้วยใจอ่อนโยนนะ พี่สาวกับน้องแมวคอยเชียร์อยู่ข้างๆ เสมอ 🐾`,
-                              secondary:
-                                'เรื่องเล็กๆ ที่ทำสำเร็จวันนี้มีค่ามากเสมอ ทำเท่าที่ไหวก็เพียงพอแล้วค่ะ',
-                            },
-                            {
-                              primary: `ถ้าเช้านี้ยังตื่นไม่เต็มตา ลองยืดไหล่และหายใจลึกๆ สัก 3 ครั้งก่อนนะ 🌿`,
-                              secondary:
-                                'ค่อยๆ เลือกทำแค่เรื่องสำคัญที่สุด 1 อย่าง ส่วนที่เหลือปล่อยให้ไหลไปตามจังหวะสบายๆ ได้เลย',
-                            },
-                            {
-                              primary: `ความสม่ำเสมอไม่ได้แปลว่าต้องเร่งทุกวัน แปลว่ากลับมาดูแลใจตัวเองได้เสมอ ✨`,
-                              secondary:
-                                'ขอให้เช้านี้เป็นเช้าที่ใจดีกับคุณนะคะ มีอะไรให้ช่วยจดก็บอกพี่สาวได้เลย',
-                            },
-                          ];
-                          const enBoosts = [
-                            {
-                              primary: `One gentle step this morning is already more than enough, ${addressEn} ☀️`,
-                              secondary:
-                                'You do not need perfection — sip some water, take a calm breath, and start with the lightest task.',
-                            },
-                            {
-                              primary: `Start the day kindly — your cats and I are cheering for you right beside you 🐾`,
-                              secondary:
-                                'Even the tiniest check-in counts toward caring for yourself today.',
-                            },
-                            {
-                              primary: `Still waking up? Roll your shoulders and take 3 slow breaths first 🌿`,
-                              secondary:
-                                'Pick just one meaningful thing for this morning and let the rest unfold gently.',
-                            },
-                            {
-                              primary: `Consistency is never about rushing — it is about gently showing up for yourself ✨`,
-                              secondary:
-                                'May today be kind to your energy. Tap any quick tool below whenever you are ready.',
-                            },
-                          ];
-                          const list = isEn ? enBoosts : thBoosts;
-                          return list[quickPromptTick % list.length];
+                          return getMorningBoostReply(dynamicCtx);
                         }
 
                         if (id === 'morning_focus') {
@@ -2453,162 +2499,29 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                         }
 
                         if (id === 'midday_lunch') {
-                          const isHotWeather = Boolean(
-                            activeWeatherSnapshot && activeWeatherSnapshot.temperatureC >= 33
-                          );
-                          const thMenus = [
-                            {
-                              primary: isHotWeather
-                                ? 'อากาศร้อนแบบนี้ ลองเมนูเบาๆ สดชื่นอย่างก๋วยเตี๋ยวน้ำใส หรือยำวุ้นเส้นไหมคะ 🍜'
-                                : 'มื้อเที่ยงนี้ลองข้าวผัดกะเพราไข่ดาวไม่สุก หรือข้าวหน้าหมูอบร้อนๆ เติมพลังดีไหมคะ 🍳',
-                              secondary:
-                                'อย่าลืมดื่มน้ำเปล่าตามสัก 1 แก้ว และพักสายตาจากหน้าจอระหว่างทานข้าวนะคะ',
-                            },
-                            {
-                              primary: 'สุกี้น้ำรวมมิตร หรือเกาเหลาข้าวสวยร้อนๆ อุ่นท้องและได้ผักครบด้วยนะ 🥬',
-                              secondary:
-                                'กินเสร็จแล้วลองลุกเดินยืดเส้นเบาๆ สัก 3 นาที จะช่วยให้ช่วงบ่ายไม่ง่วงค่ะ',
-                            },
-                            {
-                              primary: 'ข้าวมันไก่ต้มไม่หนัง หรือสลัดอกไก่ไข่มะตูม โปรตีนแน่น อิ่มสบายไม่หนักท้อง 🥗',
-                              secondary:
-                                'ถ้าช่วงบ่ายต้องใช้สมาธิเยอะ ลองเลี่ยงของหวานจัดนิดหนึ่งจะได้ไม่พลังตกนะ',
-                            },
-                            {
-                              primary: 'ข้าวต้มปลา หรือราดหน้าเส้นหมี่ผักเยอะๆ ทานง่าย สบายท้องสุดๆ 🍲',
-                              secondary:
-                                'ทานเสร็จแล้วแวะกด "+ บันทึกมื้ออาหาร" ด้านล่างเก็บไว้ดูย้อนหลังได้นะคะ',
-                            },
-                          ];
-                          const enMenus = [
-                            {
-                              primary: isHotWeather
-                                ? 'It is warm outside — how about a light noodle soup or fresh veggie salad bowl? 🍜'
-                                : 'Recharge with a warm protein + veggie rice bowl or stir-fry with a soft egg 🍳',
-                              secondary:
-                                'Pair it with a glass of water and step away from screens while you eat.',
-                            },
-                            {
-                              primary: 'A comforting clear soup with tofu, greens, and rice keeps afternoon energy steady 🥬',
-                              secondary:
-                                'A gentle 3-minute walk afterward helps keep afternoon sleepiness away.',
-                            },
-                            {
-                              primary: 'Grilled chicken bowl or boiled egg & avocado toast — filling without feeling heavy 🥗',
-                              secondary:
-                                'Keeping sugar light at lunch helps your afternoon focus stay smooth.',
-                            },
-                          ];
-                          const list = isEn ? enMenus : thMenus;
-                          return list[quickPromptTick % list.length];
+                          const mealSourceEntries =
+                            allEntries && allEntries.length > 0 ? allEntries : todayEntries;
+                          return getLunchPromptReply({
+                            entries: mealSourceEntries,
+                            todayKey,
+                            yesterdayKey,
+                            tick: chipTick,
+                            isEn,
+                            weather: activeWeatherSnapshot,
+                            unlockedCats,
+                          });
                         }
 
                         if (id === 'midday_breathe') {
-                          const thBreaks = [
-                            {
-                              primary: 'พักใจ 2 นาที: หายใจเข้า 4 วิ · กลั้นเบาๆ 4 วิ · ผ่อนออกช้าๆ 6 วิ (ทำ 4 รอบ) 🌿',
-                              secondary:
-                                'ปล่อยไหล่ที่เกร็งให้ตกลงมา คลายกราม แล้วพักสายตามองจุดไกลๆ นอกหน้าต่างสักครู่นะคะ',
-                            },
-                            {
-                              primary: 'กฎ 20-20-20 พักสายตา: มองไกลออกไป 20 ฟุต นาน 20 วินาที พร้อมจิบน้ำเย็นๆ 💧',
-                              secondary:
-                                'ครึ่งวันเช้าผ่านไปแล้ว คุณทำได้ดีมากเลย ช่วงบ่ายค่อยๆ ไปต่อแบบไม่กดดันนะ',
-                            },
-                            {
-                              primary: 'ยืดคอบ่าไหล่เบาๆ: เอียงศีรษะซ้าย-ขวาข้างละ 15 วิ แล้วหมุนไหล่ไปด้านหลัง 5 รอบ 🧘',
-                              secondary:
-                                'ให้ร่างกายได้รีเซ็ตสั้นๆ แค่ 2 นาที สมองจะโล่งขึ้นเยอะเลยค่ะ',
-                            },
-                          ];
-                          const enBreaks = [
-                            {
-                              primary: '2-Min Reset: Inhale 4s · Hold 4s · Slow exhale 6s (repeat 4 times) 🌿',
-                              secondary:
-                                'Drop your shoulders, unclench your jaw, and look softly at something far away.',
-                            },
-                            {
-                              primary: '20-20-20 Eye Break: Gaze 20 feet away for 20 seconds and take a sip of water 💧',
-                              secondary:
-                                'You already made it halfway through the day — pace the afternoon kindly.',
-                            },
-                            {
-                              primary: 'Gentle Neck & Shoulder Stretch: Tilt gently left/right for 15s and roll shoulders back 5 times 🧘',
-                              secondary:
-                                'Two quiet minutes is enough to clear mental clutter.',
-                            },
-                          ];
-                          const list = isEn ? enBreaks : thBreaks;
-                          return list[quickPromptTick % list.length];
+                          return getMiddayBreatheReply(dynamicCtx);
                         }
 
                         if (id === 'evening_unplug') {
-                          if (workUnfinishedTasks.length > 0) {
-                            return isEn
-                              ? {
-                                  primary: `Time to close work mode 🌆 (${workUnfinishedTasks.length} work item${workUnfinishedTasks.length > 1 ? 's' : ''} left can wait for tomorrow)`,
-                                  secondary:
-                                    'Park open tasks in your Evening checklist below, close your work tabs, and switch into cozy rest mode.',
-                                }
-                              : {
-                                  primary: `ได้เวลาปิดโหมดทำงานแล้วนะคะ 🌆 (งานค้าง ${workUnfinishedTasks.length} อย่างฝากไว้พรุ่งนี้ได้นะ)`,
-                                  secondary:
-                                    'ลองเลื่อนงานที่ยังไม่จบไปพรุ่งนี้ในรายการด้านล่าง ปิดหน้าจองาน แล้วกลับมาเป็นเวลาส่วนตัวของเธอได้เลยค่ะ',
-                                };
-                          }
-                          return isEn
-                            ? {
-                                primary: 'Work mode officially closed — zero open work tasks left today! 🎉🌆',
-                                secondary:
-                                  'Take a deep exhale, change into comfy clothes, and enjoy a peaceful evening with your cats.',
-                              }
-                            : {
-                                primary: 'ปิดโหมดทำงานได้เต็มที่เลยค่ะ วันนี้ไม่มีงานค้างแล้ว เก่งมาก! 🎉🌆',
-                                secondary:
-                                  'ถอนหายใจยาวๆ เปลี่ยนชุดสบายๆ แล้วพักผ่อนในเวลาส่วนตัวให้เต็มที่นะคะ',
-                              };
+                          return getEveningUnplugReply(dynamicCtx);
                         }
 
                         if (id === 'night_good_things') {
-                          const highlightsTh: string[] = [];
-                          const highlightsEn: string[] = [];
-                          if (todayCompletedTasksCount > 0) {
-                            highlightsTh.push(`ทำเสร็จ ${todayCompletedTasksCount} งาน`);
-                            highlightsEn.push(`finished ${todayCompletedTasksCount} task${todayCompletedTasksCount > 1 ? 's' : ''}`);
-                          }
-                          if (completedGoalsTodayCount > 0) {
-                            highlightsTh.push(`เก็บเป้าหมายครบ ${completedGoalsTodayCount}/${activeGoals.length}`);
-                            highlightsEn.push(`hit ${completedGoalsTodayCount}/${activeGoals.length} goals`);
-                          }
-                          if (todayEntries.length > 0) {
-                            highlightsTh.push(`บันทึกเรื่องราวไว้ ${todayEntries.length} รายการ`);
-                            highlightsEn.push(`wrote ${todayEntries.length} journal note${todayEntries.length > 1 ? 's' : ''}`);
-                          }
-
-                          if (highlightsTh.length > 0) {
-                            return isEn
-                              ? {
-                                  primary: `Today you ${highlightsEn.join(', ')} 🌙✨`,
-                                  secondary:
-                                    'Before sleeping, think of one small moment that made you feel safe or smiled — you can save it in "Night Diary" below.',
-                                }
-                              : {
-                                  primary: `วันนี้คุณ${highlightsTh.join(' · ')} เก่งมากๆ เลยค่ะ 🌙✨`,
-                                  secondary:
-                                    'ก่อนหลับลองนึกถึงเรื่องเล็กๆ อีก 1 อย่างที่ทำให้ยิ้มได้หรือรู้สึกอุ่นใจวันนี้ แล้วจดเก็บไว้ในไดอารี่ก่อนนอนได้นะ',
-                                };
-                          }
-                          return isEn
-                            ? {
-                                primary: `Simply making it through today kindly is already a good thing, ${addressEn} 🌙`,
-                                secondary:
-                                  'Even a quiet day deserves gratitude — jot down one gentle thing you appreciated today before resting.',
-                              }
-                            : {
-                                primary: `แค่${addressTh}ผ่านวันนี้มาได้และแวะมาดูแลใจก่อนนอน ก็เป็นเรื่องดีๆ ที่น่ารักมากแล้วค่ะ 🌙`,
-                                secondary:
-                                  'คืนนี้อย่าลืมขอบคุณตัวเองสักนิด หรือจดความรู้สึกสั้นๆ ก่อนหลับฝันดีนะ',
-                              };
+                          return getNightGoodThingsReply(dynamicCtx);
                         }
 
                         if (id === 'spending') {
@@ -2803,8 +2716,14 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                                   type="button"
                                   onClick={() => {
                                     if (chip.cyclable) {
-                                      setQuickPromptTick((t) => t + 1);
-                                      setActiveQuickPromptId(chip.id);
+                                      if (activeQuickPromptId === chip.id) {
+                                        setQuickPromptTicks((prev) => ({
+                                          ...prev,
+                                          [chip.id]: (prev[chip.id] || 0) + 1,
+                                        }));
+                                      } else {
+                                        setActiveQuickPromptId(chip.id);
+                                      }
                                     } else {
                                       setActiveQuickPromptId((prev) =>
                                         prev === chip.id ? null : chip.id
@@ -2827,20 +2746,56 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                           {activeReply && activeChipMeta && (
                             <div className="rounded-xl bg-white/90 dark:bg-[#1A1512] border border-[#2F6B4F]/25 dark:border-[#7AC49D]/25 px-3 py-2.5 space-y-1 shadow-2xs transition-all">
                               <div className="flex items-center justify-between gap-2">
-                                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#2F6B4F] dark:text-[#86CEA6]">
+                                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#2F6B4F] dark:text-[#86CEA6] min-w-0 truncate">
                                   <span aria-hidden="true">{activeChipMeta.emoji}</span>
-                                  <span>
+                                  <span className="truncate">
                                     {isEn ? activeChipMeta.labelEn : activeChipMeta.labelTh}
                                   </span>
                                 </span>
-                                <button
-                                  type="button"
-                                  onClick={() => setActiveQuickPromptId(null)}
-                                  aria-label={isEn ? 'Close quick answer' : 'ปิดคำตอบสั้น'}
-                                  className="w-6 h-6 rounded-lg flex items-center justify-center text-[#8A705B] hover:text-[#4A3525] dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10 transition-colors shrink-0"
-                                >
-                                  <X className="w-3.5 h-3.5" />
-                                </button>
+                                <div className="flex items-center gap-1 shrink-0">
+                                  {activeChipMeta.cyclable && (
+                                    <button
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.preventDefault();
+                                        e.stopPropagation();
+                                        setQuickPromptTicks((prev) => ({
+                                          ...prev,
+                                          [activeChipMeta.id]: (prev[activeChipMeta.id] || 0) + 1,
+                                        }));
+                                      }}
+                                      aria-label={
+                                        activeChipMeta.id === 'midday_lunch'
+                                          ? isEn
+                                            ? 'Shuffle another menu'
+                                            : 'สุ่มเมนูอื่น'
+                                          : isEn
+                                          ? 'Get another answer'
+                                          : 'ขอคำตอบใหม่'
+                                      }
+                                      className="h-6 px-2 rounded-lg inline-flex items-center gap-1 text-[11px] font-medium text-[#2F6B4F] dark:text-[#86CEA6] bg-[#2F6B4F]/8 dark:bg-[#7AC49D]/12 hover:bg-[#2F6B4F]/15 dark:hover:bg-[#7AC49D]/20 transition-colors active:scale-95 whitespace-nowrap"
+                                    >
+                                      <RefreshCw className="w-3 h-3 shrink-0" />
+                                      <span>
+                                        {activeChipMeta.id === 'midday_lunch'
+                                          ? isEn
+                                            ? 'Another menu'
+                                            : 'สุ่มเมนูอื่น'
+                                          : isEn
+                                          ? 'New reply'
+                                          : 'ขอคำตอบใหม่'}
+                                      </span>
+                                    </button>
+                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={() => setActiveQuickPromptId(null)}
+                                    aria-label={isEn ? 'Close quick answer' : 'ปิดคำตอบสั้น'}
+                                    className="w-6 h-6 rounded-lg flex items-center justify-center text-[#8A705B] hover:text-[#4A3525] dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10 transition-colors shrink-0"
+                                  >
+                                    <X className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
                               </div>
                               <p className="text-xs sm:text-[13px] font-semibold text-[#3C2C1F] dark:text-[#F4ECE4] leading-snug break-words">
                                 {activeReply.primary}
@@ -2848,6 +2803,28 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                               <p className="text-[11px] sm:text-xs text-[#6B5442] dark:text-[#CFC0B2] leading-relaxed break-words">
                                 {activeReply.secondary}
                               </p>
+                              {activeChipMeta.id === 'midday_breathe' && onOpenFocusTimer && (
+                                <div className="pt-1">
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.preventDefault();
+                                      e.stopPropagation();
+                                      onOpenFocusTimer({
+                                        durationMinutes: 2,
+                                        mode: 'countdown',
+                                      });
+                                    }}
+                                    className="min-h-[32px] px-3 rounded-xl bg-[#EAF4EE] dark:bg-[#193024] border border-[#2F6B4F]/30 dark:border-[#7AC49D]/30 text-[#23543D] dark:text-[#98D9B6] hover:bg-[#DEF0E5] dark:hover:bg-[#1F3A2C] text-[11px] sm:text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors active:scale-[0.98]"
+                                  >
+                                    <Clock className="w-3.5 h-3.5 shrink-0" />
+                                    <span>{isEn ? 'Start 2-min calm timer' : 'จับเวลาพักใจ'}</span>
+                                    <span className="font-mono-num text-[10px] opacity-80">
+                                      02:00
+                                    </span>
+                                  </button>
+                                </div>
+                              )}
                             </div>
                           )}
                         </div>
