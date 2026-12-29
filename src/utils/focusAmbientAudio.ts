@@ -31,6 +31,13 @@ class FocusAmbientAudioEngine {
 
     if (!this.ctx) {
       this.ctx = new AudioCtx();
+      this.ctx.onstatechange = () => {
+        if (this.isPlaying && this.ctx && this.ctx.state === 'suspended') {
+          void this.ctx.resume().catch(() => {
+            // Ignore resume rejection if browser restricts background resume
+          });
+        }
+      };
     }
     if (this.ctx.state === 'suspended') {
       void this.ctx.resume().catch(() => {
@@ -38,6 +45,41 @@ class FocusAmbientAudioEngine {
       });
     }
     return this.ctx;
+  }
+
+  private updateMediaSession(sound: FocusAmbientSoundId, playing: boolean): void {
+    if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
+    try {
+      const ms = navigator.mediaSession;
+      if (!playing || sound === 'off') {
+        ms.playbackState = 'none';
+        return;
+      }
+      if (typeof MediaMetadata !== 'undefined') {
+        const titleMap: Record<Exclude<FocusAmbientSoundId, 'off'>, string> = {
+          rain: 'Focus Ambient · Soft Rain',
+          purr: 'Focus Ambient · Cat Purr',
+          brown: 'Focus Ambient · Warm Noise',
+        };
+        ms.metadata = new MediaMetadata({
+          title: titleMap[sound],
+          artist: 'Cattery Journal',
+        });
+      }
+      ms.playbackState = 'playing';
+    } catch {
+      // Ignore MediaSession errors on unsupported browsers
+    }
+  }
+
+  /** Re-resumes AudioContext if the OS momentarily suspended it while active. */
+  public ensureResumed(): void {
+    if (!this.isPlaying || !this.ctx) return;
+    if (this.ctx.state === 'suspended') {
+      void this.ctx.resume().catch(() => {
+        // Ignore resume errors
+      });
+    }
   }
 
   private clearStopTimer(): void {
@@ -377,6 +419,7 @@ class FocusAmbientAudioEngine {
 
     this.currentSound = sound;
     this.isPlaying = true;
+    this.updateMediaSession(sound, true);
   }
 
   public setVolume(volumeNormalized: number): void {
@@ -395,6 +438,7 @@ class FocusAmbientAudioEngine {
       this.teardownActiveGraph();
       this.isPlaying = false;
       this.currentSound = 'off';
+      this.updateMediaSession('off', false);
       return;
     }
 
@@ -402,6 +446,7 @@ class FocusAmbientAudioEngine {
       this.teardownActiveGraph();
       this.isPlaying = false;
       this.currentSound = 'off';
+      this.updateMediaSession('off', false);
       return;
     }
 
@@ -416,6 +461,7 @@ class FocusAmbientAudioEngine {
 
     this.isPlaying = false;
     this.currentSound = 'off';
+    this.updateMediaSession('off', false);
 
     if (typeof window !== 'undefined') {
       this.stopTimer = window.setTimeout(() => {

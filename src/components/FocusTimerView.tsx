@@ -100,8 +100,17 @@ interface CompletedBannerState {
 }
 
 interface MotionWakeNotice {
-  reason: 'motion' | 'visibility';
+  reason: 'motion';
 }
+
+interface ScreenWakeLockSentinel {
+  released: boolean;
+  release: () => Promise<void>;
+  addEventListener?: (type: 'release', listener: () => void) => void;
+}
+
+const DIM_STEP_2_IDLE_SEC = 120; // >= 2 min -> bg-black/45
+const DIM_STEP_3_IDLE_SEC = 300; // >= 5 min -> bg-black/95 + release wakeLock
 
 // Stable numeric arrays for CSS scroll-snap wheels
 const HOUR_VALUES = Array.from({ length: 6 }, (_, i) => i); // 00..05
@@ -338,13 +347,20 @@ export const FocusTimerView: React.FC<FocusTimerViewProps> = ({
   const [motionPermissionHint, setMotionPermissionHint] = useState<string | null>(null);
   const [motionWakeNotice, setMotionWakeNotice] = useState<MotionWakeNotice | null>(null);
 
-  // Timer runtime state (timestamp-anchored to prevent mobile sleep drift)
+  // Timer runtime state (endTime / timestamp-anchored to prevent mobile sleep drift)
   const [isRunning, setIsRunning] = useState(false);
   const [hasStarted, setHasStarted] = useState(false);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const accumulatedSecRef = useRef<number>(0);
   const segmentStartMsRef = useRef<number | null>(null);
+  const endTimeMsRef = useRef<number | null>(null);
   const sessionStartedIsoRef = useRef<string | null>(null);
+
+  // 3-step progressive screen dim + WakeLock management during Active Focus
+  const [idleSeconds, setIdleSeconds] = useState(0);
+  const [manualDimMode, setManualDimMode] = useState(false);
+  const lastInteractionMsRef = useRef<number>(Date.now());
+  const wakeLockRef = useRef<ScreenWakeLockSentinel | null>(null);
 
   // Companion mood, post-focus reflection note & modals
   const [companionMood, setCompanionMood] = useState<CompanionMood>('idle');
@@ -715,7 +731,11 @@ export const FocusTimerView: React.FC<FocusTimerViewProps> = ({
       setHasStarted(false);
       accumulatedSecRef.current = 0;
       segmentStartMsRef.current = null;
+      endTimeMsRef.current = null;
       setElapsedSeconds(0);
+      setIdleSeconds(0);
+      setManualDimMode(false);
+      lastInteractionMsRef.current = Date.now();
       setIsPreviewingSound(false);
       setActiveSoundPopoverOpen(false);
       setMotionWakeNotice(null);
@@ -808,20 +828,122 @@ export const FocusTimerView: React.FC<FocusTimerViewProps> = ({
     ]
   );
 
-  // Pause helper
+  // Screen WakeLock helpers (safe fallback on unsupported browsers)
+  const releaseWakeLock = useCallback(async () => {
+    const sentinel = wakeLockRef.current;
+    wakeLockRef.current = null;
+    if (sentinel && !sentinel.released) {
+      try {
+        await sentinel.release();
+      } catch {
+        // Ignore release errors
+      }
+    }
+  }, []);
+
+  const acquireWakeLock = useCallback(async () => {
+    if (typeof navigator === 'undefined') return;
+    const navWithWakeLock = navigator as Navigator & {
+      wakeLock?: {
+        request: (type: 'screen') => Promise<ScreenWakeLockSentinel>;
+      };
+    };
+    if (!navWithWakeLock.wakeLock || typeof navWithWakeLock.wakeLock.request !== 'function') {
+      return;
+    }
+    if (wakeLockRef.current && !wakeLockRef.current.released) {
+      return;
+    }
+    try {
+      const sentinel = await navWithWakeLock.wakeLock.request('screen');
+      wakeLockRef.current = sentinel;
+      sentinel.addEventListener?.('release', () => {
+        if (wakeLockRef.current === sentinel) {
+          wakeLockRef.current = null;
+        }
+      });
+    } catch {
+      // Ignore WakeLock rejection (e.g. battery saver or background tab)
+    }
+  }, []);
+
+  // Compute current dim step: 0 (<2m bright), 1 (>=2m bg-black/45), 2 (>=5m or manual bg-black/95 + release wakeLock)
+  const effectiveDimStep: 0 | 1 | 2 = !isActiveFocus || isPaused
+    ? 0
+    : manualDimMode || idleSeconds >= DIM_STEP_3_IDLE_SEC
+    ? 2
+    : idleSeconds >= DIM_STEP_2_IDLE_SEC
+    ? 1
+    : 0;
+
+  // Wake screen back to 100% brightness, reset idleTime = 0, and re-acquire WakeLock
+  const handleWakeScreenFromDim = useCallback(() => {
+    lastInteractionMsRef.current = Date.now();
+    setIdleSeconds(0);
+    setManualDimMode(false);
+    void acquireWakeLock();
+  }, [acquireWakeLock]);
+
+  // Idle timer during Active Focus (tracks seconds since last touch/interaction)
+  useEffect(() => {
+    if (!isOpen || !isActiveFocus || !isRunning) {
+      lastInteractionMsRef.current = Date.now();
+      setIdleSeconds(0);
+      setManualDimMode(false);
+      return;
+    }
+    lastInteractionMsRef.current = Date.now();
+    const intervalId = window.setInterval(() => {
+      const nextIdle = Math.floor((Date.now() - lastInteractionMsRef.current) / 1000);
+      setIdleSeconds(nextIdle);
+    }, 1000);
+    return () => window.clearInterval(intervalId);
+  }, [isOpen, isActiveFocus, isRunning]);
+
+  // Manage WakeLock lifecycle across Steps 1/2/3, Pause, and unmount
+  useEffect(() => {
+    if (!isOpen || !isActiveFocus) {
+      void releaseWakeLock();
+      return;
+    }
+    if (effectiveDimStep >= 2) {
+      // Step 3 (>= 5 min idle) or manual dim: release WakeLock so OS screen timeout can lock naturally
+      void releaseWakeLock();
+      return;
+    }
+    // Step 1 (< 2 min), Step 2 (2..5 min), or Paused (bright 100%): keep WakeLock active
+    void acquireWakeLock();
+  }, [isOpen, isActiveFocus, effectiveDimStep, isPaused, acquireWakeLock, releaseWakeLock]);
+
+  // Release WakeLock cleanly on unmount
+  useEffect(() => {
+    return () => {
+      void releaseWakeLock();
+    };
+  }, [releaseWakeLock]);
+
+  // Pause helper — immediately restores 100% brightness, resets idleTime = 0, and requests WakeLock
   const handlePause = useCallback(() => {
-    const startMs = segmentStartMsRef.current;
-    if (startMs !== null) {
-      accumulatedSecRef.current += (Date.now() - startMs) / 1000;
+    if (mode !== 'stopwatch' && endTimeMsRef.current !== null) {
+      const remainingSec = Math.max(0, (endTimeMsRef.current - Date.now()) / 1000);
+      accumulatedSecRef.current = Math.max(0, plannedSeconds - remainingSec);
+      setElapsedSeconds(Math.floor(accumulatedSecRef.current));
+    } else if (segmentStartMsRef.current !== null) {
+      accumulatedSecRef.current += (Date.now() - segmentStartMsRef.current) / 1000;
       setElapsedSeconds(Math.floor(accumulatedSecRef.current));
     }
     segmentStartMsRef.current = null;
+    endTimeMsRef.current = null;
     setIsRunning(false);
     setIsPreviewingSound(false);
+    setManualDimMode(false);
+    setIdleSeconds(0);
+    lastInteractionMsRef.current = Date.now();
     focusAmbientAudio.stop();
-  }, []);
+    void acquireWakeLock();
+  }, [mode, plannedSeconds, acquireWakeLock]);
 
-  // Optional "Phone-Down Mode" during Active Focus (DeviceMotionEvent + visibilitychange)
+  // Optional "Phone-Down Mode" during Active Focus — strictly DeviceMotionEvent ONLY (never wakes on screen lock / visibilitychange)
   useEffect(() => {
     if (!isOpen || !phoneDownMode || !isRunning || companionMood !== 'sleeping') return;
 
@@ -831,20 +953,16 @@ export const FocusTimerView: React.FC<FocusTimerViewProps> = ({
     let lastSpikeMs = 0;
     let triggered = false;
 
-    const wakeCatFromDisturbance = (reason: 'motion' | 'visibility') => {
+    const wakeCatFromMotion = () => {
       if (triggered) return;
       triggered = true;
       handlePause();
       setCompanionMood('groggy');
-      setMotionWakeNotice({ reason });
+      setMotionWakeNotice({ reason: 'motion' });
       onActionToast?.(
-        reason === 'motion'
-          ? isEn
-            ? 'Phone moved — your cat woke up!'
-            : 'เมี้ยว! มือถือขยับ น้องแมวตื่นเลย~'
-          : isEn
-          ? 'Left the screen — your cat woke up!'
-          : 'เมี้ยว! แอบสลับหน้าจอ น้องแมวตื่นเลย~',
+        isEn
+          ? 'Phone moved — your cat woke up!'
+          : 'เมี้ยว! มือถือขยับ น้องแมวตื่นเลย~',
         isEn
           ? 'Set your phone down and tap Resume whenever ready.'
           : 'วางมือถือลงแล้วกดโฟกัสต่อได้นะ'
@@ -878,45 +996,73 @@ export const FocusTimerView: React.FC<FocusTimerViewProps> = ({
         }
         lastSpikeMs = now;
         if (spikeCount >= 2) {
-          wakeCatFromDisturbance('motion');
+          wakeCatFromMotion();
         }
       }
     };
 
-    const onVisibilityChange = () => {
-      if (document.hidden && Date.now() >= armedAtMs) {
-        wakeCatFromDisturbance('visibility');
-      }
-    };
-
     window.addEventListener('devicemotion', onDeviceMotion);
-    document.addEventListener('visibilitychange', onVisibilityChange);
     return () => {
       window.removeEventListener('devicemotion', onDeviceMotion);
-      document.removeEventListener('visibilitychange', onVisibilityChange);
     };
   }, [isOpen, phoneDownMode, isRunning, companionMood, handlePause, onActionToast, isEn]);
 
-  // Timestamp-based ticker
+  // Timestamp-based ticker anchored to endTime - Date.now() (countdown/pomodoro) & segmentStart (stopwatch)
   useEffect(() => {
     if (!isRunning) return;
     const tick = () => {
+      if (mode !== 'stopwatch') {
+        if (endTimeMsRef.current === null && segmentStartMsRef.current !== null) {
+          const remainingInit = Math.max(0, plannedSeconds - accumulatedSecRef.current);
+          endTimeMsRef.current = segmentStartMsRef.current + remainingInit * 1000;
+        }
+        if (endTimeMsRef.current === null) return;
+        const remainingMs = endTimeMsRef.current - Date.now();
+        if (remainingMs <= 0) {
+          completeFocusSession(plannedSeconds);
+          return;
+        }
+        const totalElapsed = Math.max(0, plannedSeconds - remainingMs / 1000);
+        setElapsedSeconds(Math.floor(totalElapsed));
+        return;
+      }
+
       const startMs = segmentStartMsRef.current;
       if (startMs === null) return;
       const deltaSec = (Date.now() - startMs) / 1000;
       const total = accumulatedSecRef.current + deltaSec;
-
-      if (mode !== 'stopwatch' && total >= plannedSeconds) {
-        completeFocusSession(plannedSeconds);
-        return;
-      }
       setElapsedSeconds(Math.floor(total));
+    };
+
+    const handleVisibilityResume = () => {
+      // Never wake cat on visibilitychange — only sync accurate clock & keep ambient audio/WakeLock healthy when returning
+      if (!document.hidden) {
+        tick();
+        if (ambientSound !== 'off') {
+          focusAmbientAudio.ensureResumed();
+        }
+        if (effectiveDimStep < 2) {
+          void acquireWakeLock();
+        }
+      }
     };
 
     tick();
     const intervalId = window.setInterval(tick, 250);
-    return () => window.clearInterval(intervalId);
-  }, [isRunning, mode, plannedSeconds, completeFocusSession]);
+    document.addEventListener('visibilitychange', handleVisibilityResume);
+    return () => {
+      window.clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', handleVisibilityResume);
+    };
+  }, [
+    isRunning,
+    mode,
+    plannedSeconds,
+    completeFocusSession,
+    ambientSound,
+    effectiveDimStep,
+    acquireWakeLock,
+  ]);
 
   // Toggle optional Phone-Down Mode (handles iOS Safari requestPermission inside click handler)
   const handleTogglePhoneDownMode = async () => {
@@ -964,8 +1110,10 @@ export const FocusTimerView: React.FC<FocusTimerViewProps> = ({
     setIsSpinningCat(false);
     setSlotDisplayCatId(null);
 
+    let effectivePlanned = plannedSeconds;
     if (mode === 'countdown' && countdownTotalSeconds <= 0) {
       setCountdownMins(1);
+      effectivePlanned = 60;
     }
 
     setCompletedBanner(null);
@@ -973,6 +1121,9 @@ export const FocusTimerView: React.FC<FocusTimerViewProps> = ({
     setEarlyWakeConfirmOpen(false);
     setMotionWakeNotice(null);
     setActiveSoundPopoverOpen(false);
+    setManualDimMode(false);
+    setIdleSeconds(0);
+    lastInteractionMsRef.current = Date.now();
 
     if (!hasStarted) {
       accumulatedSecRef.current = 0;
@@ -981,9 +1132,17 @@ export const FocusTimerView: React.FC<FocusTimerViewProps> = ({
       setHasStarted(true);
     }
 
-    segmentStartMsRef.current = Date.now();
+    const nowMs = Date.now();
+    segmentStartMsRef.current = nowMs;
+    if (mode !== 'stopwatch') {
+      const remainingSec = Math.max(1, effectivePlanned - accumulatedSecRef.current);
+      endTimeMsRef.current = nowMs + remainingSec * 1000;
+    } else {
+      endTimeMsRef.current = null;
+    }
     setIsRunning(true);
     setCompanionMood(mode === 'pomodoro' && pomodoroPhase === 'break' ? 'break' : 'sleeping');
+    void acquireWakeLock();
 
     if (ambientSound !== 'off') {
       setIsPreviewingSound(false);
@@ -992,8 +1151,14 @@ export const FocusTimerView: React.FC<FocusTimerViewProps> = ({
   };
 
   const getCurrentExactElapsedSeconds = () => {
-    if (isRunning && segmentStartMsRef.current !== null) {
-      return accumulatedSecRef.current + (Date.now() - segmentStartMsRef.current) / 1000;
+    if (isRunning) {
+      if (mode !== 'stopwatch' && endTimeMsRef.current !== null) {
+        const remainingSec = Math.max(0, (endTimeMsRef.current - Date.now()) / 1000);
+        return Math.max(0, plannedSeconds - remainingSec);
+      }
+      if (segmentStartMsRef.current !== null) {
+        return accumulatedSecRef.current + (Date.now() - segmentStartMsRef.current) / 1000;
+      }
     }
     return accumulatedSecRef.current;
   };
@@ -1007,7 +1172,10 @@ export const FocusTimerView: React.FC<FocusTimerViewProps> = ({
       setHasStarted(false);
       accumulatedSecRef.current = 0;
       segmentStartMsRef.current = null;
+      endTimeMsRef.current = null;
       setElapsedSeconds(0);
+      setIdleSeconds(0);
+      setManualDimMode(false);
       setPomodoroPhase('focus');
       setCompanionMood('idle');
       setMotionWakeNotice(null);
@@ -1026,8 +1194,11 @@ export const FocusTimerView: React.FC<FocusTimerViewProps> = ({
       setHasStarted(false);
       accumulatedSecRef.current = 0;
       segmentStartMsRef.current = null;
+      endTimeMsRef.current = null;
       sessionStartedIsoRef.current = null;
       setElapsedSeconds(0);
+      setIdleSeconds(0);
+      setManualDimMode(false);
       setCompanionMood('idle');
       setMotionWakeNotice(null);
       setSetupStep(1);
@@ -1050,7 +1221,10 @@ export const FocusTimerView: React.FC<FocusTimerViewProps> = ({
     setHasStarted(false);
     accumulatedSecRef.current = 0;
     segmentStartMsRef.current = null;
+    endTimeMsRef.current = null;
     setElapsedSeconds(0);
+    setIdleSeconds(0);
+    setManualDimMode(false);
     setIsPreviewingSound(false);
     setMotionWakeNotice(null);
     focusAmbientAudio.stop();
@@ -1088,14 +1262,20 @@ export const FocusTimerView: React.FC<FocusTimerViewProps> = ({
     setPostNoteOpen(false);
     setMotionWakeNotice(null);
     setActiveSoundPopoverOpen(false);
+    setManualDimMode(false);
+    setIdleSeconds(0);
+    lastInteractionMsRef.current = Date.now();
     setMode('pomodoro');
     setPomodoroPhase('break');
     accumulatedSecRef.current = 0;
     setElapsedSeconds(0);
-    segmentStartMsRef.current = Date.now();
+    const nowMs = Date.now();
+    segmentStartMsRef.current = nowMs;
+    endTimeMsRef.current = nowMs + Math.max(60, pomodoroBreakMinutes * 60) * 1000;
     setHasStarted(true);
     setIsRunning(true);
     setCompanionMood('break');
+    void acquireWakeLock();
   };
 
   const handleModeSwitch = (nextMode: FocusTimerMode) => {
@@ -1607,11 +1787,17 @@ export const FocusTimerView: React.FC<FocusTimerViewProps> = ({
         role="dialog"
         aria-modal="true"
         aria-label={isEn ? 'Active Focus Session' : 'กำลังโฟกัส'}
+        onPointerDown={() => {
+          if (effectiveDimStep === 0) {
+            lastInteractionMsRef.current = Date.now();
+            if (idleSeconds !== 0) setIdleSeconds(0);
+          }
+        }}
         className="fixed inset-0 z-[48] h-[100dvh] overflow-hidden flex flex-col items-center justify-between bg-[#FAF8F4] dark:bg-[#121614] text-[#1A2620] dark:text-[#F0F4F1] transition-colors"
       >
-        {/* Minimal Top Header — Back on Left, Subtle Context Center, ONLY Sound Icon on Right */}
+        {/* Minimal Top Header — Back on Left, Subtle Context Center, Manual Dim (Moon) + Sound on Right */}
         <header className="relative z-30 w-full max-w-xl px-4 pt-safe-header shrink-0">
-          <div className="h-14 flex items-center justify-between gap-3">
+          <div className="h-14 flex items-center justify-between gap-2">
             <button
               type="button"
               onClick={handleBackClick}
@@ -1621,31 +1807,50 @@ export const FocusTimerView: React.FC<FocusTimerViewProps> = ({
               <ArrowLeft className="w-5 h-5" />
             </button>
 
-            <span className="text-[14px] font-semibold text-[#5E6B63] dark:text-[#A4B3AA] truncate text-center">
+            <span className="text-[14px] font-semibold text-[#5E6B63] dark:text-[#A4B3AA] truncate text-center flex-1 min-w-0">
               {activeTopContextLabel}
             </span>
 
-            {/* Single Top-Right Sound Icon Trigger */}
-            <button
-              type="button"
-              onClick={() => {
-                focusAmbientAudio.unlockFromGesture();
-                setActiveSoundPopoverOpen((v) => !v);
-              }}
-              aria-label={isEn ? 'Ambient sound settings' : 'ตั้งค่าเสียงบรรยากาศ'}
-              aria-expanded={activeSoundPopoverOpen}
-              className={`min-w-[44px] min-h-[44px] -mr-1 rounded-xl border flex items-center justify-center transition-colors shrink-0 ${
-                ambientSound !== 'off' || activeSoundPopoverOpen
-                  ? 'bg-[#EAF4EE] dark:bg-[#1E3B2E] border-[#2F6B4F]/30 dark:border-emerald-400/50 text-[#2F6B4F] dark:text-emerald-200'
-                  : 'bg-transparent border-transparent text-[#5E6B63] dark:text-[#B5C4BB] hover:bg-black/5 dark:hover:bg-white/8'
-              }`}
-            >
-              {ambientSound === 'off' ? (
-                <VolumeX className="w-5 h-5" />
-              ) : (
-                <Volume2 className="w-5 h-5" />
+            <div className="flex items-center gap-1 -mr-1 shrink-0">
+              {/* Manual Screen Dim Toggle (Moon Icon) */}
+              {isRunning && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setActiveSoundPopoverOpen(false);
+                    setManualDimMode(true);
+                  }}
+                  title={isEn ? 'Dim screen now' : 'หรี่แสงหน้าจอทันที'}
+                  aria-label={isEn ? 'Dim screen now' : 'หรี่แสงหน้าจอทันที'}
+                  className="min-w-[42px] min-h-[42px] rounded-xl border border-transparent text-[#5E6B63] dark:text-[#B5C4BB] hover:bg-black/5 dark:hover:bg-white/8 flex items-center justify-center transition-colors shrink-0"
+                >
+                  <Moon className="w-5 h-5" />
+                </button>
               )}
-            </button>
+
+              {/* Sound Icon Trigger */}
+              <button
+                type="button"
+                onClick={() => {
+                  focusAmbientAudio.unlockFromGesture();
+                  setActiveSoundPopoverOpen((v) => !v);
+                }}
+                aria-label={isEn ? 'Ambient sound settings' : 'ตั้งค่าเสียงบรรยากาศ'}
+                aria-expanded={activeSoundPopoverOpen}
+                className={`min-w-[42px] min-h-[42px] rounded-xl border flex items-center justify-center transition-colors shrink-0 ${
+                  ambientSound !== 'off' || activeSoundPopoverOpen
+                    ? 'bg-[#EAF4EE] dark:bg-[#1E3B2E] border-[#2F6B4F]/30 dark:border-emerald-400/50 text-[#2F6B4F] dark:text-emerald-200'
+                    : 'bg-transparent border-transparent text-[#5E6B63] dark:text-[#B5C4BB] hover:bg-black/5 dark:hover:bg-white/8'
+                }`}
+              >
+                {ambientSound === 'off' ? (
+                  <VolumeX className="w-5 h-5" />
+                ) : (
+                  <Volume2 className="w-5 h-5" />
+                )}
+              </button>
+            </div>
           </div>
 
           {/* Click-outside Backdrop & Compact Floating Sound Popover */}
@@ -1773,13 +1978,9 @@ export const FocusTimerView: React.FC<FocusTimerViewProps> = ({
 
             {motionWakeNotice && (
               <p className="mt-2 text-[13px] font-semibold text-amber-700 dark:text-amber-200 text-center">
-                {motionWakeNotice.reason === 'motion'
-                  ? isEn
-                    ? `Meow! Phone moved — ${companionName} woke up`
-                    : `เมี้ยว! มือถือขยับ ${companionName}ตื่นเลย~`
-                  : isEn
-                  ? `Meow! Screen switched — ${companionName} woke up`
-                  : `เมี้ยว! แอบสลับหน้าจอ ${companionName}ตื่นเลย~`}
+                {isEn
+                  ? `Meow! Phone moved — ${companionName} woke up`
+                  : `เมี้ยว! มือถือขยับ ${companionName}ตื่นเลย~`}
               </p>
             )}
           </div>
@@ -1903,6 +2104,49 @@ export const FocusTimerView: React.FC<FocusTimerViewProps> = ({
             </button>
           </div>
         </footer>
+
+        {/* Progressive 3-Step Dimming Overlay:
+            Step 1 (< 2 min): opacity-0 (100% bright)
+            Step 2 (>= 2 min): smooth fade to bg-black/45
+            Step 3 (>= 5 min or manual Moon): bg-black/95 + wakeLock released
+            Single tap restores 100% brightness, resets idleTime = 0, and re-acquires wakeLock */}
+        <div
+          role={effectiveDimStep > 0 ? 'button' : undefined}
+          tabIndex={effectiveDimStep > 0 ? 0 : -1}
+          aria-hidden={effectiveDimStep === 0}
+          aria-label={isEn ? 'Tap screen to restore brightness' : 'แตะหน้าจอเพื่อปลุกแสงสว่าง'}
+          onClick={(e) => {
+            if (effectiveDimStep > 0) {
+              e.preventDefault();
+              e.stopPropagation();
+              handleWakeScreenFromDim();
+            }
+          }}
+          onKeyDown={(e) => {
+            if (effectiveDimStep > 0 && (e.key === 'Enter' || e.key === ' ')) {
+              e.preventDefault();
+              handleWakeScreenFromDim();
+            }
+          }}
+          className={`fixed inset-0 z-40 flex flex-col items-center justify-end pb-12 pb-safe transition-[opacity,background-color] ${
+            effectiveDimStep === 2
+              ? 'bg-black/95 opacity-100 duration-1000 pointer-events-auto cursor-pointer'
+              : effectiveDimStep === 1
+              ? 'bg-black/45 opacity-100 duration-1000 pointer-events-auto cursor-pointer'
+              : 'bg-black/45 opacity-0 duration-300 pointer-events-none'
+          }`}
+        >
+          {effectiveDimStep === 2 && (
+            <div className="flex flex-col items-center gap-1.5 select-none pointer-events-none">
+              <span className="text-[28px] font-semibold tabular-nums tracking-tight text-white/25">
+                {formatClock(displaySeconds)}
+              </span>
+              <span className="text-[11px] font-medium text-white/30">
+                {isEn ? 'Tap screen to brighten' : 'แตะหน้าจอเพื่อให้สว่าง'}
+              </span>
+            </div>
+          )}
+        </div>
 
         {renderModals()}
       </div>
