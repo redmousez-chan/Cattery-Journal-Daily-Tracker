@@ -2764,3 +2764,273 @@ html.minimal-mode [data-minimal-goal-card="true"] [data-minimal-goal-trailing="t
 .dark [data-family-member-dot="true"] {
   background-color: var(--member-dot-dark);
 }
+
+/* ============================================================================
+   FOCUS TIMER MICRO-ANIMATIONS, DARK MODE WARM GLOW & MINIMAL-MODE STILLNESS
+   Compositor-only (transform / opacity / filter) for serene, distraction-free craft.
+   ============================================================================ */
+@keyframes focusCatBreathe {
+  0%, 100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.03);
+  }
+}
+
+@keyframes focusFloatZ {
+  0% {
+    opacity: 0;
+    transform: translate3d(0px, 6px, 0) scale(0.76) rotate(-6deg);
+  }
+  22% {
+    opacity: 0.78;
+    transform: translate3d(5px, -4px, 0) scale(0.95) rotate(0deg);
+  }
+  75% {
+    opacity: 0.45;
+    transform: translate3d(13px, -17px, 0) scale(1.08) rotate(5deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(18px, -24px, 0) scale(1.12) rotate(8deg);
+  }
+}
+
+@keyframes focusRingPulse {
+  0%, 100% {
+    opacity: 0.42;
+    transform: scale(0.985);
+  }
+  50% {
+    opacity: 0.85;
+    transform: scale(1.018);
+  }
+}
+
+@keyframes focusGlowBreathe {
+  0%, 100% {
+    opacity: 0.45;
+    transform: scale(0.95);
+  }
+  50% {
+    opacity: 0.85;
+    transform: scale(1.08);
+  }
+}
+
+@keyframes focusCatCelebrate {
+  0% {
+    transform: translateY(0) scale(1);
+  }
+  22% {
+    transform: translateY(-9px) scale(1.05, 0.96);
+  }
+  44% {
+    transform: translateY(0) scale(0.97, 1.03);
+  }
+  66% {
+    transform: translateY(-6px) scale(1.03, 0.98);
+  }
+  100% {
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes focusFloatSparkle {
+  0% {
+    opacity: 0;
+    transform: translate3d(0px, 8px, 0) scale(0.6);
+  }
+  25% {
+    opacity: 1;
+    transform: translate3d(0px, -6px, 0) scale(1.1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0px, -28px, 0) scale(0.88);
+  }
+}
+
+.focus-cat-breathe {
+  animation: focusCatBreathe 4s ease-in-out infinite;
+  transform-origin: center bottom;
+  will-change: transform;
+}
+
+.focus-glow-breathe {
+  animation: focusGlowBreathe 4s ease-in-out infinite;
+  transform-origin: center;
+  will-change: transform, opacity;
+}
+
+.focus-anim-paused {
+  animation-play-state: paused !important;
+}
+
+.focus-float-z {
+  animation: focusFloatZ 3.2s ease-out infinite;
+  will-change: transform, opacity;
+}
+
+.focus-float-z-2 {
+  animation: focusFloatZ 3.2s ease-out 1.05s infinite;
+  will-change: transform, opacity;
+}
+
+.focus-float-z-3 {
+  animation: focusFloatZ 3.2s ease-out 2.1s infinite;
+  will-change: transform, opacity;
+}
+
+.focus-ring-pulse {
+  animation: focusRingPulse 4s ease-in-out infinite;
+  transform-origin: center;
+  will-change: transform, opacity;
+}
+
+.focus-cat-celebrate {
+  animation: focusCatCelebrate 1.1s cubic-bezier(0.22, 1, 0.36, 1) 2;
+  transform-origin: center bottom;
+}
+
+.focus-float-sparkle {
+  animation: focusFloatSparkle 1.8s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
+/* Soft Warm Bedside Lamp Glow in Light & Dark Mode around cat & timer ring */
+.focus-warm-cat-glow {
+  background: radial-gradient(
+    circle at 50% 54%,
+    rgba(245, 198, 102, 0.34) 0%,
+    rgba(242, 193, 78, 0.18) 40%,
+    rgba(47, 107, 79, 0.08) 62%,
+    transparent 76%
+  );
+}
+
+.dark .focus-warm-cat-glow {
+  background: radial-gradient(
+    circle at 50% 54%,
+    rgba(248, 212, 130, 0.28) 0%,
+    rgba(245, 200, 110, 0.15) 42%,
+    rgba(122, 196, 157, 0.08) 62%,
+    transparent 76%
+  );
+}
+
+.focus-warm-ring-glow {
+  background: radial-gradient(
+    circle at 50% 50%,
+    rgba(47, 107, 79, 0.09) 0%,
+    rgba(47, 107, 79, 0.03) 56%,
+    transparent 74%
+  );
+}
+
+.dark .focus-warm-ring-glow {
+  background: radial-gradient(
+    circle at 50% 50%,
+    rgba(244, 210, 138, 0.11) 0%,
+    rgba(122, 196, 157, 0.08) 54%,
+    transparent 74%
+  );
+}
+
+/* Minimal Mode & Reduced Motion: keep Focus Timer serene and virtually motionless */
+html.minimal-mode .focus-cat-breathe,
+:root[data-minimal-mode="true"] .focus-cat-breathe,
+html.minimal-mode .focus-glow-breathe,
+:root[data-minimal-mode="true"] .focus-glow-breathe,
+html.minimal-mode .focus-ring-pulse,
+:root[data-minimal-mode="true"] .focus-ring-pulse,
+html.minimal-mode .focus-cat-celebrate,
+:root[data-minimal-mode="true"] .focus-cat-celebrate {
+  animation: none !important;
+}
+
+html.minimal-mode .focus-float-z,
+:root[data-minimal-mode="true"] .focus-float-z,
+html.minimal-mode .focus-float-z-2,
+:root[data-minimal-mode="true"] .focus-float-z-2,
+html.minimal-mode .focus-float-z-3,
+:root[data-minimal-mode="true"] .focus-float-z-3 {
+  animation: none !important;
+  opacity: 0.55;
+  transform: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .focus-cat-breathe,
+  .focus-glow-breathe,
+  .focus-float-z,
+  .focus-float-z-2,
+  .focus-float-z-3,
+  .focus-ring-pulse,
+  .focus-cat-celebrate,
+  .focus-float-sparkle,
+  .focus-slot-tick,
+  .focus-slot-land {
+    animation: none !important;
+  }
+}
+
+/* Focus Timer Slot Machine Reel Micro-Animations */
+@keyframes focusSlotTick {
+  0% {
+    opacity: 0.5;
+    transform: translate3d(0, -14px, 0) scale(0.94);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes focusSlotLand {
+  0% {
+    transform: translate3d(0, -10px, 0) scale(0.92);
+  }
+  55% {
+    transform: translate3d(0, 3px, 0) scale(1.06);
+  }
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.focus-slot-tick {
+  animation: focusSlotTick 95ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform, opacity;
+}
+
+.focus-slot-land {
+  animation: focusSlotLand 420ms cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: transform;
+}
+
+html.minimal-mode .focus-slot-tick,
+:root[data-minimal-mode="true"] .focus-slot-tick,
+html.minimal-mode .focus-slot-land,
+:root[data-minimal-mode="true"] .focus-slot-land {
+  animation: none !important;
+}
+
+/* Native-feel Vertical Scroll Wheel Picker */
+.focus-wheel-col {
+  scroll-snap-type: y mandatory;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+
+.focus-wheel-col::-webkit-scrollbar {
+  display: none;
+}
+
+.focus-wheel-item {
+  scroll-snap-align: center;
+  scroll-snap-stop: always;
+}
+
+

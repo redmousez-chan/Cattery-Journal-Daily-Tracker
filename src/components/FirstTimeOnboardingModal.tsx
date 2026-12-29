@@ -1858,7 +1858,7 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
                     }}
                     maxLength={48}
                     placeholder={
-                      isEn ? 'Add your own starter goal (optional)...' : 'พิมพ์เป้าหมายเริ่มต้นเพิ่มเองได้นะ...'
+                      isEn ? 'Add your own goal...' : 'พิมพ์เป้าหมายเพิ่มเอง...'
                     }
                     className="flex-1 min-w-0 rounded-xl bg-white dark:bg-[#1C2420] border border-[#E0DBD0] dark:border-white/15 px-3 py-1.5 text-xs sm:text-sm text-[#1F2A24] dark:text-white placeholder:text-[#9AA59D] focus:outline-none focus:ring-2 focus:ring-[#2F6B4F]/40"
                   />
@@ -2272,11 +2272,19 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
                       🐟 +10 {isEn ? 'fish' : 'ปลา'}
                     </span>
                   </div>
-                  <div className="flex flex-wrap items-center justify-center gap-2">
+                  <div
+                    className={`grid gap-2 ${
+                      unboxingBoxes.length === 1
+                        ? 'grid-cols-1 max-w-[160px] mx-auto'
+                        : unboxingBoxes.length === 3
+                        ? 'grid-cols-3'
+                        : 'grid-cols-2'
+                    }`}
+                  >
                     {unboxingBoxes.map((b) => (
                       <div
                         key={b.id}
-                        className="flex flex-col items-center gap-0.5 rounded-xl bg-white/85 dark:bg-[#141B17]/85 border border-[#D4E6DA] dark:border-white/10 px-2.5 py-1.5 min-w-[74px]"
+                        className="flex flex-col items-center justify-center gap-0.5 rounded-xl bg-white/85 dark:bg-[#141B17]/85 border border-[#D4E6DA] dark:border-white/10 px-2.5 py-2 min-w-0"
                       >
                         <CatSvg
                           coat={b.coat}
@@ -2286,7 +2294,7 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
                           variantSeed={b.id}
                           size={44}
                         />
-                        <span className="text-[11px] font-bold text-[#1F2A24] dark:text-[#F4F6F3] leading-tight">
+                        <span className="text-[11px] font-bold text-[#1F2A24] dark:text-[#F4F6F3] leading-tight text-center truncate max-w-full">
                           {b.catName}
                         </span>
                       </div>

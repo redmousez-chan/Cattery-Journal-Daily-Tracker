@@ -40,6 +40,7 @@ import {
   Smile,
   Sparkles,
   Target,
+  Timer,
   Wallet,
   X,
 } from 'lucide-react';
@@ -248,6 +249,7 @@ interface DashboardViewProps {
   onOpenQuickTransaction?: () => void;
   onOpenLuckyColorsDirect?: () => void;
   onOpenFamilyStatusOrManage?: () => void;
+  onOpenFocusTimer?: () => void;
   onFocusCat?: (catId: string) => void;
   onOpenPlannerTarget: (target: PlannerLaunchTarget) => void;
   onActionToast?: (title: string, detail?: string) => void;
@@ -464,6 +466,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   onOpenQuickTransaction,
   onOpenLuckyColorsDirect,
   onOpenFamilyStatusOrManage,
+  onOpenFocusTimer,
   onFocusCat,
   onOpenPlannerTarget,
   onActionToast,
@@ -3532,6 +3535,17 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             {(() => {
               const buildShortcutTile = (id: FeatureShortcutId) => {
                 switch (id) {
+                  case 'focus':
+                    return {
+                      id,
+                      label: isEn ? 'Focus' : 'โฟกัส',
+                      icon: <Timer className="w-6 h-6" strokeWidth={2} />,
+                      tone: 'bg-[#EAF4EE] text-[#2F6B4F] dark:bg-[#193024] dark:text-[#7AC49D]',
+                      onClick: () => {
+                        recordFeatureUsage('focus');
+                        onOpenFocusTimer?.();
+                      },
+                    };
                   case 'diary':
                     return {
                       id,

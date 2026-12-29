@@ -22,6 +22,7 @@ import {
   Smile,
   Sparkles,
   Target,
+  Timer,
   Trophy,
   Wallet,
   X,
@@ -168,6 +169,7 @@ import {
   type FamilyParkCelebration,
 } from './components/CatSanctuaryView';
 import { MoreHubView } from './components/MoreHubView';
+import { FocusTimerView } from './components/FocusTimerView';
 import { FamilyMembersStatusModal } from './components/FamilyMemberStatusWidgets';
 import { OnboardingModal } from './components/OnboardingModal';
 import { FirstTimeFontSizeModal } from './components/FirstTimeFontSizeModal';
@@ -373,6 +375,7 @@ export default function App() {
     petCat,
     playWithCat,
     awardCatTaskXp,
+    awardFocusReward,
     renameCat,
     moveCatPosition,
     resetCatPositions,
@@ -844,6 +847,7 @@ export default function App() {
   const [tarotModalOpen, setTarotModalOpen] = useState(false);
   const [luckyColorsModalOpen, setLuckyColorsModalOpen] = useState(false);
   const [moodModalOpen, setMoodModalOpen] = useState(false);
+  const [focusTimerOpen, setFocusTimerOpen] = useState(false);
   const [quickTxOpen, setQuickTxOpen] = useState(false);
   const [quickTxContext, setQuickTxContext] = useState<{
     type?: 'expense' | 'income' | 'saving';
@@ -4893,6 +4897,7 @@ export default function App() {
     quickNoteOpen,
     quickTxOpen,
     moodModalOpen,
+    focusTimerOpen,
     tarotModalOpen,
     luckyColorsModalOpen,
     assistantOpen,
@@ -4927,6 +4932,7 @@ export default function App() {
     quickNoteOpen,
     quickTxOpen,
     moodModalOpen,
+    focusTimerOpen,
     tarotModalOpen,
     luckyColorsModalOpen,
     assistantOpen,
@@ -4978,6 +4984,7 @@ export default function App() {
     if (s.quickNoteOpen) { setQuickNoteOpen(false); return true; }
     if (s.quickTxOpen) { setQuickTxOpen(false); return true; }
     if (s.moodModalOpen) { setMoodModalOpen(false); return true; }
+    if (s.focusTimerOpen) { setFocusTimerOpen(false); return true; }
     if (s.tarotModalOpen) { setTarotModalOpen(false); return true; }
     if (s.luckyColorsModalOpen) { setLuckyColorsModalOpen(false); return true; }
     if (s.assistantOpen) { setAssistantOpen(false); return true; }
@@ -6016,6 +6023,10 @@ export default function App() {
                 openFamilyManagement();
               }
             }}
+            onOpenFocusTimer={() => {
+              recordFeatureUsage('focus');
+              setFocusTimerOpen(true);
+            }}
             onFocusCat={handleFocusCat}
             onOpenPlannerTarget={(target) => openPlannerTarget(target, 'dashboard')}
             onOpenVoiceNote={() => setVoiceNoteOpen(true)}
@@ -6380,6 +6391,10 @@ export default function App() {
               }}
               onOpenSister={() => openTimeAssistant()}
               onOpenGoals={() => handleSetActiveTab('goals')}
+              onOpenFocus={() => {
+                recordFeatureUsage('focus');
+                setFocusTimerOpen(true);
+              }}
               onOpenStats={() => openHistoryInsights('all')}
               onOpenCatHouse={() => {
                 recordFeatureUsage('cat-house');
@@ -7129,6 +7144,52 @@ export default function App() {
                     </span>
                   </button>
                 )}
+
+                {/* 6. โฟกัส / จับเวลา */}
+                <button
+                  type="button"
+                  data-no-elderly-wrap="true"
+                  onClick={() => {
+                    setFabOpen(false);
+                    recordFeatureUsage('focus');
+                    setFocusTimerOpen(true);
+                  }}
+                  className={`${
+                    isLargeFontSheet ? '' : 'col-span-2'
+                  } min-h-[60px] px-3.5 py-2.5 rounded-2xl active:scale-[0.98] transition-all flex items-center gap-3 text-left ${
+                    isPastelPreset
+                      ? 'bg-[#EDF9F5] dark:bg-[#152522] border-2 border-dashed border-[#92CFC0] dark:border-[#356B5E] hover:border-[#2F6B4F] shadow-2xs'
+                      : classicCardSurface
+                  }`}
+                >
+                  <span
+                    className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 shadow-2xs ${
+                      isPastelPreset
+                        ? 'bg-white/85 dark:bg-[#1E3630] text-[#2F6B4F] dark:text-[#7AC49D]'
+                        : classicIconWrap
+                    }`}
+                  >
+                    <Timer className="w-4 h-4" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span
+                      className={`block text-xs sm:text-[13px] font-bold leading-snug break-words ${
+                        isPastelPreset ? 'text-[#193A31] dark:text-[#E2F4EE]' : classicTitleText
+                      }`}
+                    >
+                      {isEn ? 'Focus Timer' : 'โฟกัส / จับเวลา'}
+                    </span>
+                    <span
+                      className={`block text-[10px] leading-snug mt-0.5 break-words ${
+                        isPastelPreset ? 'text-[#487568] dark:text-[#98C8BA]' : classicSubText
+                      }`}
+                    >
+                      {isEn
+                        ? 'Focus with your sleeping cat companion'
+                        : 'จับเวลาโฟกัสพร้อมน้องแมวนอนเฝ้าข้างๆ'}
+                    </span>
+                  </span>
+                </button>
               </div>
 
               {/* Featured Bottom Row: Quick Diary/Photo & Voice Note */}
@@ -8203,6 +8264,29 @@ export default function App() {
         language={state.language}
         customDayStart={state.customDayStart}
         onClose={() => setLuckyColorsModalOpen(false)}
+      />
+
+      <FocusTimerView
+        isOpen={focusTimerOpen}
+        language={state.language}
+        minimalMode={minimalMode}
+        cats={state.cats}
+        goals={state.goals}
+        todoList={state.todoList}
+        customDayStart={state.customDayStart}
+        onClose={() => setFocusTimerOpen(false)}
+        onAwardFocusReward={(payload) => {
+          awardFocusReward(payload);
+          showActionToast(
+            isEn
+              ? `Focus complete! +${payload.fishAmount} fish treats`
+              : `โฟกัสครบ ${payload.actualMinutes} นาที! รับ +${payload.fishAmount} ปลา/ขนมแมว`,
+            isEn ? 'Your companion cat woke up happy' : 'น้องแมวตื่นมาอารมณ์ดีสุดๆ'
+          );
+        }}
+        onLogGoalProgress={(goalId, amount) => logGoalProgress(goalId, amount)}
+        onToggleTodoItem={toggleTodoItem}
+        onActionToast={showActionToast}
       />
 
       <MoodCheckinModal

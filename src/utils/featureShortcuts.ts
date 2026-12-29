@@ -13,7 +13,8 @@ export type FeatureShortcutId =
   | 'lucky-colors'
   | 'sister'
   | 'family'
-  | 'cat-house';
+  | 'cat-house'
+  | 'focus';
 
 export type FeatureHubMode = 'auto' | 'manual';
 
@@ -35,16 +36,23 @@ export const FEATURE_HUB_PREFS_STORAGE_KEY = 'cattery_feature_hub_prefs';
 export const FEATURE_HUB_UPDATED_EVENT = 'cattery:feature-hub-updated';
 
 export const DEFAULT_TOP_SHORTCUT_IDS: FeatureShortcutId[] = [
+  'focus',
   'diary',
   'finance',
   'mood',
-  'tarot',
   'stats',
 ];
 
 export const MAX_MANUAL_FEATURE_SHORTCUTS = 5;
 
 export const ALL_FEATURE_SHORTCUTS: readonly FeatureShortcutOption[] = [
+  {
+    id: 'focus',
+    labelTh: 'โฟกัส',
+    labelEn: 'Focus',
+    emoji: '⏱️',
+    tone: 'bg-[#EAF4EE] text-[#2F6B4F] dark:bg-[#193024] dark:text-[#7AC49D]',
+  },
   {
     id: 'diary',
     labelTh: 'ไดอารี่',

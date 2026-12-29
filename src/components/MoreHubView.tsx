@@ -20,6 +20,7 @@ import {
   Smile,
   Sparkles,
   Target,
+  Timer,
   Wallet,
 } from 'lucide-react';
 import { PageTipBanner } from './PageTipBanner';
@@ -50,6 +51,7 @@ export interface MoreHubViewProps {
   onOpenLuckyColors: () => void;
   onOpenSister: () => void;
   onOpenGoals: () => void;
+  onOpenFocus?: () => void;
   onOpenStats: () => void;
   onOpenCatHouse: () => void;
   onOpenCatBreeds: () => void;
@@ -109,6 +111,7 @@ export const MoreHubView: React.FC<MoreHubViewProps> = ({
   onOpenLuckyColors,
   onOpenSister,
   onOpenGoals,
+  onOpenFocus,
   onOpenStats,
   onOpenCatHouse,
   onOpenCatBreeds,
@@ -274,6 +277,20 @@ export const MoreHubView: React.FC<MoreHubViewProps> = ({
           pastelTone: 'goals',
           onClick: onOpenGoals,
         },
+        ...(onOpenFocus
+          ? [
+              {
+                id: 'focus-timer',
+                labelTh: 'โฟกัส / จับเวลา',
+                labelEn: 'Focus Timer',
+                icon: Timer,
+                iconBoxClass:
+                  'bg-[#EAF4EE] text-[#2F6B4F] dark:bg-[#193024] dark:text-[#7AC49D]',
+                pastelTone: 'mint' as MorePastelTone,
+                onClick: onOpenFocus,
+              },
+            ]
+          : []),
         {
           id: 'stats',
           labelTh: 'สถิติภาพรวม',

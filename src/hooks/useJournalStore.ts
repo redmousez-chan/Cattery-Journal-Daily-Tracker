@@ -8029,6 +8029,79 @@ export function useJournalStore() {
     });
   }, []);
 
+  const awardFocusReward = useCallback(
+    (payload: {
+      fishAmount: number;
+      actualMinutes: number;
+      catId?: string;
+      linkedGoalId?: string;
+      linkedGoalTitle?: string;
+    }) => {
+      const fish = Math.max(0, Math.round(payload.fishAmount));
+      const mins = Math.max(1, Math.round(payload.actualMinutes));
+      if (fish <= 0) return;
+
+      setState((prev) => {
+        const todayKey = getLogicalTodayKey(prev.customDayStart);
+        const preferredCat =
+          (payload.catId ? prev.cats.find((c) => c.id === payload.catId && c.unlocked) : undefined) ||
+          (payload.linkedGoalId
+            ? prev.cats.find((c) => c.goalId === payload.linkedGoalId && c.unlocked)
+            : undefined) ||
+          prev.cats.find((c) => c.unlocked && !c.isSecret && !c.inHallOfFame && !c.archivedRetired);
+
+        const giveToRegularCat = Boolean(preferredCat && !preferredCat.isSecret);
+        const xpGain = Math.max(5, Math.round(mins * 0.6));
+
+        const nextCats = prev.cats.map((c) => {
+          if (!preferredCat || c.id !== preferredCat.id) return c;
+          if (c.isSecret) {
+            return {
+              ...c,
+              bondingXp: (c.bondingXp ?? 0) + xpGain,
+              xp: (c.xp || 0) + xpGain,
+              happiness: Math.min(100, c.happiness + 6),
+            };
+          }
+          return {
+            ...c,
+            foodUnits: (c.foodUnits || 0) + fish,
+            xp: c.xp + xpGain,
+            happiness: Math.min(100, c.happiness + 6),
+          };
+        });
+
+        const nextTotalFoodUnits = nextCats.reduce((sum, c) => sum + (c.foodUnits || 0), 0);
+        const sharedGain = giveToRegularCat ? Math.max(2, Math.round(fish * 0.3)) : fish;
+
+        const reasonTh = payload.linkedGoalTitle
+          ? `โฟกัสครบ ${mins} นาที (${payload.linkedGoalTitle})`
+          : `โฟกัสครบ ${mins} นาที`;
+        const reasonEn = payload.linkedGoalTitle
+          ? `Focused ${mins}m (${payload.linkedGoalTitle})`
+          : `Focused ${mins}m`;
+
+        return {
+          ...prev,
+          cats: nextCats,
+          foodUnits: nextTotalFoodUnits,
+          sharedTreats: (prev.sharedTreats ?? 0) + sharedGain,
+          points: prev.points + fish,
+          rewardHistory: appendRewardLogs(prev.rewardHistory, [
+            {
+              assetType: 'treats',
+              amount: giveToRegularCat ? fish + sharedGain : fish,
+              reason: reasonTh,
+              reasonEn,
+              dateKey: todayKey,
+            },
+          ]),
+        };
+      });
+    },
+    []
+  );
+
   const updateFamilyPrivacy = useCallback((patch: Partial<FamilyPrivacySettings>) => {
     setState((prev) => {
       const current: FamilyPrivacySettings = prev.familyPrivacy || {
@@ -8339,6 +8412,7 @@ export function useJournalStore() {
     petCat,
     playWithCat,
     awardCatTaskXp,
+    awardFocusReward,
     renameCat,
     moveCatPosition,
     resetCatPositions,
