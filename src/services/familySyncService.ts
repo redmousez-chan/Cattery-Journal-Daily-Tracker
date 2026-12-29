@@ -35,8 +35,9 @@ import {
   subscribeMyPendingFamilyJoinRequest,
   syncCloudMemberProfile,
 } from './familyRoomService';
-import { pickDiverseCatCoat } from '../data/dimensions';
+import { getIsoWeekKey, pickDiverseCatCoat } from '../data/dimensions';
 import { getFamilyGoalPeriodKey, getFamilyGoalPeriodStatus } from '../utils/goalPeriod';
+import { resolveFamilyGoalTargetForDate } from '../utils/familyMemberColors';
 import {
   formatCalendarDateKey,
   getLogicalTodayDate,
@@ -50,7 +51,10 @@ import type {
   FamilyCheerMessage,
   FamilyCoopGoalCategory,
   FamilyCoopStats,
+  FamilyGoalChangeRequest,
+  FamilyGoalEditPatch,
   FamilyGoalFrequency,
+  FamilyGoalTargetHistoryEntry,
   FamilyHouseListItem,
   FamilyJoinRequest,
   FamilyMemberProfile,
@@ -519,6 +523,17 @@ export function applyCoopGoalCheckIn(
       reachedNow = safeDelta > 0 && !goal.completed && nextTotal >= goal.targetTotal;
     }
 
+    const todayLoggedAfter = Number(nextPeriodLogs?.[todayStr] || 0);
+    const liveDayTarget =
+      goal.trackingMode === 'periodic' && goal.frequency === 'daily'
+        ? Math.max(1, Number(goal.periodTarget ?? goal.dailyStepHint) || 1)
+        : Math.max(1, Number(goal.dailyStepHint) || 1);
+    const isTodayCompleteAfter =
+      todayLoggedAfter > 0 &&
+      (goal.trackingMode === 'periodic' && goal.frequency === 'daily'
+        ? todayLoggedAfter >= liveDayTarget
+        : true);
+
     const updated: FamilySharedGoal = {
       ...goal,
       catCoat: rolledCoat,
@@ -528,6 +543,14 @@ export function applyCoopGoalCheckIn(
       ...(nextMemberPeriodContributions
         ? { memberPeriodContributions: nextMemberPeriodContributions }
         : {}),
+      dateTargetSnapshots: {
+        ...(goal.dateTargetSnapshots || {}),
+        [todayStr]: liveDayTarget,
+      },
+      dateCompletedSnapshots: {
+        ...(goal.dateCompletedSnapshots || {}),
+        [todayStr]: isTodayCompleteAfter,
+      },
       contributions: nextContributions,
       completed:
         goal.trackingMode === 'periodic'
@@ -606,6 +629,452 @@ export function applyCoopGoalCheckIn(
     justCompletedPeriod,
     justRevealedGoal,
     newlyUnlockedCats,
+  };
+}
+
+/**
+ * Permission check: True when `currentUid` is the Family Room owner OR the creator of this goal.
+ */
+export function canManageFamilyGoal(
+  goal: FamilySharedGoal | null | undefined,
+  room: FamilyRoom | null | undefined,
+  currentUid?: string | null
+): boolean {
+  if (!goal || !room || !currentUid) return false;
+  if (room.ownerId === currentUid) return true;
+  if (goal.createdByUid === currentUid) return true;
+  if (room.members?.[currentUid]?.role === 'owner') return true;
+  return false;
+}
+
+const ISO_DAY_KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+function extractIsoDatePrefix(raw?: string | null): string | null {
+  if (!raw || typeof raw !== 'string') return null;
+  const match = raw.trim().match(/^(\d{4}-\d{2}-\d{2})/);
+  return match ? match[1] : null;
+}
+
+/**
+ * Updates a FamilySharedGoal (title, dimension, frequency, trackingMode, target, targetDate)
+ * while preserving historical fairness:
+ * - Strictly past dates (`dateKey < todayKey`) that already logged progress freeze their
+ *   previous target & completion status in `dateTargetSnapshots` / `dateCompletedSnapshots`.
+ * - `targetHistory` records the old specification for past dates and the new specification
+ *   starting from `todayKey` onward.
+ * - Today (`todayKey`) immediately evaluates against the new target & frequency.
+ */
+export function applyUpdateFamilyGoal(
+  room: FamilyRoom,
+  goalId: string,
+  patch: FamilyGoalEditPatch,
+  todayKey?: string,
+  language: AppLanguage = 'th'
+): { nextRoom: FamilyRoom; updatedGoal?: FamilySharedGoal } {
+  const effectiveToday = todayKey || getTodayDateStr();
+  const nowIso = new Date().toISOString();
+  const isEn = language === 'en';
+  let updatedGoal: FamilySharedGoal | undefined;
+
+  const nextGoals = (room.sharedGoals || []).map((prev) => {
+    if (prev.id !== goalId) return prev;
+
+    const prevMode: GoalTrackingMode = prev.trackingMode === 'periodic' ? 'periodic' : 'cumulative';
+    const prevFreq: FamilyGoalFrequency | undefined =
+      prevMode === 'periodic' ? prev.frequency || 'weekly' : undefined;
+    const prevPeriodTarget =
+      prevMode === 'periodic'
+        ? Math.max(1, Number(prev.periodTarget ?? prev.dailyStepHint) || 1)
+        : undefined;
+    const prevTotal = Math.max(1, Number(prev.targetTotal) || 1);
+
+    const nextTitle =
+      patch.title !== undefined
+        ? patch.title.trim().slice(0, 100) || prev.title
+        : prev.title;
+    const nextDimension: LifeDimension = patch.dimension || prev.dimension;
+    const nextUnit =
+      patch.unit !== undefined
+        ? patch.unit.trim().slice(0, 24) || prev.unit || (isEn ? 'times' : 'ครั้ง')
+        : prev.unit;
+    const nextTargetDate =
+      patch.targetDate !== undefined && ISO_DAY_KEY_RE.test(patch.targetDate.trim())
+        ? patch.targetDate.trim()
+        : prev.targetDate;
+
+    const nextMode: GoalTrackingMode =
+      patch.trackingMode !== undefined
+        ? patch.trackingMode === 'periodic'
+          ? 'periodic'
+          : 'cumulative'
+        : prevMode;
+    const nextFreq: FamilyGoalFrequency | undefined =
+      nextMode === 'periodic'
+        ? patch.frequency || prevFreq || 'weekly'
+        : undefined;
+    const nextPeriodTarget =
+      nextMode === 'periodic'
+        ? Math.max(
+            1,
+            Math.round(
+              patch.periodTarget ??
+                prevPeriodTarget ??
+                patch.targetTotal ??
+                prev.dailyStepHint ??
+                1
+            )
+          )
+        : undefined;
+    const nextTargetTotal =
+      patch.targetTotal !== undefined && Number.isFinite(Number(patch.targetTotal))
+        ? Math.max(1, Math.round(Number(patch.targetTotal)))
+        : nextMode === 'periodic' && nextPeriodTarget
+        ? Math.max(prevTotal, nextPeriodTarget)
+        : prevTotal;
+    const nextDailyStepHint =
+      patch.dailyStepHint !== undefined && Number.isFinite(Number(patch.dailyStepHint))
+        ? Math.max(1, Math.round(Number(patch.dailyStepHint)))
+        : prev.dailyStepHint;
+
+    const didTargetOrFreqChange =
+      prevMode !== nextMode ||
+      prevFreq !== nextFreq ||
+      prevPeriodTarget !== nextPeriodTarget ||
+      prevTotal !== nextTargetTotal;
+
+    const nextDateTargetSnapshots: Record<string, number> = {
+      ...(prev.dateTargetSnapshots || {}),
+    };
+    const nextDateCompletedSnapshots: Record<string, boolean> = {
+      ...(prev.dateCompletedSnapshots || {}),
+    };
+    let nextHistory: FamilyGoalTargetHistoryEntry[] | undefined = prev.targetHistory
+      ? [...prev.targetHistory]
+      : undefined;
+
+    if (didTargetOrFreqChange) {
+      // Seed targetHistory with previous spec before todayKey
+      const historyList: FamilyGoalTargetHistoryEntry[] = Array.isArray(prev.targetHistory)
+        ? prev.targetHistory.filter((e) => Boolean(e && e.effectiveFrom))
+        : [];
+      if (historyList.length === 0) {
+        const rawStart = extractIsoDatePrefix(prev.createdAt);
+        const seedFrom = rawStart && rawStart < effectiveToday ? rawStart : '1970-01-01';
+        historyList.push({
+          effectiveFrom: seedFrom,
+          trackingMode: prevMode,
+          ...(prevFreq ? { frequency: prevFreq } : {}),
+          ...(prevPeriodTarget ? { periodTarget: prevPeriodTarget } : {}),
+          targetTotal: prevTotal,
+          ...(prev.dailyStepHint ? { dailyStepHint: prev.dailyStepHint } : {}),
+        });
+      }
+      const todayEntry: FamilyGoalTargetHistoryEntry = {
+        effectiveFrom: effectiveToday,
+        trackingMode: nextMode,
+        ...(nextFreq ? { frequency: nextFreq } : {}),
+        ...(nextPeriodTarget ? { periodTarget: nextPeriodTarget } : {}),
+        targetTotal: nextTargetTotal,
+        ...(nextDailyStepHint ? { dailyStepHint: nextDailyStepHint } : {}),
+      };
+      const existingIdx = historyList.findIndex((e) => e.effectiveFrom === effectiveToday);
+      if (existingIdx >= 0) {
+        historyList[existingIdx] = todayEntry;
+      } else {
+        historyList.push(todayEntry);
+      }
+      historyList.sort((a, b) => a.effectiveFrom.localeCompare(b.effectiveFrom));
+      nextHistory = historyList.slice(-30);
+
+      // Freeze strictly past dates (`dk < effectiveToday`)
+      const allLoggedDateKeys = new Set<string>();
+      Object.keys(prev.periodLogs || {}).forEach((k) => {
+        if (ISO_DAY_KEY_RE.test(k)) allLoggedDateKeys.add(k);
+      });
+      Object.keys(prev.memberPeriodContributions || {}).forEach((k) => {
+        if (ISO_DAY_KEY_RE.test(k)) allLoggedDateKeys.add(k);
+      });
+
+      const nextLiveDayTarget =
+        nextMode === 'periodic' && nextFreq === 'daily'
+          ? Math.max(1, nextPeriodTarget || 1)
+          : Math.max(1, nextDailyStepHint || 1);
+
+      allLoggedDateKeys.forEach((dk) => {
+        const directAmt = Number(prev.periodLogs?.[dk] || 0);
+        const memberSum = Object.values(prev.memberPeriodContributions?.[dk] || {}).reduce(
+          (acc, v) => acc + (Number(v) || 0),
+          0
+        );
+        const logged = Math.max(directAmt, memberSum);
+
+        if (dk < effectiveToday) {
+          if (logged <= 0) return;
+          const resolvedPast = resolveFamilyGoalTargetForDate(prev, dk, effectiveToday);
+          if (nextDateTargetSnapshots[dk] === undefined) {
+            nextDateTargetSnapshots[dk] = resolvedPast.dayTarget;
+          }
+          if (nextDateCompletedSnapshots[dk] === undefined) {
+            nextDateCompletedSnapshots[dk] =
+              resolvedPast.trackingMode === 'periodic' && resolvedPast.frequency === 'daily'
+                ? logged >= resolvedPast.dayTarget
+                : logged > 0;
+          }
+        } else if (dk === effectiveToday) {
+          if (logged > 0) {
+            nextDateTargetSnapshots[dk] = nextLiveDayTarget;
+            nextDateCompletedSnapshots[dk] =
+              nextMode === 'periodic' && nextFreq === 'daily'
+                ? logged >= nextLiveDayTarget
+                : true;
+          } else {
+            delete nextDateTargetSnapshots[dk];
+            delete nextDateCompletedSnapshots[dk];
+          }
+        }
+      });
+    }
+
+    // Ensure current periodLogs has accurate value if switching frequency to weekly/monthly today
+    const nextPeriodLogs: Record<string, number> = { ...(prev.periodLogs || {}) };
+    if (nextMode === 'periodic' && nextFreq === 'weekly') {
+      const currentWeekKey = getIsoWeekKey(effectiveToday);
+      let weekDailySum = 0;
+      for (const [k, v] of Object.entries(nextPeriodLogs)) {
+        if (ISO_DAY_KEY_RE.test(k) && getIsoWeekKey(k) === currentWeekKey) {
+          weekDailySum += Number(v) || 0;
+        }
+      }
+      if (weekDailySum > Number(nextPeriodLogs[currentWeekKey] || 0)) {
+        nextPeriodLogs[currentWeekKey] = Number(weekDailySum.toFixed(2));
+      }
+    } else if (nextMode === 'periodic' && nextFreq === 'monthly') {
+      const monthKey = effectiveToday.slice(0, 7);
+      let monthDailySum = 0;
+      for (const [k, v] of Object.entries(nextPeriodLogs)) {
+        if (ISO_DAY_KEY_RE.test(k) && k.startsWith(monthKey)) {
+          monthDailySum += Number(v) || 0;
+        }
+      }
+      if (monthDailySum > Number(nextPeriodLogs[monthKey] || 0)) {
+        nextPeriodLogs[monthKey] = Number(monthDailySum.toFixed(2));
+      }
+    }
+
+    const nextCompleted =
+      nextMode === 'periodic' ? false : (prev.currentTotal || 0) >= nextTargetTotal;
+
+    const merged: FamilySharedGoal = {
+      ...prev,
+      title: nextTitle,
+      dimension: nextDimension,
+      category: inferCoopGoalCategory(nextTitle, nextDimension, prev.category),
+      unit: nextUnit,
+      targetDate: nextTargetDate,
+      trackingMode: nextMode,
+      frequency: nextFreq,
+      periodTarget: nextPeriodTarget,
+      targetTotal: nextTargetTotal,
+      dailyStepHint: nextDailyStepHint,
+      periodLogs: nextPeriodLogs,
+      memberPeriodContributions: prev.memberPeriodContributions || {},
+      ...(nextHistory ? { targetHistory: nextHistory } : {}),
+      ...(Object.keys(nextDateTargetSnapshots).length > 0
+        ? { dateTargetSnapshots: nextDateTargetSnapshots }
+        : {}),
+      ...(Object.keys(nextDateCompletedSnapshots).length > 0
+        ? { dateCompletedSnapshots: nextDateCompletedSnapshots }
+        : {}),
+      completed: nextCompleted,
+      completedAt: nextCompleted ? prev.completedAt || nowIso : undefined,
+    };
+
+    updatedGoal = merged;
+    return merged;
+  });
+
+  return {
+    nextRoom: {
+      ...room,
+      sharedGoals: nextGoals,
+      updatedAt: nowIso,
+    },
+    updatedGoal,
+  };
+}
+
+/**
+ * Deletes a shared family goal from the room.
+ */
+export function applyDeleteFamilyGoal(
+  room: FamilyRoom,
+  goalId: string
+): { nextRoom: FamilyRoom; deletedGoal?: FamilySharedGoal } {
+  const target = (room.sharedGoals || []).find((g) => g.id === goalId);
+  if (!target) return { nextRoom: room };
+  const nowIso = new Date().toISOString();
+  return {
+    nextRoom: {
+      ...room,
+      sharedGoals: (room.sharedGoals || []).filter((g) => g.id !== goalId),
+      updatedAt: nowIso,
+    },
+    deletedGoal: target,
+  };
+}
+
+/**
+ * Appends a member's change request onto a FamilySharedGoal (capped to 15 items).
+ */
+export function applySubmitFamilyGoalChangeRequest(
+  room: FamilyRoom,
+  goalId: string,
+  requesterUid: string,
+  requesterName: string,
+  input: { reason: string; proposedPatch: FamilyGoalEditPatch },
+  language: AppLanguage = 'th'
+): { nextRoom: FamilyRoom; request?: FamilyGoalChangeRequest } {
+  const nowIso = new Date().toISOString();
+  const cleanReason =
+    input.reason.trim().slice(0, 240) ||
+    (language === 'en' ? 'Suggested goal adjustment' : 'ขอปรับรายละเอียดเป้าหมาย');
+
+  const sanitizedPatch: FamilyGoalEditPatch = {};
+  if (input.proposedPatch.title !== undefined && input.proposedPatch.title.trim()) {
+    sanitizedPatch.title = input.proposedPatch.title.trim().slice(0, 100);
+  }
+  if (input.proposedPatch.dimension) {
+    sanitizedPatch.dimension = input.proposedPatch.dimension;
+  }
+  if (input.proposedPatch.trackingMode) {
+    sanitizedPatch.trackingMode =
+      input.proposedPatch.trackingMode === 'periodic' ? 'periodic' : 'cumulative';
+  }
+  if (input.proposedPatch.frequency) {
+    sanitizedPatch.frequency = input.proposedPatch.frequency;
+  }
+  if (
+    input.proposedPatch.periodTarget !== undefined &&
+    Number.isFinite(Number(input.proposedPatch.periodTarget))
+  ) {
+    sanitizedPatch.periodTarget = Math.max(1, Math.round(Number(input.proposedPatch.periodTarget)));
+  }
+  if (
+    input.proposedPatch.targetTotal !== undefined &&
+    Number.isFinite(Number(input.proposedPatch.targetTotal))
+  ) {
+    sanitizedPatch.targetTotal = Math.max(1, Math.round(Number(input.proposedPatch.targetTotal)));
+  }
+  if (input.proposedPatch.unit !== undefined && input.proposedPatch.unit.trim()) {
+    sanitizedPatch.unit = input.proposedPatch.unit.trim().slice(0, 24);
+  }
+  if (
+    input.proposedPatch.targetDate !== undefined &&
+    ISO_DAY_KEY_RE.test(input.proposedPatch.targetDate.trim())
+  ) {
+    sanitizedPatch.targetDate = input.proposedPatch.targetDate.trim();
+  }
+
+  let createdRequest: FamilyGoalChangeRequest | undefined;
+  const nextGoals = (room.sharedGoals || []).map((g) => {
+    if (g.id !== goalId) return g;
+    const req: FamilyGoalChangeRequest = {
+      id: `fcreq_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+      requestedByUid: requesterUid,
+      requestedByName:
+        requesterName.trim().slice(0, 60) || (language === 'en' ? 'Member' : 'สมาชิกบ้าน'),
+      reason: cleanReason,
+      proposedPatch: sanitizedPatch,
+      status: 'pending',
+      createdAt: nowIso,
+    };
+    createdRequest = req;
+    const prevList = Array.isArray(g.changeRequests) ? g.changeRequests : [];
+    return {
+      ...g,
+      changeRequests: [req, ...prevList].slice(0, 15),
+    };
+  });
+
+  return {
+    nextRoom: {
+      ...room,
+      sharedGoals: nextGoals,
+      updatedAt: nowIso,
+    },
+    request: createdRequest,
+  };
+}
+
+/**
+ * Resolves (approves or rejects) a pending FamilyGoalChangeRequest.
+ * Only permitted for the Family Room owner or goal creator.
+ * When approved, applies the proposed patch with full historical fairness.
+ */
+export function applyResolveFamilyGoalChangeRequest(
+  room: FamilyRoom,
+  goalId: string,
+  requestId: string,
+  decision: 'approved' | 'rejected',
+  resolverUid: string,
+  resolverName: string,
+  todayKey?: string,
+  language: AppLanguage = 'th'
+): { nextRoom: FamilyRoom; resolvedRequest?: FamilyGoalChangeRequest } {
+  const targetGoal = (room.sharedGoals || []).find((g) => g.id === goalId);
+  if (!targetGoal || !canManageFamilyGoal(targetGoal, room, resolverUid)) {
+    return { nextRoom: room };
+  }
+  const targetReq = (targetGoal.changeRequests || []).find(
+    (r) => r.id === requestId && r.status === 'pending'
+  );
+  if (!targetReq) {
+    return { nextRoom: room };
+  }
+
+  const nowIso = new Date().toISOString();
+  const cleanResolverName =
+    resolverName.trim().slice(0, 60) || (language === 'en' ? 'Owner' : 'เจ้าของบ้าน');
+
+  let workingRoom = room;
+  if (decision === 'approved') {
+    const updated = applyUpdateFamilyGoal(
+      room,
+      goalId,
+      targetReq.proposedPatch,
+      todayKey,
+      language
+    );
+    workingRoom = updated.nextRoom;
+  }
+
+  let resolvedRequest: FamilyGoalChangeRequest | undefined;
+  const nextGoals = (workingRoom.sharedGoals || []).map((g) => {
+    if (g.id !== goalId) return g;
+    return {
+      ...g,
+      changeRequests: (g.changeRequests || []).map((r) => {
+        if (r.id !== requestId) return r;
+        const nextReq: FamilyGoalChangeRequest = {
+          ...r,
+          status: decision,
+          resolvedAt: nowIso,
+          resolvedByUid: resolverUid,
+          resolvedByName: cleanResolverName,
+        };
+        resolvedRequest = nextReq;
+        return nextReq;
+      }),
+    };
+  });
+
+  return {
+    nextRoom: {
+      ...workingRoom,
+      sharedGoals: nextGoals,
+      updatedAt: nowIso,
+    },
+    resolvedRequest,
   };
 }
 

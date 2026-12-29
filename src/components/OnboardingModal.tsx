@@ -49,6 +49,7 @@ import type {
 } from '../types/journal';
 import {
   GOAL_REMINDER_PERIOD_OPTIONS,
+  getGoalTargetSpec,
   inferReminderPeriodFromTime,
 } from '../utils/goalPeriod';
 import { getLogicalTodayDate } from '../utils/logicalDate';
@@ -1057,8 +1058,26 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
       Boolean(editingGoal) &&
       originalEditingTitleRef.current.length > 0 &&
       cleanTitle.toLowerCase() !== originalEditingTitleRef.current.toLowerCase();
+    const prevEditSpec = editingGoal ? getGoalTargetSpec(editingGoal) : null;
+    const nextEditAmount =
+      trackingMode === 'cumulative' ? safeCumulativeTotal : safePeriodTarget;
+    const nextEditPeriodKind =
+      trackingMode === 'cumulative'
+        ? 'cumulative'
+        : periodicFreq === 'weekly'
+        ? 'week'
+        : periodicFreq === 'monthly'
+        ? 'month'
+        : 'day';
+    const targetOrFreqChangedWhileEditing =
+      Boolean(editingGoal && prevEditSpec) &&
+      (prevEditSpec!.targetAmount !== nextEditAmount ||
+        prevEditSpec!.periodKind !== nextEditPeriodKind ||
+        prevEditSpec!.trackingMode !== trackingMode ||
+        (editingGoal!.unit || '').trim() !== cleanUnit);
     const shouldDropStaleSubtitle =
-      subtitleClearedByUser || (titleRenamedWhileEditing && !subtitleEditedByUser);
+      subtitleClearedByUser ||
+      ((titleRenamedWhileEditing || targetOrFreqChangedWhileEditing) && !subtitleEditedByUser);
     const effectiveActionInput = shouldDropStaleSubtitle ? '' : actionPlanTitle.trim();
     const cleanAction = effectiveActionInput || freqSentence;
     const computedMiniTarget = Math.max(
@@ -1127,8 +1146,8 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
       accentColor,
       icon: goalIcon,
       rewardUnitLabel: isEn
-        ? 'Log your first progress to unlock your companion cat and earn matching cat treats.'
-        : 'เริ่มบันทึกครั้งแรกเพื่อปลดล็อกน้องแมว และรับอาหารตามสัดส่วนเป้า',
+        ? `Complete ${formattedTargetWord} to earn treats for your companion cat`
+        : `ทำครบ ${formattedTargetWord} รับอาหารให้น้องแมวคู่ใจ`,
     };
 
     if (dimension === 'finance' && enableBudgetWithGoal && onSyncBudgetFromGoal) {
@@ -1966,6 +1985,20 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                   numLocale,
                   style: 'word',
                 });
+                const prevEditSpec = editingGoal ? getGoalTargetSpec(editingGoal) : null;
+                const nextEditPeriodKind =
+                  trackingMode === 'cumulative'
+                    ? 'cumulative'
+                    : periodicFreq === 'weekly'
+                    ? 'week'
+                    : periodicFreq === 'monthly'
+                    ? 'month'
+                    : 'day';
+                const hasTargetOrFreqEdit =
+                  Boolean(editingGoal && prevEditSpec) &&
+                  (prevEditSpec!.targetAmount !== summaryAmount ||
+                    prevEditSpec!.periodKind !== nextEditPeriodKind ||
+                    prevEditSpec!.trackingMode !== trackingMode);
                 return (
                   <div className="rounded-2xl bg-[#EEF6F0] dark:bg-[#14261C] border border-[#2F6B4F]/25 p-3.5 space-y-1.5">
                     <div className="text-xs sm:text-sm font-semibold text-[#1D543B] dark:text-[#86D1A9] leading-relaxed whitespace-normal break-words">
@@ -1981,6 +2014,13 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                         ? `Goal: ${step2SummaryLabel}`
                         : `เป้าหมายหลัก: ${step2SummaryLabel}`}
                     </div>
+                    {hasTargetOrFreqEdit && (
+                      <div className="text-[11px] text-[#2F6B4F] dark:text-[#86D1A9] leading-snug whitespace-normal break-words">
+                        {isEn
+                          ? 'Applies from today onward — past completed days stay preserved.'
+                          : 'เริ่มใช้เป้าหมายใหม่ตั้งแต่วันนี้เป็นต้นไป สถิติวันที่ทำครบในอดีตจะยังคงอยู่เหมือนเดิม'}
+                      </div>
+                    )}
                     {trackingMode === 'periodic' && (periodicFreq === 'weekly' || periodicFreq === 'monthly') && (
                       <div className="text-[11px] text-[#2F6B4F]/90 dark:text-[#7AC49D]/90 leading-snug whitespace-normal break-words">
                         {isEn
@@ -2667,11 +2707,24 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                       </div>
                       <div className="space-y-2 min-w-0 flex-1">
                         <div>
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500/15 text-[#8A4D0F] dark:text-[#F4CA86] text-[10px] font-bold mb-1">
-                            🎁 {isEn ? 'Reach 100% to Unlock a New Cat' : 'สำเร็จ 100% รับแมวตัวใหม่'}
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#2F6B4F]/12 text-[#23593E] dark:text-[#86CEA6] text-[10px] font-bold mb-1">
+                            🐾{' '}
+                            {isFamilyShared
+                              ? isEn
+                                ? '1 Family Goal = 1 Family Park Cat'
+                                : '1 เป้าหมายครอบครัว = 1 แมวสวนส่วนกลาง'
+                              : isEn
+                              ? '1 Goal = 1 Companion Cat'
+                              : '1 เป้าหมาย = 1 น้องแมวคู่ใจ'}
                           </span>
                           <h3 className="text-sm font-semibold text-[#1A2620] dark:text-white">
-                            {isEn ? 'Goal Completion Reward' : 'รางวัลเมื่อทำเป้าหมายครบกำหนด'}
+                            {isFamilyShared
+                              ? isEn
+                                ? 'Family Companion Cat'
+                                : 'น้องแมวคู่ใจประจำเป้าหมายครอบครัว'
+                              : isEn
+                              ? 'Companion Cat for This Goal'
+                              : 'น้องแมวคู่ใจประจำเป้าหมายนี้'}
                           </h3>
                           <div className="text-[11px] font-medium text-[#2F6B4F] dark:text-[#7AC49D] mt-0.5">
                             {isFamilyShared
@@ -2679,20 +2732,24 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                                 ? `Family Co-op · ${DIMENSION_MAP[dimension].labelEn}`
                                 : `เป้าหมายร่วมครอบครัว · มิติ${DIMENSION_MAP[dimension].labelTh}`
                               : isEn
-                              ? `${DIMENSION_MAP[dimension].labelEn} · Mystery Cat Breed`
-                              : `มิติ${DIMENSION_MAP[dimension].labelTh} · ลุ้นรับแมวตัวใหม่`}
+                              ? `${DIMENSION_MAP[dimension].labelEn} · Mystery Gift Box`
+                              : `มิติ${DIMENSION_MAP[dimension].labelTh} · เปิดกล่องรับน้องแมวทันที`}
                           </div>
                         </div>
                         <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] leading-relaxed">
-                          {isEn
-                            ? 'Complete this goal to reveal and welcome a new mystery cat into your Cattery home ✨'
-                            : 'ทำเป้าหมายนี้ให้สำเร็จครบกำหนดเพื่อเปิดตัวและรับน้องแมวตัวใหม่เข้าบ้านแมวของคุณ ✨'}
+                          {isFamilyShared
+                            ? isEn
+                              ? 'When your family logs the first shared progress, this cat arrives in your Family Cat Park ✨'
+                              : 'เมื่อครอบครัวเริ่มบันทึกความคืบหน้าร่วมกัน น้องแมวจะเปิดตัวในสวนแมวส่วนกลางทันที ✨'
+                            : isEn
+                            ? 'Save this goal to unbox and welcome its companion cat into your Cat House right away (deleting an unfinished goal removes its cat) ✨'
+                            : 'สร้างเป้าหมายนี้แล้วเปิดกล่องรับน้องแมวคู่ใจเข้าบ้านทันที (หากลบเป้าที่ยังไม่จบ น้องจะออกตามไปด้วย) ✨'}
                         </p>
                         <div className="space-y-1 pt-0.5">
                           <label className="block text-[11px] font-medium text-[#5E6B63] dark:text-[#98A69D]">
                             {isEn
-                              ? 'Pre-name your reward cat (optional)'
-                              : 'ตั้งชื่อเล่นให้น้องแมวรอล่วงหน้าได้นะ'}
+                              ? 'Name your companion cat (optional)'
+                              : 'ตั้งชื่อเล่นให้น้องแมวล่วงหน้าได้นะ'}
                           </label>
                           <div className="flex items-center gap-1.5">
                             <input

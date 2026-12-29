@@ -294,6 +294,144 @@ export function getGoalTargetSpec(
   };
 }
 
+export interface ResolvedHistoricalGoalTarget {
+  targetAmount: number;
+  dailyTarget: number;
+  periodKind: GoalPeriodKind;
+  isHistoricalSnapshot: boolean;
+}
+
+/**
+ * Single Source of Truth for resolving the target that applied to a personal goal on `dateKey`.
+ * - For `dateKey >= todayKey` (today & future): ALWAYS uses the goal's current target & frequency.
+ * - For `dateKey < todayKey` (past dates): honors `dailyLogs[dateKey].goalTargetSnapshot[goal.id]`
+ *   and `goal.targetHistory` so raising a target today never invalidates past completed days.
+ */
+export function resolveGoalTargetForDate(
+  goal: Goal,
+  dailyLogs: Record<string, DailyTrackerLog>,
+  dateKey: string,
+  todayKey: string
+): ResolvedHistoricalGoalTarget {
+  const currentSpec = getGoalTargetSpec(goal);
+  const currentDaily = Math.max(
+    1,
+    currentSpec.periodKind === 'day'
+      ? currentSpec.targetAmount
+      : Number(goal.dailyTarget) || 1
+  );
+
+  if (dateKey >= todayKey) {
+    return {
+      targetAmount: currentSpec.targetAmount,
+      dailyTarget: currentDaily,
+      periodKind: currentSpec.periodKind,
+      isHistoricalSnapshot: false,
+    };
+  }
+
+  let resolvedKind: GoalPeriodKind = currentSpec.periodKind;
+  let resolvedTarget = currentSpec.targetAmount;
+  let resolvedDaily = currentDaily;
+  let isHistoricalSnapshot = false;
+
+  const history = Array.isArray(goal.targetHistory) ? goal.targetHistory : [];
+  if (history.length > 0) {
+    let matched = null as (typeof history)[number] | null;
+    for (const entry of history) {
+      if (entry && entry.effectiveFrom && entry.effectiveFrom <= dateKey) {
+        if (!matched || entry.effectiveFrom >= matched.effectiveFrom) {
+          matched = entry;
+        }
+      }
+    }
+    if (matched) {
+      resolvedKind = matched.periodKind;
+      resolvedTarget = Math.max(1, Number(matched.targetAmount) || 1);
+      resolvedDaily = Math.max(1, Number(matched.dailyTarget) || resolvedTarget);
+      isHistoricalSnapshot = true;
+    }
+  }
+
+  const snapTarget = Number(dailyLogs[dateKey]?.goalTargetSnapshot?.[goal.id] || 0);
+  if (Number.isFinite(snapTarget) && snapTarget > 0) {
+    resolvedDaily = snapTarget;
+    if (resolvedKind === 'day') {
+      resolvedTarget = snapTarget;
+    }
+    isHistoricalSnapshot = true;
+  }
+
+  return {
+    targetAmount: resolvedTarget,
+    dailyTarget: resolvedDaily,
+    periodKind: resolvedKind,
+    isHistoricalSnapshot,
+  };
+}
+
+/**
+ * Evaluates whether a personal goal's check-in on `dateKey` counts as 100% completed,
+ * preserving historical fairness for past dates (`dateKey < todayKey`) when targets increase
+ * or frequencies change.
+ */
+export function isGoalDayCompletedHistorically(
+  goal: Goal,
+  dailyLogs: Record<string, DailyTrackerLog>,
+  dateKey: string,
+  todayKey: string,
+  loggedOverride?: number
+): boolean {
+  const logged =
+    loggedOverride !== undefined
+      ? Number(loggedOverride) || 0
+      : Number(dailyLogs[dateKey]?.goalProgress?.[goal.id] || 0);
+  if (logged <= 0) return false;
+
+  if (dateKey < todayKey && dailyLogs[dateKey]?.goalCompletedSnapshot?.[goal.id] === true) {
+    return true;
+  }
+
+  const resolved = resolveGoalTargetForDate(goal, dailyLogs, dateKey, todayKey);
+  if (resolved.periodKind === 'day') {
+    return logged >= resolved.dailyTarget;
+  }
+  return logged > 0;
+}
+
+/**
+ * Resolves the weekly target for a past ISO week window (`weekEndDateKey < todayKey`)
+ * from `goal.targetHistory`, while always using the live target for the current week.
+ */
+export function resolveGoalWeeklyTargetForWindow(
+  goal: Goal,
+  weekEndDateKey: string,
+  todayKey: string
+): number {
+  const currentSpec = getGoalTargetSpec(goal);
+  const liveWeeklyTarget = Math.max(1, currentSpec.targetAmount);
+  if (weekEndDateKey >= todayKey) {
+    return liveWeeklyTarget;
+  }
+
+  const history = Array.isArray(goal.targetHistory) ? goal.targetHistory : [];
+  if (history.length > 0) {
+    let matched = null as (typeof history)[number] | null;
+    for (const entry of history) {
+      if (entry && entry.effectiveFrom && entry.effectiveFrom <= weekEndDateKey) {
+        if (!matched || entry.effectiveFrom >= matched.effectiveFrom) {
+          matched = entry;
+        }
+      }
+    }
+    if (matched && matched.periodKind === 'week') {
+      return Math.max(1, Number(matched.targetAmount) || liveWeeklyTarget);
+    }
+  }
+
+  return liveWeeklyTarget;
+}
+
 /**
  * Canonical short cadence label for stat grids (e.g. เป้ารายวัน / เป้ารายสัปดาห์ / เป้ารายเดือน / เป้ารวม).
  */
@@ -892,9 +1030,9 @@ export function getGoalQuickActionDisplay(
 
   let wideButtonLabel: string;
   if (params.isLockedDoneToday || (isSingleCheckTarget && isCompleted)) {
-    wideButtonLabel = isEn ? 'Done today ✓' : 'ทำแล้ว ✓';
+    wideButtonLabel = isEn ? 'Done today' : 'ทำแล้ว';
   } else if (isSingleCheckTarget) {
-    wideButtonLabel = isEn ? 'Mark Done ✓' : 'ทำครบแล้ว ✓';
+    wideButtonLabel = isEn ? 'Mark Done' : 'ทำครบแล้ว';
   } else {
     wideButtonLabel = `${formattedStep} ${unit}`;
   }

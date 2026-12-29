@@ -1,4 +1,10 @@
-import { DIMENSION_MAP } from '../data/dimensions';
+import { DIMENSION_MAP, getIsoWeekKey } from '../data/dimensions';
+import {
+  getGoalTargetSpec,
+  isGoalDayCompletedHistorically,
+  resolveGoalTargetForDate,
+  resolveGoalWeeklyTargetForWindow,
+} from './goalPeriod';
 import { formatCalendarDateKey } from './logicalDate';
 import type { DailyTrackerLog, Goal, LifeDimension } from '../types/journal';
 
@@ -342,51 +348,37 @@ export function buildGoalHeatmapDays(
     const isBeforeStart = Boolean(startDateKey && dateKey < startDateKey);
     const isAfterEnd = Boolean(endDateKey && dateKey > endDateKey);
 
+    const resolvedForDate = resolveGoalTargetForDate(goal, dailyLogs, dateKey, todayKey);
+    const cellTarget =
+      resolvedForDate.periodKind === 'day' ? resolvedForDate.dailyTarget : dayTarget;
+    const isCompleted =
+      logged > 0 && isGoalDayCompletedHistorically(goal, dailyLogs, dateKey, todayKey, logged);
+
     let status: HeatmapCellStatus = 'empty';
-    if (isDailyHabit) {
-      if (logged >= dayTarget) {
-        status = 'done';
-        doneDays += 1;
-        activeDays += 1;
-      } else if (logged > 0) {
-        status = 'partial';
-        activeDays += 1;
-      } else if (isBeforeStart) {
-        status = 'before_start';
-      } else if (isAfterEnd) {
-        status = 'after_end';
-      } else if (isRest) {
-        status = 'rest';
-        restDays += 1;
-        activeDays += 1;
-      } else {
-        status = 'empty';
-        activeDays += 1;
-      }
+    if (isCompleted) {
+      status = 'done';
+      doneDays += 1;
+      activeDays += 1;
+    } else if (logged > 0) {
+      status = 'partial';
+      activeDays += 1;
+    } else if (isBeforeStart) {
+      status = 'before_start';
+    } else if (isAfterEnd) {
+      status = 'after_end';
+    } else if (isRest) {
+      status = 'rest';
+      restDays += 1;
+      activeDays += 1;
     } else {
-      // Weekly / Monthly / Cumulative goals: any logged session on that day is a positive check-in
-      if (logged > 0) {
-        status = 'done';
-        doneDays += 1;
-        activeDays += 1;
-      } else if (isBeforeStart) {
-        status = 'before_start';
-      } else if (isAfterEnd) {
-        status = 'after_end';
-      } else if (isRest) {
-        status = 'rest';
-        restDays += 1;
-        activeDays += 1;
-      } else {
-        status = 'empty';
-        activeDays += 1;
-      }
+      status = 'empty';
+      activeDays += 1;
     }
 
     days.push({
       dateKey,
       logged,
-      target: dayTarget,
+      target: cellTarget,
       status,
       isToday: dateKey === todayKey,
     });
@@ -398,5 +390,197 @@ export function buildGoalHeatmapDays(
     restDays,
     activeDays,
     totalDays: rangeDays,
+  };
+}
+
+export type WeeklyHeatmapBarStatus =
+  | 'done'
+  | 'partial'
+  | 'empty'
+  | 'before_start'
+  | 'after_end';
+
+export interface WeeklyWindowRange {
+  weekKey: string;
+  startDateKey: string;
+  endDateKey: string;
+  dateKeys: string[];
+  weekOffset: number; // 0 = current week, 1 = last week, ...
+  isCurrentWeek: boolean;
+  labelTh: string;
+  labelEn: string;
+}
+
+/**
+ * Generates ordered (oldest -> current week) ISO Monday–Sunday week windows:
+ * - rangeDays === 14 -> 2 weeks (Last week, This week)
+ * - rangeDays === 28 -> 4 weeks (past 4 weeks, oldest to newest)
+ */
+export function getWeeklyWindowRanges(
+  todayKey: string,
+  rangeDays: 14 | 28
+): WeeklyWindowRange[] {
+  const parts = todayKey.split('-').map(Number);
+  const baseDate =
+    parts.length === 3 && parts.every((n) => Number.isFinite(n))
+      ? new Date(parts[0], parts[1] - 1, parts[2], 12, 0, 0)
+      : new Date();
+
+  const dayOfWeek = baseDate.getDay() || 7; // Mon=1 .. Sun=7
+  const currentMonday = new Date(baseDate.getTime());
+  currentMonday.setDate(currentMonday.getDate() - (dayOfWeek - 1));
+
+  const weekCount = rangeDays === 14 ? 2 : 4;
+  const ranges: WeeklyWindowRange[] = [];
+
+  for (let weekOffset = weekCount - 1; weekOffset >= 0; weekOffset -= 1) {
+    const startDate = new Date(currentMonday.getTime());
+    startDate.setDate(startDate.getDate() - weekOffset * 7);
+    const dateKeys: string[] = [];
+    for (let i = 0; i < 7; i += 1) {
+      const d = new Date(startDate.getTime());
+      d.setDate(d.getDate() + i);
+      dateKeys.push(formatCalendarDateKey(d));
+    }
+    const startDateKey = dateKeys[0];
+    const endDateKey = dateKeys[6];
+    const weekKey = getIsoWeekKey(startDateKey);
+    const isCurrentWeek = weekOffset === 0;
+
+    let labelTh: string;
+    let labelEn: string;
+    if (isCurrentWeek) {
+      labelTh = 'สัปดาห์นี้';
+      labelEn = weekCount === 2 ? 'This week' : 'This wk';
+    } else if (weekOffset === 1) {
+      labelTh = weekCount === 2 ? 'สัปดาห์ก่อน' : 'ส.ก่อน';
+      labelEn = weekCount === 2 ? 'Last week' : 'Last wk';
+    } else {
+      labelTh = `${weekOffset} ส.ก่อน`;
+      labelEn = `${weekOffset}w ago`;
+    }
+
+    ranges.push({
+      weekKey,
+      startDateKey,
+      endDateKey,
+      dateKeys,
+      weekOffset,
+      isCurrentWeek,
+      labelTh,
+      labelEn,
+    });
+  }
+
+  return ranges;
+}
+
+export interface PersonalWeeklyHeatmapBar {
+  weekKey: string;
+  startDateKey: string;
+  endDateKey: string;
+  logged: number;
+  target: number;
+  pct: number;
+  status: WeeklyHeatmapBarStatus;
+  isCurrentWeek: boolean;
+  labelTh: string;
+  labelEn: string;
+}
+
+export interface GoalWeeklyHeatmapSummary {
+  weeks: PersonalWeeklyHeatmapBar[];
+  doneWeeks: number;
+  activeWeeks: number;
+  totalWeeks: number;
+  restDays: number;
+}
+
+/**
+ * Builds a 2-week (14d) or 4-week (28d) weekly progress heatmap for Personal weekly goals.
+ * Separates out-of-range weeks (`before_start` / `after_end`) from active weeks so
+ * `activeWeeks` accurately reflects the goal's schedule denominator.
+ */
+export function buildPersonalGoalWeeklyHeatmap(
+  goal: Goal,
+  dailyLogs: Record<string, DailyTrackerLog>,
+  todayKey: string,
+  rangeDays: 14 | 28
+): GoalWeeklyHeatmapSummary {
+  const ranges = getWeeklyWindowRanges(todayKey, rangeDays);
+
+  const rawStartKey = extractDateKey(goal.createdAt) || extractDateKey(goal.createdAtIso);
+  const startDateKey = rawStartKey && rawStartKey > todayKey ? todayKey : rawStartKey;
+  const targetDateKey = extractDateKey(goal.targetDate);
+  const completedDateKey = goal.trackingEnded ? extractDateKey(goal.completedAt) : null;
+  const endDateKey =
+    completedDateKey && targetDateKey
+      ? completedDateKey < targetDateKey
+        ? completedDateKey
+        : targetDateKey
+      : completedDateKey || targetDateKey;
+
+  const weeks: PersonalWeeklyHeatmapBar[] = [];
+  let doneWeeks = 0;
+  let activeWeeks = 0;
+  let restDays = 0;
+
+  for (const w of ranges) {
+    const weekTarget = Math.max(
+      1,
+      resolveGoalWeeklyTargetForWindow(goal, w.endDateKey, todayKey)
+    );
+    let logged = 0;
+    for (const dk of w.dateKeys) {
+      const log = dailyLogs[dk];
+      if (!log) continue;
+      logged += Number(log.goalProgress?.[goal.id] || 0);
+      if (dk <= todayKey && log.restDay) {
+        restDays += 1;
+      }
+    }
+
+    const isBeforeStart = Boolean(startDateKey && w.endDateKey < startDateKey);
+    const isAfterEnd = Boolean(endDateKey && w.startDateKey > endDateKey);
+
+    let status: WeeklyHeatmapBarStatus = 'empty';
+    if (logged >= weekTarget) {
+      status = 'done';
+      doneWeeks += 1;
+      activeWeeks += 1;
+    } else if (logged > 0) {
+      status = 'partial';
+      activeWeeks += 1;
+    } else if (isBeforeStart) {
+      status = 'before_start';
+    } else if (isAfterEnd) {
+      status = 'after_end';
+    } else {
+      status = 'empty';
+      activeWeeks += 1;
+    }
+
+    const pct = Math.min(100, Math.max(0, Math.round((logged / weekTarget) * 100)));
+
+    weeks.push({
+      weekKey: w.weekKey,
+      startDateKey: w.startDateKey,
+      endDateKey: w.endDateKey,
+      logged,
+      target: weekTarget,
+      pct,
+      status,
+      isCurrentWeek: w.isCurrentWeek,
+      labelTh: w.labelTh,
+      labelEn: w.labelEn,
+    });
+  }
+
+  return {
+    weeks,
+    doneWeeks,
+    activeWeeks,
+    totalWeeks: ranges.length,
+    restDays,
   };
 }

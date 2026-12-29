@@ -190,10 +190,12 @@ function createFirebaseClients(
     const targetDatabaseId =
       cleanedDbId && cleanedDbId !== '(default)' ? cleanedDbId : DEFAULT_FIRESTORE_DATABASE_ID;
     let dbClient: Firestore;
-    // Use auto-detect long polling (native streaming with automatic proxy fallback)
-    // plus in-memory cache to avoid WebChannel stalls and IndexedDB conflicts on custom DB IDs.
+    // Force HTTP long-polling (instead of chunked WebChannel streaming) with a 20s timeout
+    // plus in-memory cache so buffering proxies, preview iframes, VPNs, and mobile WebViews
+    // never stall past Firestore's 10-second offline timeout.
     const firestoreSettings: FirestoreSettings = {
-      experimentalAutoDetectLongPolling: true,
+      experimentalForceLongPolling: true,
+      experimentalLongPollingOptions: { timeoutSeconds: 20 },
       localCache: memoryLocalCache(),
       ignoreUndefinedProperties: true,
     };
@@ -216,7 +218,7 @@ function createFirebaseClients(
         appId: config.appId || '(missing)',
         apiKeyPrefix: config.apiKey ? `${config.apiKey.slice(0, 8)}...` : '(missing)',
         databaseId: targetDatabaseId,
-        longPolling: 'auto-detect',
+        longPolling: 'forced',
         localCache: 'memory',
         missingFields,
       });
@@ -765,11 +767,30 @@ async function testConnection() {
 void testConnection();
 
 if (typeof window !== 'undefined' && db) {
+  let hiddenSinceMs: number | null = null;
   window.addEventListener('online', () => {
     if (!db) return;
     void enableNetwork(db).catch(() => {
       // Ignore network re-enable errors if connection is still stabilizing
     });
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') {
+      hiddenSinceMs = Date.now();
+      return;
+    }
+    if (
+      document.visibilityState === 'visible' &&
+      hiddenSinceMs !== null &&
+      Date.now() - hiddenSinceMs >= 30_000 &&
+      db &&
+      (typeof navigator === 'undefined' || navigator.onLine !== false)
+    ) {
+      hiddenSinceMs = null;
+      void enableNetwork(db).catch(() => {
+        // Ignore network re-enable errors on resume
+      });
+    }
   });
 }
 

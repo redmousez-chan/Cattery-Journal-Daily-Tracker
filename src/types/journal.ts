@@ -99,8 +99,18 @@ export interface Goal {
   healthConnectMetric?: 'steps' | 'sleep' | 'workout'; // Which Health Connect metric updates this goal
   accentColor?: string; // Custom hex accent color for goal card, heatmap & pastel dashed border
   icon?: string; // Custom emoji icon for goal card & overview grid
+  targetHistory?: GoalTargetHistoryEntry[]; // Chronological target/frequency history so past days stay evaluated fairly
   createdAt: string;
   createdAtIso?: string; // Exact ISO creation timestamp to prevent pre-creation same-day health auto-sync
+}
+
+export interface GoalTargetHistoryEntry {
+  effectiveFrom: string; // YYYY-MM-DD (inclusive)
+  trackingMode: GoalTrackingMode;
+  frequency: GoalFrequency;
+  periodKind: 'day' | 'week' | 'month' | 'cumulative';
+  targetAmount: number;
+  dailyTarget: number;
 }
 
 export type ActivityCategory =
@@ -261,6 +271,8 @@ export interface PeriodMoodEntry {
 export interface DailyTrackerLog {
   date: string; // YYYY-MM-DD
   goalProgress: Record<string, number>; // goalId -> daily logged value
+  goalTargetSnapshot?: Record<string, number>; // goalId -> target active on this date (preserves historical fairness)
+  goalCompletedSnapshot?: Record<string, boolean>; // goalId -> true if 100% completed under that date's target
   goalFoodAwarded?: Record<string, number>; // goalId -> food units already awarded today (proportional cap)
   moodScore?: 1 | 2 | 3 | 4 | 5;
   moodByPeriod?: Partial<Record<MoodPeriodSlot, PeriodMoodEntry>>;
@@ -603,6 +615,40 @@ export interface FamilyGoalContribution {
 
 export type FamilyCoopGoalCategory = 'general' | 'chore' | 'active' | 'finance';
 
+export interface FamilyGoalTargetHistoryEntry {
+  effectiveFrom: string; // YYYY-MM-DD
+  trackingMode: GoalTrackingMode;
+  frequency?: FamilyGoalFrequency;
+  periodTarget?: number;
+  targetTotal: number;
+  dailyStepHint?: number;
+}
+
+export interface FamilyGoalEditPatch {
+  title?: string;
+  dimension?: LifeDimension;
+  trackingMode?: GoalTrackingMode;
+  frequency?: FamilyGoalFrequency;
+  periodTarget?: number;
+  targetTotal?: number;
+  unit?: string;
+  targetDate?: string;
+  dailyStepHint?: number;
+}
+
+export interface FamilyGoalChangeRequest {
+  id: string;
+  requestedByUid: string;
+  requestedByName: string;
+  reason: string;
+  proposedPatch: FamilyGoalEditPatch;
+  status: 'pending' | 'approved' | 'rejected';
+  createdAt: string;
+  resolvedAt?: string;
+  resolvedByUid?: string;
+  resolvedByName?: string;
+}
+
 export interface FamilySharedGoal {
   id: string;
   title: string;
@@ -617,6 +663,10 @@ export interface FamilySharedGoal {
   periodTarget?: number; // Target per cycle when trackingMode === 'periodic'
   periodLogs?: Record<string, number>; // periodKey (YYYY-MM-DD | YYYY-Www | YYYY-MM) -> total logged in period
   memberPeriodContributions?: Record<string, Record<string, number>>; // periodKey -> { [uid]: amount }
+  targetHistory?: FamilyGoalTargetHistoryEntry[];
+  dateTargetSnapshots?: Record<string, number>; // YYYY-MM-DD -> frozen daily target for historical fairness
+  dateCompletedSnapshots?: Record<string, boolean>; // YYYY-MM-DD -> frozen completion status for historical fairness
+  changeRequests?: FamilyGoalChangeRequest[];
   dailyStepHint?: number;
   targetDate: string; // YYYY-MM-DD
   catCoat: CatCoat;
@@ -798,12 +848,21 @@ export interface RewardLogItem {
 
 export type MorningRhythm = 'early_bird' | 'gentle_coffee' | 'relaxed';
 export type AverageSleepBand = 'under_6' | '6_to_8' | 'over_8';
+export type OnboardingSupportArea =
+  | 'rest_heart'
+  | 'sleep_health'
+  | 'light_work_money'
+  | 'journal_reflect';
+export type OnboardingStartPace = 'gentle' | 'steady';
 
 export interface OnboardingLifestyleProfile {
+  supportAreas?: OnboardingSupportArea[];
+  startPace?: OnboardingStartPace;
   morningRhythm?: MorningRhythm;
   sleepBand?: AverageSleepBand;
   focusDimensions?: LifeDimension[];
   updatedAt?: string;
 }
+
 
 

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
@@ -6,14 +6,17 @@ import {
   BellOff,
   Check,
   Fish,
+  MessageSquarePlus,
   Minus,
   Pencil,
   Share2,
   Sparkles,
+  Trash2,
   Trophy,
   X,
 } from 'lucide-react';
 import {
+  DIMENSIONS,
   DIMENSION_MAP,
   HORIZON_META,
   getCatCareStatus,
@@ -26,14 +29,20 @@ import type {
   AppLanguage,
   CompanionCat,
   DailyTrackerLog,
+  FamilyGoalChangeRequest,
+  FamilyGoalEditPatch,
+  FamilyGoalFrequency,
   FamilyRoom,
   FamilySharedGoal,
   Goal,
+  GoalTrackingMode,
+  LifeDimension,
 } from '../types/journal';
 import {
   formatFamilyGoalProgressLabel,
   formatGoalFrequencyLabel,
   formatGoalFrequencyTarget,
+  formatGoalProgressWithPeriod,
   formatGoalReminderSummary,
   formatPersonalGoalProgressLabel,
   getFamilyGoalPeriodStatus,
@@ -49,16 +58,22 @@ import { FamilyStackedProgressBar } from './FamilyStackedProgressBar';
 import { GoalHeatmapGrid } from './GoalHeatmapGrid';
 import {
   buildGoalHeatmapDays,
+  buildPersonalGoalWeeklyHeatmap,
   hexToRgba,
   resolveGoalAccentColor,
   resolveGoalIcon,
 } from '../utils/goalAppearance';
-import { buildFamilyGoalHeatmapDays } from '../utils/familyMemberColors';
+import {
+  buildFamilyGoalHeatmapDays,
+  buildFamilyGoalWeeklyHeatmap,
+} from '../utils/familyMemberColors';
+import { canManageFamilyGoal } from '../services/familySyncService';
 
 interface GoalDetailModalProps {
   goal: Goal | null;
   familyGoal?: FamilySharedGoal | null;
   familyRoom?: FamilyRoom | null;
+  currentFamilyUid?: string;
   cat?: CompanionCat;
   goals?: Goal[];
   cats?: CompanionCat[];
@@ -68,6 +83,17 @@ interface GoalDetailModalProps {
   language?: AppLanguage;
   onLogGoalProgress: (goalId: string, amount: number) => void;
   onLogFamilyProgress?: (goalId: string, delta: number) => void | Promise<void>;
+  onUpdateFamilyGoal?: (goalId: string, patch: FamilyGoalEditPatch) => void | Promise<void>;
+  onDeleteFamilyGoal?: (goalId: string) => void | Promise<void>;
+  onSubmitFamilyGoalChangeRequest?: (
+    goalId: string,
+    input: { reason: string; proposedPatch: FamilyGoalEditPatch }
+  ) => void | Promise<void>;
+  onResolveFamilyGoalChangeRequest?: (
+    goalId: string,
+    requestId: string,
+    decision: 'approved' | 'rejected'
+  ) => void | Promise<void>;
   onScaleGoalTarget?: (goalId: string, mode: 'up' | 'down' | 'mini_today') => void;
   onEditGoal: (goal: Goal) => void;
   onShareGoal?: (goal: Goal, cat: CompanionCat) => void;
@@ -81,6 +107,7 @@ export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({
   goal,
   familyGoal = null,
   familyRoom = null,
+  currentFamilyUid = '',
   cat,
   goals,
   cats,
@@ -90,6 +117,10 @@ export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({
   language = 'th',
   onLogGoalProgress,
   onLogFamilyProgress,
+  onUpdateFamilyGoal,
+  onDeleteFamilyGoal,
+  onSubmitFamilyGoalChangeRequest,
+  onResolveFamilyGoalChangeRequest,
   onScaleGoalTarget,
   onEditGoal,
   onShareGoal,
@@ -101,6 +132,38 @@ export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({
   const [customAmount, setCustomAmount] = useState('');
   const [feedback, setFeedback] = useState('');
   const [heatmapRange, setHeatmapRange] = useState<14 | 28>(14);
+  const [familyPanelMode, setFamilyPanelMode] = useState<'none' | 'edit' | 'request'>('none');
+  const [confirmDeleteFamily, setConfirmDeleteFamily] = useState(false);
+  const [famEditTitle, setFamEditTitle] = useState('');
+  const [famEditDimension, setFamEditDimension] = useState<LifeDimension>('relationships');
+  const [famEditMode, setFamEditMode] = useState<GoalTrackingMode>('cumulative');
+  const [famEditFreq, setFamEditFreq] = useState<FamilyGoalFrequency>('weekly');
+  const [famEditTarget, setFamEditTarget] = useState('1');
+  const [famEditUnit, setFamEditUnit] = useState('ครั้ง');
+  const [famEditTargetDate, setFamEditTargetDate] = useState('');
+  const [famRequestReason, setFamRequestReason] = useState('');
+  const [famActionBusy, setFamActionBusy] = useState(false);
+
+  // Sync family edit/request form fields whenever the opened familyGoal changes
+  useEffect(() => {
+    if (!familyGoal) return;
+    setFamilyPanelMode('none');
+    setConfirmDeleteFamily(false);
+    setFamRequestReason('');
+    setFamEditTitle(familyGoal.title || '');
+    setFamEditDimension(familyGoal.dimension || 'relationships');
+    const mode: GoalTrackingMode =
+      familyGoal.trackingMode === 'periodic' ? 'periodic' : 'cumulative';
+    setFamEditMode(mode);
+    setFamEditFreq(familyGoal.frequency || 'weekly');
+    const initTarget =
+      mode === 'periodic'
+        ? Math.max(1, Number(familyGoal.periodTarget ?? familyGoal.dailyStepHint) || 1)
+        : Math.max(1, Number(familyGoal.targetTotal) || 1);
+    setFamEditTarget(String(initTarget));
+    setFamEditUnit(familyGoal.unit || (language === 'en' ? 'times' : 'ครั้ง'));
+    setFamEditTargetDate(familyGoal.targetDate || '');
+  }, [familyGoal?.id, language]);
 
   if (!goal && !familyGoal) return null;
 
@@ -140,17 +203,182 @@ export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({
       },
       isEn
     );
-    const periodProgressReadout = formatFamilyGoalProgressLabel(familyGoal, todayKey, isEn, {
-      spacedSlash: true,
-      includePercent: true,
-    });
-    const familyHeatmap = buildFamilyGoalHeatmapDays(
-      familyGoal,
-      familyRoom,
-      todayKey,
-      heatmapRange,
-      { isEn, dailyLogs }
-    );
+    const periodProgressReadout = isCumulative
+      ? formatGoalProgressWithPeriod({
+          logged: famStatus.periodLogged,
+          target: famStatus.periodTarget,
+          unit: unitLabel,
+          periodKind: 'cumulative',
+          isEn,
+          spacedSlash: true,
+          includePercent: true,
+        })
+      : formatFamilyGoalProgressLabel(familyGoal, todayKey, isEn, {
+          spacedSlash: true,
+          includePercent: true,
+        });
+    const isWeeklyFamilyGoal = famStatus.periodKind === 'week';
+    const familyHeatmap = !isWeeklyFamilyGoal
+      ? buildFamilyGoalHeatmapDays(familyGoal, familyRoom, todayKey, heatmapRange, {
+          isEn,
+          dailyLogs,
+        })
+      : null;
+    const familyWeeklyHeatmap = isWeeklyFamilyGoal
+      ? buildFamilyGoalWeeklyHeatmap(familyGoal, familyRoom, todayKey, heatmapRange, {
+          isEn,
+          dailyLogs,
+        })
+      : null;
+
+    const canManage = canManageFamilyGoal(familyGoal, familyRoom, currentFamilyUid);
+    const allChangeRequests: FamilyGoalChangeRequest[] = Array.isArray(familyGoal.changeRequests)
+      ? familyGoal.changeRequests
+      : [];
+    const pendingRequests = allChangeRequests.filter((r) => r.status === 'pending');
+    const visibleRequests = canManage
+      ? [
+          ...pendingRequests,
+          ...allChangeRequests.filter((r) => r.status !== 'pending').slice(0, 2),
+        ]
+      : allChangeRequests
+          .filter((r) => r.requestedByUid === currentFamilyUid || r.status === 'pending')
+          .slice(0, 3);
+
+    const openFamilyForm = (mode: 'edit' | 'request') => {
+      const currentMode: GoalTrackingMode =
+        familyGoal.trackingMode === 'periodic' ? 'periodic' : 'cumulative';
+      setFamEditTitle(familyGoal.title || '');
+      setFamEditDimension(familyGoal.dimension || 'relationships');
+      setFamEditMode(currentMode);
+      setFamEditFreq(familyGoal.frequency || 'weekly');
+      const initTarget =
+        currentMode === 'periodic'
+          ? Math.max(1, Number(familyGoal.periodTarget ?? familyGoal.dailyStepHint) || 1)
+          : Math.max(1, Number(familyGoal.targetTotal) || 1);
+      setFamEditTarget(String(initTarget));
+      setFamEditUnit(familyGoal.unit || (isEn ? 'times' : 'ครั้ง'));
+      setFamEditTargetDate(familyGoal.targetDate || '');
+      setFamRequestReason('');
+      setConfirmDeleteFamily(false);
+      setFamilyPanelMode((prev) => (prev === mode ? 'none' : mode));
+    };
+
+    const buildFamilyEditPatch = (): FamilyGoalEditPatch => {
+      const parsedTarget = Math.max(1, Math.round(Number(famEditTarget) || 1));
+      const cleanUnit = famEditUnit.trim() || unitLabel;
+      const cleanTitle = famEditTitle.trim() || familyGoal.title;
+      return {
+        title: cleanTitle,
+        dimension: famEditDimension,
+        trackingMode: famEditMode,
+        ...(famEditMode === 'periodic'
+          ? {
+              frequency: famEditFreq,
+              periodTarget: parsedTarget,
+              targetTotal: Math.max(
+                parsedTarget,
+                famEditFreq === 'daily'
+                  ? parsedTarget * 30
+                  : famEditFreq === 'weekly'
+                  ? parsedTarget * 4
+                  : parsedTarget
+              ),
+            }
+          : {
+              frequency: undefined,
+              periodTarget: undefined,
+              targetTotal: parsedTarget,
+            }),
+        unit: cleanUnit,
+        ...(famEditTargetDate ? { targetDate: famEditTargetDate } : {}),
+      };
+    };
+
+    const prevFamMode: GoalTrackingMode =
+      familyGoal.trackingMode === 'periodic' ? 'periodic' : 'cumulative';
+    const prevFamTargetNum =
+      prevFamMode === 'periodic'
+        ? Math.max(1, Number(familyGoal.periodTarget ?? familyGoal.dailyStepHint) || 1)
+        : Math.max(1, Number(familyGoal.targetTotal) || 1);
+    const parsedEditTargetNum = Math.max(1, Math.round(Number(famEditTarget) || 1));
+    const hasFamTargetOrFreqChange =
+      famEditMode !== prevFamMode ||
+      (famEditMode === 'periodic' && famEditFreq !== (familyGoal.frequency || 'weekly')) ||
+      parsedEditTargetNum !== prevFamTargetNum;
+
+    const handleSaveFamilyEdit = async (e: React.FormEvent) => {
+      e.preventDefault();
+      if (!onUpdateFamilyGoal || famActionBusy) return;
+      setFamActionBusy(true);
+      try {
+        await onUpdateFamilyGoal(familyGoal.id, buildFamilyEditPatch());
+        setFamilyPanelMode('none');
+        setFeedback(
+          isEn
+            ? 'Updated family goal — past completed days stay preserved.'
+            : 'บันทึกเป้าหมายครอบครัวแล้ว (สถิติวันที่ทำครบในอดีตยังคงอยู่เหมือนเดิม)'
+        );
+        setTimeout(() => setFeedback(''), 4000);
+      } finally {
+        setFamActionBusy(false);
+      }
+    };
+
+    const handleSubmitChangeRequest = async (e: React.FormEvent) => {
+      e.preventDefault();
+      if (!onSubmitFamilyGoalChangeRequest || famActionBusy) return;
+      setFamActionBusy(true);
+      try {
+        await onSubmitFamilyGoalChangeRequest(familyGoal.id, {
+          reason: famRequestReason.trim(),
+          proposedPatch: buildFamilyEditPatch(),
+        });
+        setFamilyPanelMode('none');
+        setFamRequestReason('');
+        setFeedback(
+          isEn
+            ? 'Your adjustment request has been sent to the room owner.'
+            : 'ส่งคำขอปรับเป้าหมายให้เจ้าของบ้านเรียบร้อยแล้ว'
+        );
+        setTimeout(() => setFeedback(''), 4000);
+      } finally {
+        setFamActionBusy(false);
+      }
+    };
+
+    const handleResolveRequest = async (
+      requestId: string,
+      decision: 'approved' | 'rejected'
+    ) => {
+      if (!onResolveFamilyGoalChangeRequest || famActionBusy) return;
+      setFamActionBusy(true);
+      try {
+        await onResolveFamilyGoalChangeRequest(familyGoal.id, requestId, decision);
+        setFeedback(
+          decision === 'approved'
+            ? isEn
+              ? 'Approved & applied changes to this family goal.'
+              : 'อนุมัติและอัปเดตเป้าหมายครอบครัวแล้ว'
+            : isEn
+            ? 'Declined adjustment request.'
+            : 'ปฏิเสธคำขอปรับเป้าหมายแล้ว'
+        );
+        setTimeout(() => setFeedback(''), 4000);
+      } finally {
+        setFamActionBusy(false);
+      }
+    };
+
+    const formatCadenceLabel = (
+      mode?: GoalTrackingMode,
+      freq?: FamilyGoalFrequency
+    ): string => {
+      if (mode !== 'periodic') return isEn ? 'Cumulative' : 'สะสมรวม';
+      if (freq === 'daily') return isEn ? 'Daily' : 'รายวัน';
+      if (freq === 'monthly') return isEn ? 'Monthly' : 'รายเดือน';
+      return isEn ? 'Weekly' : 'รายสัปดาห์';
+    };
 
     const handleFamilyLog = (delta: number) => {
       if (!Number.isFinite(delta) || delta === 0 || !onLogFamilyProgress) return;
@@ -184,7 +412,7 @@ export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({
           <div className="sm:hidden w-10 h-1.5 bg-black/15 dark:bg-white/20 rounded-full mx-auto mt-3" />
 
           {/* Header */}
-          <div className="px-5 pt-4 pb-3 border-b border-black/8 dark:border-white/10 space-y-1.5 shrink-0">
+          <div className="px-5 pt-4 pb-3 border-b border-black/8 dark:border-white/10 space-y-2 shrink-0">
             <div className="flex items-center justify-between gap-2">
               <div className="flex-1 min-w-0 text-xs text-[#5E6B63] dark:text-[#98A69D] flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
                 <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-amber-500/15 text-[#9C5410] dark:text-[#F2C078] font-semibold whitespace-nowrap">
@@ -209,14 +437,64 @@ export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({
                 )}
               </div>
 
-              <button
-                type="button"
-                onClick={onClose}
-                aria-label={isEn ? 'Close goal details' : 'ปิดรายละเอียดเป้าหมาย'}
-                className="min-h-[38px] min-w-[38px] rounded-xl flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/10 shrink-0"
-              >
-                <X className="w-5 h-5" />
-              </button>
+              <div className="flex items-center gap-1 shrink-0">
+                {canManage && onUpdateFamilyGoal && (
+                  <button
+                    type="button"
+                    onClick={() => openFamilyForm('edit')}
+                    aria-label={isEn ? 'Edit family goal' : 'แก้ไขเป้าหมายครอบครัว'}
+                    title={isEn ? 'Edit' : 'แก้ไข'}
+                    className={`min-h-[36px] px-2.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer ${
+                      familyPanelMode === 'edit'
+                        ? 'bg-[#D27D2C] text-white'
+                        : 'bg-amber-500/12 text-[#9C5410] dark:text-[#F2C078] hover:bg-amber-500/20'
+                    }`}
+                  >
+                    <Pencil className="w-3.5 h-3.5 shrink-0" />
+                    <span>{isEn ? 'Edit' : 'แก้ไข'}</span>
+                  </button>
+                )}
+                {canManage && onDeleteFamilyGoal && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFamilyPanelMode('none');
+                      setConfirmDeleteFamily((prev) => !prev);
+                    }}
+                    aria-label={isEn ? 'Delete family goal' : 'ลบเป้าหมายครอบครัว'}
+                    title={isEn ? 'Delete' : 'ลบ'}
+                    className={`min-h-[36px] min-w-[36px] rounded-xl inline-flex items-center justify-center transition-colors cursor-pointer ${
+                      confirmDeleteFamily
+                        ? 'bg-rose-600 text-white'
+                        : 'text-[#5E6B63] dark:text-[#98A69D] hover:bg-rose-500/12 hover:text-rose-600 dark:hover:text-rose-400'
+                    }`}
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                )}
+                {!canManage && onSubmitFamilyGoalChangeRequest && (
+                  <button
+                    type="button"
+                    onClick={() => openFamilyForm('request')}
+                    className={`min-h-[36px] px-2.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap ${
+                      familyPanelMode === 'request'
+                        ? 'bg-[#D27D2C] text-white'
+                        : 'bg-amber-500/12 text-[#9C5410] dark:text-[#F2C078] hover:bg-amber-500/20'
+                    }`}
+                  >
+                    <MessageSquarePlus className="w-3.5 h-3.5 shrink-0" />
+                    <span>{isEn ? 'Request edit' : 'ขอปรับเป้าหมาย'}</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={onClose}
+                  aria-label={isEn ? 'Close goal details' : 'ปิดรายละเอียดเป้าหมาย'}
+                  className="min-h-[36px] min-w-[36px] rounded-xl flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/10 shrink-0"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
             </div>
 
             <div className="flex items-start gap-2.5 min-w-0">
@@ -230,11 +508,19 @@ export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({
                 <h2 id="goal-detail-title" className="text-lg font-semibold leading-snug break-words">
                   {familyGoal.title}
                 </h2>
-                {familyRoom && (
-                  <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
-                    {familyRoom.roomName}
-                  </div>
-                )}
+                <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] flex flex-wrap items-center gap-x-1.5">
+                  {familyRoom && <span>{familyRoom.roomName}</span>}
+                  {familyGoal.createdByName && (
+                    <>
+                      {familyRoom && <span aria-hidden="true">·</span>}
+                      <span>
+                        {isEn
+                          ? `Created by ${familyGoal.createdByName}`
+                          : `สร้างโดย ${familyGoal.createdByName}`}
+                      </span>
+                    </>
+                  )}
+                </div>
               </div>
             </div>
           </div>
@@ -244,6 +530,360 @@ export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({
             {feedback && (
               <div className="rounded-2xl bg-[#2F6B4F]/10 border border-[#2F6B4F]/20 px-3.5 py-2.5 text-xs font-medium text-[#2F6B4F] dark:text-[#7AC49D]">
                 {feedback}
+              </div>
+            )}
+
+            {/* Inline Delete Confirmation (Owner / Creator only) */}
+            {canManage && confirmDeleteFamily && onDeleteFamilyGoal && (
+              <div className="rounded-2xl border border-rose-500/30 bg-rose-50/80 dark:bg-rose-950/25 p-3.5 space-y-2.5">
+                <div className="text-xs font-semibold text-rose-800 dark:text-rose-200 leading-snug">
+                  {isEn
+                    ? `Delete "${familyGoal.title}" from your family space? This cannot be undone.`
+                    : `ต้องการลบเป้าหมายครอบครัว "${familyGoal.title}" ใช่ไหม? (ไม่สามารถย้อนกลับได้)`}
+                </div>
+                <div className="flex items-center justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDeleteFamily(false)}
+                    className="min-h-[36px] px-3 rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-white/5 text-xs font-semibold text-[#425249] dark:text-[#C5D1CA]"
+                  >
+                    {isEn ? 'Cancel' : 'ยกเลิก'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={famActionBusy}
+                    onClick={async () => {
+                      setFamActionBusy(true);
+                      try {
+                        await onDeleteFamilyGoal(familyGoal.id);
+                      } finally {
+                        setFamActionBusy(false);
+                      }
+                    }}
+                    className="min-h-[36px] px-3.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold disabled:opacity-50"
+                  >
+                    {isEn ? 'Confirm Delete' : 'ยืนยันลบเป้าหมาย'}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Inline Edit Form (Owner / Creator) OR Request Adjustment Form (Other Member) */}
+            {(familyPanelMode === 'edit' || familyPanelMode === 'request') && (
+              <form
+                onSubmit={
+                  familyPanelMode === 'edit' ? handleSaveFamilyEdit : handleSubmitChangeRequest
+                }
+                className="rounded-2xl border border-amber-500/30 bg-[#FFFBF4] dark:bg-[#1E1A14] p-4 space-y-3"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="text-sm font-bold text-[#9C5410] dark:text-[#F2C078]">
+                    {familyPanelMode === 'edit'
+                      ? isEn
+                        ? 'Edit Family Goal'
+                        : 'แก้ไขเป้าหมายครอบครัว'
+                      : isEn
+                      ? 'Request Goal Adjustment'
+                      : 'ขอปรับรายละเอียดเป้าหมาย'}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setFamilyPanelMode('none')}
+                    className="text-xs font-medium text-[#5E6B63] dark:text-[#98A69D] hover:underline"
+                  >
+                    {isEn ? 'Cancel' : 'ยกเลิก'}
+                  </button>
+                </div>
+
+                {/* Title */}
+                <div className="space-y-1">
+                  <label className="text-[11px] font-semibold text-[#5E6B63] dark:text-[#98A69D]">
+                    {isEn ? 'Goal Title' : 'ชื่อเป้าหมาย'}
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    maxLength={100}
+                    value={famEditTitle}
+                    onChange={(e) => setFamEditTitle(e.target.value)}
+                    className="w-full min-w-0 min-h-[40px] px-3 rounded-xl bg-white dark:bg-[#17211C] border border-black/12 dark:border-white/15 text-sm focus:outline-none focus:ring-2 focus:ring-[#D27D2C]"
+                  />
+                </div>
+
+                {/* Category / Dimension */}
+                <div className="space-y-1">
+                  <label className="text-[11px] font-semibold text-[#5E6B63] dark:text-[#98A69D]">
+                    {isEn ? 'Category' : 'หมวดหมู่'}
+                  </label>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+                    {DIMENSIONS.map((d) => {
+                      const active = famEditDimension === d.id;
+                      return (
+                        <button
+                          key={d.id}
+                          type="button"
+                          onClick={() => setFamEditDimension(d.id)}
+                          className={`min-h-[36px] px-2.5 py-1.5 rounded-xl border text-xs font-semibold transition-colors text-left truncate ${
+                            active
+                              ? 'bg-[#D27D2C] text-white border-[#D27D2C]'
+                              : 'bg-white dark:bg-[#17211C] border-black/10 dark:border-white/12 text-[#1A2620] dark:text-[#EDF2EE]'
+                          }`}
+                        >
+                          {isEn ? d.labelEn : d.labelTh}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Frequency / Tracking Mode */}
+                <div className="space-y-1">
+                  <label className="text-[11px] font-semibold text-[#5E6B63] dark:text-[#98A69D]">
+                    {isEn ? 'Frequency' : 'ความถี่'}
+                  </label>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                    {(
+                      [
+                        { id: 'daily', mode: 'periodic', freq: 'daily', th: 'รายวัน', en: 'Daily' },
+                        { id: 'weekly', mode: 'periodic', freq: 'weekly', th: 'รายสัปดาห์', en: 'Weekly' },
+                        { id: 'monthly', mode: 'periodic', freq: 'monthly', th: 'รายเดือน', en: 'Monthly' },
+                        { id: 'cumulative', mode: 'cumulative', freq: undefined, th: 'สะสมรวม', en: 'Total' },
+                      ] as const
+                    ).map((opt) => {
+                      const active =
+                        opt.mode === 'cumulative'
+                          ? famEditMode === 'cumulative'
+                          : famEditMode === 'periodic' && famEditFreq === opt.freq;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => {
+                            setFamEditMode(opt.mode);
+                            if (opt.freq) setFamEditFreq(opt.freq);
+                          }}
+                          className={`min-h-[36px] px-2 py-1.5 rounded-xl border text-xs font-semibold transition-colors ${
+                            active
+                              ? 'bg-[#2F6B4F] text-white border-[#2F6B4F]'
+                              : 'bg-white dark:bg-[#17211C] border-black/10 dark:border-white/12 text-[#1A2620] dark:text-[#EDF2EE]'
+                          }`}
+                        >
+                          {isEn ? opt.en : opt.th}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Target Amount + Unit */}
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="space-y-1 min-w-0">
+                    <label className="text-[11px] font-semibold text-[#5E6B63] dark:text-[#98A69D]">
+                      {famEditMode === 'cumulative'
+                        ? isEn
+                          ? 'Total Target'
+                          : 'เป้าหมายรวม'
+                        : isEn
+                        ? 'Target / Cycle'
+                        : 'จำนวนต่อรอบ'}
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      step={1}
+                      required
+                      value={famEditTarget}
+                      onChange={(e) => setFamEditTarget(e.target.value)}
+                      className="w-full min-w-0 min-h-[40px] px-3 rounded-xl bg-white dark:bg-[#17211C] border border-black/12 dark:border-white/15 text-sm font-mono-num focus:outline-none focus:ring-2 focus:ring-[#D27D2C]"
+                    />
+                  </div>
+                  <div className="space-y-1 min-w-0">
+                    <label className="text-[11px] font-semibold text-[#5E6B63] dark:text-[#98A69D]">
+                      {isEn ? 'Unit' : 'หน่วยนับ'}
+                    </label>
+                    <input
+                      type="text"
+                      maxLength={24}
+                      value={famEditUnit}
+                      onChange={(e) => setFamEditUnit(e.target.value)}
+                      className="w-full min-w-0 min-h-[40px] px-3 rounded-xl bg-white dark:bg-[#17211C] border border-black/12 dark:border-white/15 text-sm focus:outline-none focus:ring-2 focus:ring-[#D27D2C]"
+                    />
+                  </div>
+                </div>
+
+                {/* Due Date */}
+                <div className="space-y-1">
+                  <label className="text-[11px] font-semibold text-[#5E6B63] dark:text-[#98A69D]">
+                    {isEn ? 'Due Date' : 'วันครบกำหนด'}
+                  </label>
+                  <input
+                    type="date"
+                    value={famEditTargetDate}
+                    onChange={(e) => setFamEditTargetDate(e.target.value)}
+                    className="w-full min-w-0 min-h-[40px] px-3 rounded-xl bg-white dark:bg-[#17211C] border border-black/12 dark:border-white/15 text-sm font-mono-num focus:outline-none focus:ring-2 focus:ring-[#D27D2C]"
+                  />
+                </div>
+
+                {/* Reason field (Request mode only) */}
+                {familyPanelMode === 'request' && (
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-semibold text-[#5E6B63] dark:text-[#98A69D]">
+                      {isEn ? 'Short reason for request' : 'เหตุผลสั้นๆ ที่ขอปรับ'}
+                    </label>
+                    <textarea
+                      rows={2}
+                      required
+                      maxLength={240}
+                      value={famRequestReason}
+                      onChange={(e) => setFamRequestReason(e.target.value)}
+                      placeholder={
+                        isEn
+                          ? 'e.g. Busy week — let us adjust to 3 times/week'
+                          : 'เช่น ช่วงนี้งานยุ่ง ขอปรับเป็นสัปดาห์ละ 3 ครั้ง'
+                      }
+                      className="w-full min-w-0 px-3 py-2 rounded-xl bg-white dark:bg-[#17211C] border border-black/12 dark:border-white/15 text-xs focus:outline-none focus:ring-2 focus:ring-[#D27D2C]"
+                    />
+                  </div>
+                )}
+
+                {familyPanelMode === 'edit' && hasFamTargetOrFreqChange && (
+                  <div className="text-[11px] text-[#2F6B4F] dark:text-[#86D1A9] bg-[#EEF6F0] dark:bg-[#14261C] border border-[#2F6B4F]/20 rounded-xl px-3 py-2 leading-snug">
+                    {isEn
+                      ? 'Applies from today onward — past completed days stay preserved.'
+                      : 'เริ่มใช้เป้าหมายใหม่ตั้งแต่วันนี้เป็นต้นไป สถิติวันที่ทำครบในอดีตจะยังคงอยู่เหมือนเดิม'}
+                  </div>
+                )}
+
+                <div className="flex items-center justify-end gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setFamilyPanelMode('none')}
+                    className="min-h-[38px] px-3.5 rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-white/5 text-xs font-semibold text-[#425249] dark:text-[#C5D1CA]"
+                  >
+                    {isEn ? 'Cancel' : 'ยกเลิก'}
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={famActionBusy}
+                    className="min-h-[38px] px-4 rounded-xl bg-[#D27D2C] hover:bg-[#BC6B1F] text-white text-xs font-bold disabled:opacity-50"
+                  >
+                    {familyPanelMode === 'edit'
+                      ? isEn
+                        ? 'Save Changes'
+                        : 'บันทึกการแก้ไข'
+                      : isEn
+                      ? 'Send Request'
+                      : 'ส่งคำขอปรับเป้าหมาย'}
+                  </button>
+                </div>
+              </form>
+            )}
+
+            {/* Pending / Recent Member Change Requests */}
+            {visibleRequests.length > 0 && (
+              <div className="rounded-2xl border border-amber-500/25 bg-[#FFFBF4] dark:bg-[#1E1A14] p-3.5 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-[#9C5410] dark:text-[#F2C078]">
+                    {isEn
+                      ? `Adjustment Requests (${pendingRequests.length} pending)`
+                      : `คำขอปรับเป้าหมาย (${pendingRequests.length} รายการรออนุมัติ)`}
+                  </span>
+                </div>
+                <div className="space-y-2">
+                  {visibleRequests.map((req) => {
+                    const patch = req.proposedPatch || {};
+                    const proposedTargetVal =
+                      patch.trackingMode === 'periodic'
+                        ? patch.periodTarget ?? patch.targetTotal
+                        : patch.targetTotal ?? patch.periodTarget;
+                    const proposedUnit = patch.unit || unitLabel;
+                    const proposedDim = patch.dimension ? DIMENSION_MAP[patch.dimension] : null;
+                    return (
+                      <div
+                        key={req.id}
+                        className="rounded-xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 p-3 space-y-2"
+                      >
+                        <div className="flex items-center justify-between gap-2 text-[11px]">
+                          <span className="font-semibold text-[#1A2620] dark:text-[#EDF2EE] truncate">
+                            {req.requestedByName}
+                          </span>
+                          <span
+                            className={`px-2 py-0.5 rounded-md font-semibold shrink-0 ${
+                              req.status === 'pending'
+                                ? 'bg-amber-500/15 text-[#9C5410] dark:text-[#F2C078]'
+                                : req.status === 'approved'
+                                ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                                : 'bg-rose-500/15 text-rose-700 dark:text-rose-300'
+                            }`}
+                          >
+                            {req.status === 'pending'
+                              ? isEn
+                                ? 'Pending'
+                                : 'รออนุมัติ'
+                              : req.status === 'approved'
+                              ? isEn
+                                ? 'Approved'
+                                : 'อนุมัติแล้ว'
+                              : isEn
+                              ? 'Declined'
+                              : 'ปฏิเสธแล้ว'}
+                          </span>
+                        </div>
+                        <p className="text-xs text-[#425249] dark:text-[#C5D1CA] leading-snug break-words">
+                          “{req.reason}”
+                        </p>
+                        <div className="flex flex-wrap gap-1.5 text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
+                          {patch.title && patch.title !== familyGoal.title && (
+                            <span className="px-2 py-0.5 rounded-md bg-black/5 dark:bg-white/8">
+                              {isEn ? 'Title:' : 'ชื่อ:'} {patch.title}
+                            </span>
+                          )}
+                          {proposedDim && patch.dimension !== familyGoal.dimension && (
+                            <span className="px-2 py-0.5 rounded-md bg-black/5 dark:bg-white/8">
+                              {isEn ? proposedDim.labelEn : proposedDim.labelTh}
+                            </span>
+                          )}
+                          {patch.trackingMode && (
+                            <span className="px-2 py-0.5 rounded-md bg-black/5 dark:bg-white/8">
+                              {formatCadenceLabel(patch.trackingMode, patch.frequency)}
+                            </span>
+                          )}
+                          {proposedTargetVal !== undefined && (
+                            <span className="px-2 py-0.5 rounded-md bg-black/5 dark:bg-white/8 font-mono-num">
+                              {isEn ? 'Target:' : 'เป้า:'}{' '}
+                              {proposedTargetVal.toLocaleString(locale)} {proposedUnit}
+                            </span>
+                          )}
+                          {patch.targetDate && patch.targetDate !== familyGoal.targetDate && (
+                            <span className="px-2 py-0.5 rounded-md bg-black/5 dark:bg-white/8 font-mono-num">
+                              {isEn ? 'Due:' : 'ครบกำหนด:'} {patch.targetDate}
+                            </span>
+                          )}
+                        </div>
+                        {req.status === 'pending' && canManage && onResolveFamilyGoalChangeRequest && (
+                          <div className="flex items-center justify-end gap-2 pt-1">
+                            <button
+                              type="button"
+                              disabled={famActionBusy}
+                              onClick={() => void handleResolveRequest(req.id, 'rejected')}
+                              className="min-h-[34px] px-3 rounded-xl border border-rose-500/30 text-rose-700 dark:text-rose-300 hover:bg-rose-500/10 text-xs font-semibold disabled:opacity-50"
+                            >
+                              {isEn ? 'Decline' : 'ปฏิเสธ'}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={famActionBusy}
+                              onClick={() => void handleResolveRequest(req.id, 'approved')}
+                              className="min-h-[34px] px-3.5 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs font-bold disabled:opacity-50"
+                            >
+                              {isEn ? 'Approve' : 'อนุมัติ'}
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
             )}
 
@@ -269,7 +909,7 @@ export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({
               )}
             </div>
 
-            {/* Member-Colored 14/28-Day Family Heatmap */}
+            {/* Member-Colored 14/28-Day (or Weekly Bar) Family Heatmap */}
             <div className="rounded-2xl border border-black/8 dark:border-white/10 bg-[#FAF8F4] dark:bg-white/[0.03] p-3.5 space-y-2.5">
               <div className="flex items-center justify-between gap-2">
                 <div className="min-w-0">
@@ -277,8 +917,15 @@ export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({
                     {isEn ? 'Family Activity Heatmap' : 'ตารางความสม่ำเสมอทั้งบ้าน'}
                   </div>
                   <div className="text-[11px] font-mono-num text-[#5E6B63] dark:text-[#98A69D]">
-                    {familyHeatmap.doneDays}/{familyHeatmap.activeDays}{' '}
-                    {isEn ? 'active days' : 'วันในช่วงเป้าหมาย'}
+                    {familyWeeklyHeatmap
+                      ? `${familyWeeklyHeatmap.doneWeeks}/${familyWeeklyHeatmap.activeWeeks} ${
+                          isEn ? 'wks' : 'สัปดาห์'
+                        }`
+                      : familyHeatmap
+                      ? `${familyHeatmap.doneDays}/${familyHeatmap.activeDays} ${
+                          isEn ? 'active days' : 'วันในช่วงเป้าหมาย'
+                        }`
+                      : ''}
                   </div>
                 </div>
                 <div
@@ -302,21 +949,36 @@ export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({
                   ))}
                 </div>
               </div>
-              <GoalHeatmapGrid
-                variant="family"
-                heatmap={familyHeatmap}
-                unit={unitLabel}
-                rangeDays={heatmapRange}
-                language={language}
-                showFooter
-                showMemberLegend
-                compact
-              />
+              {familyWeeklyHeatmap ? (
+                <GoalHeatmapGrid
+                  variant="family-weekly"
+                  weeklyHeatmap={familyWeeklyHeatmap}
+                  unit={unitLabel}
+                  rangeDays={heatmapRange}
+                  language={language}
+                  showFooter
+                  showMemberLegend
+                  compact
+                />
+              ) : (
+                familyHeatmap && (
+                  <GoalHeatmapGrid
+                    variant="family"
+                    heatmap={familyHeatmap}
+                    unit={unitLabel}
+                    rangeDays={heatmapRange}
+                    language={language}
+                    showFooter
+                    showMemberLegend
+                    compact
+                  />
+                )
+              )}
             </div>
 
             {/* Log Family Progress */}
             {onLogFamilyProgress && (
-              <div className="rounded-2xl border border-black/10 dark:border-white/12 p-4 space-y-3">
+              <div className="rounded-2xl border border-black/10 dark:border-white/12 p-4 space-y-3 overflow-hidden">
                 <div className="flex items-center justify-between gap-2">
                   <div className="min-w-0">
                     <span className="text-sm font-semibold">
@@ -327,7 +989,7 @@ export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({
                       {periodProgressReadout}
                     </div>
                   </div>
-                  <span className="text-sm font-mono-num font-semibold text-[#D27D2C] dark:text-[#F2B472]">
+                  <span className="text-sm font-mono-num font-semibold text-[#D27D2C] dark:text-[#F2B472] shrink-0">
                     {famStatus.progressPct}%
                   </span>
                 </div>
@@ -356,7 +1018,7 @@ export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({
                     handleFamilyLog(val);
                     setCustomAmount('');
                   }}
-                  className="flex items-center gap-2"
+                  className="flex items-center gap-2 min-w-0"
                 >
                   <input
                     type="number"
@@ -366,7 +1028,7 @@ export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({
                     placeholder={
                       isEn ? `Custom amount (${unitLabel})` : `ระบุจำนวนเอง (${unitLabel})`
                     }
-                    className="flex-1 min-h-[42px] px-3.5 rounded-xl bg-[#FAF8F4] dark:bg-white/5 border border-black/10 dark:border-white/12 text-sm font-mono-num focus:outline-none focus:ring-2 focus:ring-[#D27D2C]"
+                    className="min-w-0 w-full flex-1 min-h-[42px] px-3.5 rounded-xl bg-[#FAF8F4] dark:bg-white/5 border border-black/10 dark:border-white/12 text-sm font-mono-num focus:outline-none focus:ring-2 focus:ring-[#D27D2C]"
                   />
                   <button
                     type="submit"
@@ -717,14 +1379,15 @@ export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({
             </div>
           </div>
 
-          {/* Shared 14/28-Day Routine Heatmap */}
+          {/* Shared 14/28-Day (or Weekly Bar) Routine Heatmap */}
           {(() => {
-            const personalHeatmap = buildGoalHeatmapDays(
-              goal,
-              effectiveDailyLogs,
-              todayKey,
-              heatmapRange
-            );
+            const isWeeklyGoal = targetSpec.periodKind === 'week';
+            const personalWeeklyHeatmap = isWeeklyGoal
+              ? buildPersonalGoalWeeklyHeatmap(goal, effectiveDailyLogs, todayKey, heatmapRange)
+              : null;
+            const personalHeatmap = !isWeeklyGoal
+              ? buildGoalHeatmapDays(goal, effectiveDailyLogs, todayKey, heatmapRange)
+              : null;
             return (
               <div className="rounded-2xl border border-black/8 dark:border-white/10 bg-[#FAF8F4] dark:bg-white/[0.03] p-3.5 space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
@@ -733,8 +1396,15 @@ export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({
                       {isEn ? 'Routine Heatmap' : 'ตารางความสม่ำเสมอ'}
                     </div>
                     <div className="text-[11px] font-mono-num text-[#5E6B63] dark:text-[#98A69D]">
-                      {personalHeatmap.doneDays}/{personalHeatmap.activeDays}{' '}
-                      {isEn ? 'active days' : 'วันในช่วงเป้าหมาย'}
+                      {personalWeeklyHeatmap
+                        ? `${personalWeeklyHeatmap.doneWeeks}/${personalWeeklyHeatmap.activeWeeks} ${
+                            isEn ? 'wks' : 'สัปดาห์'
+                          }`
+                        : personalHeatmap
+                        ? `${personalHeatmap.doneDays}/${personalHeatmap.activeDays} ${
+                            isEn ? 'active days' : 'วันในช่วงเป้าหมาย'
+                          }`
+                        : ''}
                     </div>
                   </div>
                   <div
@@ -758,15 +1428,30 @@ export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({
                     ))}
                   </div>
                 </div>
-                <GoalHeatmapGrid
-                  variant="personal"
-                  heatmap={personalHeatmap}
-                  accentHex={goalAccentHex}
-                  rangeDays={heatmapRange}
-                  language={language}
-                  showFooter
-                  compact
-                />
+                {personalWeeklyHeatmap ? (
+                  <GoalHeatmapGrid
+                    variant="personal-weekly"
+                    weeklyHeatmap={personalWeeklyHeatmap}
+                    accentHex={goalAccentHex}
+                    unit={getGoalDisplayUnit(goal)}
+                    rangeDays={heatmapRange}
+                    language={language}
+                    showFooter
+                    compact
+                  />
+                ) : (
+                  personalHeatmap && (
+                    <GoalHeatmapGrid
+                      variant="personal"
+                      heatmap={personalHeatmap}
+                      accentHex={goalAccentHex}
+                      rangeDays={heatmapRange}
+                      language={language}
+                      showFooter
+                      compact
+                    />
+                  )
+                )}
               </div>
             );
           })()}

@@ -64,14 +64,22 @@ import {
   getGoalDisplayUnit,
   getGoalTargetSpec,
   isActivePersonalGoal,
+  isGoalDayCompletedHistorically,
+  resolveGoalTargetForDate,
   sortFamilyGoalsByPriority,
   sortGoalsByPriority,
 } from '../utils/goalPeriod';
-import { buildGoalHeatmapDays, resolveGoalAccentColor } from '../utils/goalAppearance';
+import {
+  buildGoalHeatmapDays,
+  buildPersonalGoalWeeklyHeatmap,
+  resolveGoalAccentColor,
+} from '../utils/goalAppearance';
 import {
   buildFamilyGoalHeatmapDays,
+  buildFamilyGoalWeeklyHeatmap,
   buildFamilyHeatmapCellBackground,
   formatFamilyHeatmapCellTooltip,
+  isFamilyGoalDayCompletedHistorically,
 } from '../utils/familyMemberColors';
 import { GoalHeatmapGrid } from './GoalHeatmapGrid';
 import { FamilyStackedProgressBar } from './FamilyStackedProgressBar';
@@ -819,13 +827,14 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
     if (!selectedGoal) {
       return {
         isDailyPeriodic: true,
+        isWeeklyPeriodic: false,
         targetPerDay: 1,
         targetSummaryText: '',
         currentPeriodProgressText: '',
         unitLabel: 'ครั้ง',
         activeDaysInRange: dateKeys.length,
         allDaysMap: new Map<string, number>(),
-        rowsInRange: [] as Array<{ date: string; amount: number; metTarget: boolean }>,
+        rowsInRange: [] as Array<{ date: string; amount: number; dayTarget: number; metTarget: boolean }>,
         totalLogged: 0,
         avgPerLoggedDay: 0,
         loggedDaysCount: 0,
@@ -886,11 +895,21 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
 
     const rowsInRange = Array.from(allDaysMap.entries())
       .filter(([dk]) => dk >= startKey && dk <= endKey)
-      .map(([date, amount]) => ({
-        date,
-        amount,
-        metTarget: isDailyPeriodic ? amount >= targetPerDay : amount > 0,
-      }))
+      .map(([date, amount]) => {
+        const resolved = resolveGoalTargetForDate(selectedGoal, state.dailyLogs, date, todayKey);
+        return {
+          date,
+          amount,
+          dayTarget: resolved.dailyTarget,
+          metTarget: isGoalDayCompletedHistorically(
+            selectedGoal,
+            state.dailyLogs,
+            date,
+            todayKey,
+            amount
+          ),
+        };
+      })
       .sort((a, b) => b.date.localeCompare(a.date));
 
     const totalLogged = rowsInRange.reduce((s, r) => s + r.amount, 0);
@@ -910,12 +929,15 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
         date: dk,
         axisLabel: formatAxisDate(dk, isEn),
         amount,
-        metTarget: isDailyPeriodic ? amount >= targetPerDay && amount > 0 : amount > 0,
+        metTarget:
+          amount > 0 &&
+          isGoalDayCompletedHistorically(selectedGoal, state.dailyLogs, dk, todayKey, amount),
       };
     });
 
     return {
       isDailyPeriodic,
+      isWeeklyPeriodic: targetSpec.periodKind === 'week',
       targetPerDay,
       targetSummaryText,
       currentPeriodProgressText,
@@ -946,6 +968,7 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
       isEn
     );
     const targetSummaryText = isEn ? famStatus.frequencyBadgeEn : famStatus.frequencyBadgeTh;
+    const isWeeklyPeriodic = famStatus.periodKind === 'week';
     const heatmap = buildFamilyGoalHeatmapDays(
       selectedFamilyGoal,
       familyRoom,
@@ -953,6 +976,12 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
       goalHeatmapRange,
       { isEn, dailyLogs: state.dailyLogs }
     );
+    const weeklyHeatmap = isWeeklyPeriodic
+      ? buildFamilyGoalWeeklyHeatmap(selectedFamilyGoal, familyRoom, todayKey, goalHeatmapRange, {
+          isEn,
+          dailyLogs: state.dailyLogs,
+        })
+      : null;
     const heatmap28 =
       goalHeatmapRange === 28
         ? heatmap
@@ -998,7 +1027,12 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
       .map(([date, amount]) => ({
         date,
         amount,
-        metTarget: isDailyPeriodic ? amount >= targetPerDay : amount > 0,
+        metTarget: isFamilyGoalDayCompletedHistorically(
+          selectedFamilyGoal,
+          date,
+          todayKey,
+          amount
+        ),
         contributors: cellByDate.get(date)?.contributors || [],
       }))
       .sort((a, b) => b.date.localeCompare(a.date));
@@ -1017,17 +1051,21 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
         date: dk,
         axisLabel: formatAxisDate(dk, isEn),
         amount,
-        metTarget: isDailyPeriodic ? amount >= targetPerDay && amount > 0 : amount > 0,
+        metTarget:
+          amount > 0 &&
+          isFamilyGoalDayCompletedHistorically(selectedFamilyGoal, dk, todayKey, amount),
       };
     });
 
     return {
       isDailyPeriodic,
+      isWeeklyPeriodic,
       targetPerDay,
       unitLabel,
       currentPeriodProgressText,
       targetSummaryText,
       heatmap,
+      weeklyHeatmap,
       cellByDate,
       allDaysMap,
       activeDaysInRange,
@@ -2692,15 +2730,20 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
                   </div>
                 </div>
 
-                {/* Shared Member-Colored 14/28-Day Family Heatmap */}
+                {/* Shared Member-Colored 14/28-Day (or Weekly Bar) Family Heatmap */}
                 <section className="rounded-2xl bg-white dark:bg-[#17211C] border border-amber-500/22 p-4 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="min-w-0">
                       <div className="text-xs sm:text-sm font-bold flex items-center gap-1.5 flex-wrap">
                         <span>🏠 {selectedFamilyGoal.title}</span>
                         <span className="text-[11px] font-mono-num font-semibold text-[#D27D2C] dark:text-[#F2B472]">
-                          {familyGoalAnalytics.heatmap.doneDays}/{familyGoalAnalytics.heatmap.activeDays}{' '}
-                          {isEn ? 'd' : 'วัน'}
+                          {familyGoalAnalytics.weeklyHeatmap
+                            ? `${familyGoalAnalytics.weeklyHeatmap.doneWeeks}/${familyGoalAnalytics.weeklyHeatmap.activeWeeks} ${
+                                isEn ? 'wks' : 'สัปดาห์'
+                              }`
+                            : `${familyGoalAnalytics.heatmap.doneDays}/${familyGoalAnalytics.heatmap.activeDays} ${
+                                isEn ? 'd' : 'วัน'
+                              }`}
                         </span>
                       </div>
                       <div className="text-[11px] font-mono-num text-[#5E6B63] dark:text-[#98A69D]">
@@ -2728,15 +2771,27 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
                       ))}
                     </div>
                   </div>
-                  <GoalHeatmapGrid
-                    variant="family"
-                    heatmap={familyGoalAnalytics.heatmap}
-                    unit={familyGoalAnalytics.unitLabel}
-                    rangeDays={goalHeatmapRange}
-                    language={state.language}
-                    showFooter
-                    showMemberLegend
-                  />
+                  {familyGoalAnalytics.weeklyHeatmap ? (
+                    <GoalHeatmapGrid
+                      variant="family-weekly"
+                      weeklyHeatmap={familyGoalAnalytics.weeklyHeatmap}
+                      unit={familyGoalAnalytics.unitLabel}
+                      rangeDays={goalHeatmapRange}
+                      language={state.language}
+                      showFooter
+                      showMemberLegend
+                    />
+                  ) : (
+                    <GoalHeatmapGrid
+                      variant="family"
+                      heatmap={familyGoalAnalytics.heatmap}
+                      unit={familyGoalAnalytics.unitLabel}
+                      rangeDays={goalHeatmapRange}
+                      language={state.language}
+                      showFooter
+                      showMemberLegend
+                    />
+                  )}
                   {familyRoom && (
                     <div className="pt-2 border-t border-black/6 dark:border-white/8">
                       <FamilyStackedProgressBar
@@ -3033,14 +3088,25 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
                   </div>
                 </div>
 
-                {/* Shared 14/28-Day Routine Heatmap for Personal Goal */}
+                {/* Shared 14/28-Day (or Weekly Bar) Routine Heatmap for Personal Goal */}
                 {(() => {
-                  const personalHm = buildGoalHeatmapDays(
-                    selectedGoal,
-                    state.dailyLogs,
-                    todayKey,
-                    goalHeatmapRange
-                  );
+                  const isWeeklyGoal = goalAnalytics.isWeeklyPeriodic;
+                  const personalWeeklyHm = isWeeklyGoal
+                    ? buildPersonalGoalWeeklyHeatmap(
+                        selectedGoal,
+                        state.dailyLogs,
+                        todayKey,
+                        goalHeatmapRange
+                      )
+                    : null;
+                  const personalHm = !isWeeklyGoal
+                    ? buildGoalHeatmapDays(
+                        selectedGoal,
+                        state.dailyLogs,
+                        todayKey,
+                        goalHeatmapRange
+                      )
+                    : null;
                   const accentHex = resolveGoalAccentColor(selectedGoal);
                   return (
                     <section className="rounded-2xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 p-4 space-y-2.5">
@@ -3049,7 +3115,15 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
                           <div className="text-xs font-bold text-[#1A2620] dark:text-[#EDF2EE]">
                             {isEn ? 'Routine Heatmap' : 'ตารางความสม่ำเสมอ'} ·{' '}
                             <span className="font-mono-num text-[#2F6B4F] dark:text-[#7AC49D]">
-                              {personalHm.doneDays}/{personalHm.activeDays} {isEn ? 'd' : 'วัน'}
+                              {personalWeeklyHm
+                                ? `${personalWeeklyHm.doneWeeks}/${personalWeeklyHm.activeWeeks} ${
+                                    isEn ? 'wks' : 'สัปดาห์'
+                                  }`
+                                : personalHm
+                                ? `${personalHm.doneDays}/${personalHm.activeDays} ${
+                                    isEn ? 'd' : 'วัน'
+                                  }`
+                                : ''}
                             </span>
                           </div>
                         </div>
@@ -3074,14 +3148,28 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
                           ))}
                         </div>
                       </div>
-                      <GoalHeatmapGrid
-                        variant="personal"
-                        heatmap={personalHm}
-                        accentHex={accentHex}
-                        rangeDays={goalHeatmapRange}
-                        language={state.language}
-                        showFooter
-                      />
+                      {personalWeeklyHm ? (
+                        <GoalHeatmapGrid
+                          variant="personal-weekly"
+                          weeklyHeatmap={personalWeeklyHm}
+                          accentHex={accentHex}
+                          unit={goalAnalytics.unitLabel}
+                          rangeDays={goalHeatmapRange}
+                          language={state.language}
+                          showFooter
+                        />
+                      ) : (
+                        personalHm && (
+                          <GoalHeatmapGrid
+                            variant="personal"
+                            heatmap={personalHm}
+                            accentHex={accentHex}
+                            rangeDays={goalHeatmapRange}
+                            language={state.language}
+                            showFooter
+                          />
+                        )
+                      )}
                     </section>
                   );
                 })()}
@@ -3341,7 +3429,15 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
                           return <div key={`empty-g-${idx}`} className="aspect-square" />;
                         }
                         const amt = goalAnalytics.allDaysMap.get(cell.dateKey) || 0;
-                        const met = amt >= goalAnalytics.targetPerDay && amt > 0;
+                        const met =
+                          amt > 0 &&
+                          isGoalDayCompletedHistorically(
+                            selectedGoal,
+                            state.dailyLogs,
+                            cell.dateKey,
+                            todayKey,
+                            amt
+                          );
                         const partial = amt > 0 && !met;
                         const isSelected = selectedCalendarDate === cell.dateKey;
                         return (
@@ -3384,22 +3480,36 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
                           {formatShortDate(selectedCalendarDate, isEn)}
                         </span>
                         <span className="font-mono-num font-bold">
-                          {goalAnalytics.isDailyPeriodic
-                            ? formatPersonalGoalProgressLabel(
-                                selectedGoal,
-                                state.dailyLogs,
-                                selectedCalendarDate,
-                                isEn,
-                                { spacedSlash: true }
-                              )
-                            : `${(
-                                goalAnalytics.allDaysMap.get(selectedCalendarDate) || 0
-                              ).toLocaleString(locale)} ${goalAnalytics.unitLabel} · ${formatPersonalGoalProgressLabel(
-                                selectedGoal,
-                                state.dailyLogs,
-                                selectedCalendarDate,
-                                isEn
-                              )}`}
+                          {(() => {
+                            const amtOnDate = goalAnalytics.allDaysMap.get(selectedCalendarDate) || 0;
+                            const resolvedOnDate = resolveGoalTargetForDate(
+                              selectedGoal,
+                              state.dailyLogs,
+                              selectedCalendarDate,
+                              todayKey
+                            );
+                            if (
+                              selectedCalendarDate < todayKey &&
+                              resolvedOnDate.isHistoricalSnapshot &&
+                              resolvedOnDate.periodKind === 'day'
+                            ) {
+                              return `${amtOnDate.toLocaleString(locale)} / ${resolvedOnDate.dailyTarget.toLocaleString(locale)} ${goalAnalytics.unitLabel}`;
+                            }
+                            return goalAnalytics.isDailyPeriodic
+                              ? formatPersonalGoalProgressLabel(
+                                  selectedGoal,
+                                  state.dailyLogs,
+                                  selectedCalendarDate,
+                                  isEn,
+                                  { spacedSlash: true }
+                                )
+                              : `${amtOnDate.toLocaleString(locale)} ${goalAnalytics.unitLabel} · ${formatPersonalGoalProgressLabel(
+                                  selectedGoal,
+                                  state.dailyLogs,
+                                  selectedCalendarDate,
+                                  isEn
+                                )}`;
+                          })()}
                         </span>
                       </div>
                     )}

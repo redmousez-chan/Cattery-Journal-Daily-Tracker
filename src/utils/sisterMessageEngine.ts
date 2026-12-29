@@ -7,9 +7,11 @@ import type {
   DailyTrackerLog,
   FinanceTransaction,
   HealthConnectData,
+  OnboardingLifestyleProfile,
   WeatherSnapshot,
 } from '../types/journal';
 import { computeUnifiedStreakStats } from './milestones';
+import { readOnboardingLifestyleProfile } from './onboardingProfile';
 import type { EmotionalTone, SisterPeriod } from './sisterPsychology';
 
 export const SISTER_HISTORY_STORAGE_KEY = 'cattery_sister_msg_history_v1';
@@ -38,6 +40,7 @@ export interface SisterUserContext {
   isPro?: boolean;
   availableCoins?: number;
   ownedCatRoomItemsCount?: number;
+  onboardingProfile?: OnboardingLifestyleProfile | null;
 }
 
 export interface DynamicSisterMessage {
@@ -2264,6 +2267,119 @@ export function buildHomeSisterTeaser(params: {
     };
     const list = isEn ? moodTeaserPools[todayMoodScore].en : moodTeaserPools[todayMoodScore].th;
     return list[stableHash(`home-mood|${dateKey}|${period}|${todayMoodScore}`) % list.length];
+  }
+
+  // Personalize Home teaser from Onboarding Q1 (supportAreas) & Q2 (startPace) when today's mood hasn't been logged yet
+  const onboardingProfile = userContext?.onboardingProfile || readOnboardingLifestyleProfile();
+  const primarySupport = onboardingProfile?.supportAreas?.[0];
+  const startPace = onboardingProfile?.startPace;
+  if (primarySupport || startPace) {
+    const isSteady = startPace === 'steady';
+    const supportAreaCopy: Record<
+      NonNullable<typeof primarySupport>,
+      { gentleTh: string[]; steadyTh: string[]; gentleEn: string[]; steadyEn: string[] }
+    > = {
+      rest_heart: {
+        gentleTh: [
+          `วันนี้พักใจเบาๆ กันนะ${tempTagTh} ไม่ต้องรีบหรือฝืนเก่งเลย แตะมาหายใจช้าๆ กับพี่สาวได้เสมอ ▾`,
+          `ค่อยๆ ไปในจังหวะที่ใจสบายนะ${tempTagTh} เหนื่อยเมื่อไหร่แวะมาพักคุยกับพี่สาวข้างในได้เลย ▾`,
+        ],
+        steadyTh: [
+          `วันนี้มาดูแลใจให้สงบอย่างสม่ำเสมอกันนะ${tempTagTh} แตะเช็กจังหวะพักใจและเป้าหมายกับพี่สาวได้เลย ▾`,
+          `ใจที่สงบช่วยให้เดินต่อได้ไกล${tempTagTh} แวะอัปเดตเป้าหมายพักใจของวันนี้กับพี่สาวกันนะ ▾`,
+        ],
+        gentleEn: [
+          `Take it softly today${tempTagEn} — no rushing, no pressure. Tap to unwind with Sister ▾`,
+          `Move at the pace that feels kindest today${tempTagEn}. Tap anytime to breathe with Sister ▾`,
+        ],
+        steadyEn: [
+          `Steady calm builds lasting balance${tempTagEn}. Tap to check in on your mindful goals with Sister ▾`,
+          `Let us keep your calm rhythm going today${tempTagEn} — tap to review with Sister ▾`,
+        ],
+      },
+      sleep_health: {
+        gentleTh: [
+          `วันนี้ดูแลร่างกายกับเวลานอนแบบเบาๆ กันนะ${tempTagTh} แค่จิบน้ำหรือยืดเส้นนิดเดียวก็เก่งแล้ว ▾`,
+          `ค่อยๆ เติมพลังกายทีละนิดนะ${tempTagTh} แวะเช็กเป้าหมายสุขภาพวันนี้กับพี่สาวได้เลย ▾`,
+        ],
+        steadyTh: [
+          `พร้อมเก็บเป้าหมายสุขภาพและการนอนวันนี้หรือยัง${tempTagTh} แตะเข้ามาเช็กจังหวะกับพี่สาวได้เลย ▾`,
+          `ดูแลร่างกายและเวลานอนให้ต่อเนื่องทุกวันนะ${tempTagTh} พี่สาวสรุปเป้าหมายวันนี้ไว้ให้แล้ว ▾`,
+        ],
+        gentleEn: [
+          `Gentle care for your body & sleep today${tempTagEn} — even one sip of water counts. Tap to chat ▾`,
+          `Easy health rhythm today${tempTagEn} — tap to check in softly with Sister ▾`,
+        ],
+        steadyEn: [
+          `Ready to stay on track with sleep & health today${tempTagEn}? Tap to check in with Sister ▾`,
+          `Consistent health habits add up fast${tempTagEn} — tap to view today’s focus with Sister ▾`,
+        ],
+      },
+      light_work_money: {
+        gentleTh: [
+          `วันนี้ค่อยๆ จัดการงานกับเงินทีละเรื่องแบบไม่กดดันนะ${tempTagTh} แตะดูสรุปเบาๆ กับพี่สาวได้เลย ▾`,
+          `เริ่มจากเรื่องเล็กๆ ที่ทำไหวก่อนนะ${tempTagTh} พี่สาวช่วยดูงานและรายจ่ายให้ข้างในแล้ว ▾`,
+        ],
+        steadyTh: [
+          `มาโฟกัสงานสำคัญและติดตามการเงินให้เป๊ะขึ้นอีกนิดกันนะ${tempTagTh} แตะดูแผนวันนี้กับพี่สาวได้เลย ▾`,
+          `พร้อมเดินหน้าเป้าหมายงานและการเงินวันนี้แล้วใช่ไหม${tempTagTh} พี่สาวสรุปไว้ให้เรียบร้อย ▾`,
+        ],
+        gentleEn: [
+          `One light work or money step at a time today${tempTagEn} — zero pressure. Tap to open Sister ▾`,
+          `Keep work & spending simple today${tempTagEn}. Tap inside for a calm overview with Sister ▾`,
+        ],
+        steadyEn: [
+          `Clear focus for your work & money goals today${tempTagEn} — tap to check your plan with Sister ▾`,
+          `Stay steady on today’s priorities & tracking${tempTagEn}. Tap to check in with Sister ▾`,
+        ],
+      },
+      journal_reflect: {
+        gentleTh: [
+          `วันนี้แวะจดเรื่องสั้นๆ หรือทบทวนใจสักบรรทัดแบบสบายๆ ไหม${tempTagTh} แตะคุยกับพี่สาวได้เลย ▾`,
+          `ไม่ต้องเขียนยาวเลยนะ${tempTagTh} แค่เก็บความคิดเล็กๆ วันละนิดกับพี่สาวก็มีความหมายแล้ว ▾`,
+        ],
+        steadyTh: [
+          `มาเก็บจังหวะการอ่านและทบทวนตัวเองให้ต่อเนื่องกันนะ${tempTagTh} แตะเปิดสมุดกับพี่สาวได้เลย ▾`,
+          `ทุกบันทึกที่สะสมไว้ช่วยให้เห็นตัวเองชัดขึ้น${tempTagTh} แตะอัปเดตวันนี้กับพี่สาวกันนะ ▾`,
+        ],
+        gentleEn: [
+          `Just one gentle line of reflection is plenty today${tempTagEn}. Tap to check in with Sister ▾`,
+          `No need to write a lot today${tempTagEn} — tap inside for a light reflection with Sister ▾`,
+        ],
+        steadyEn: [
+          `Keep your reading & reflection streak going today${tempTagEn} — tap to check in with Sister ▾`,
+          `Every steady note helps you grow clearer${tempTagEn}. Tap inside to reflect with Sister ▾`,
+        ],
+      },
+    };
+
+    if (primarySupport && supportAreaCopy[primarySupport]) {
+      const pack = supportAreaCopy[primarySupport];
+      const list = isEn
+        ? isSteady
+          ? pack.steadyEn
+          : pack.gentleEn
+        : isSteady
+        ? pack.steadyTh
+        : pack.gentleTh;
+      return list[
+        stableHash(`home-onb|${dateKey}|${period}|${primarySupport}|${startPace || 'gentle'}`) %
+          list.length
+      ];
+    }
+
+    if (isSteady) {
+      const steadyGeneric = isEn
+        ? [
+            `Steady pace today${tempTagEn} — tap to review your goals and keep momentum with Sister ▾`,
+            `Ready to track today’s progress${tempTagEn}? Tap inside to plan with Sister ▾`,
+          ]
+        : [
+            `วันนี้มาเก็บเป้าหมายให้ต่อเนื่องตามแผนกันนะ${tempTagTh} แตะดูสรุปและจังหวะวันนี้กับพี่สาวได้เลย ▾`,
+            `จังหวะดีเลย${tempTagTh} แวะเช็กความคืบหน้าและวางแผนวันนี้กับพี่สาวข้างในกันนะ ▾`,
+          ];
+      return steadyGeneric[stableHash(`home-steady|${dateKey}|${period}`) % steadyGeneric.length];
+    }
   }
 
   if (tone === 'compassion') {

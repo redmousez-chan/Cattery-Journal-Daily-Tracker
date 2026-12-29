@@ -98,6 +98,7 @@ import {
   getGoalTargetSpec,
   isDailySingleCheckDoneToday,
   isDailySingleCheckGoal,
+  resolveGoalTargetForDate,
 } from '../utils/goalPeriod';
 import { DEFAULT_PERIOD_SETTINGS } from '../utils/periodTracker';
 import {
@@ -143,6 +144,7 @@ import type {
   Goal,
   GoalsSectionConfig,
   GoalsSectionId,
+  GoalTargetHistoryEntry,
   HealthConnectData,
   HealthDailyRecord,
   HealthDataOrigin,
@@ -188,6 +190,160 @@ function readStoredFontSize(): AppFontSize | null {
   } catch {
     return null;
   }
+}
+
+function extractIsoDatePrefix(raw?: string | null): string | null {
+  if (!raw || typeof raw !== 'string') return null;
+  const match = raw.trim().match(/^(\d{4}-\d{2}-\d{2})/);
+  return match ? match[1] : null;
+}
+
+/**
+ * Preserves historical fairness whenever a goal's target amount or frequency changes:
+ * - Strictly past dates (`dateKey < todayKey`) that already logged progress keep their
+ *   previous target & completion snapshot so 100%-completed past days never regress.
+ * - `goal.targetHistory` records the old specification for past dates and the new specification
+ *   starting from `todayKey` onward.
+ * - Today (`todayKey`) is immediately refreshed to evaluate against the new target/frequency.
+ */
+function preserveGoalHistoryOnChange(
+  prevGoal: Goal,
+  nextGoal: Goal,
+  dailyLogs: Record<string, DailyTrackerLog>,
+  todayKey: string
+): { goal: Goal; dailyLogs: Record<string, DailyTrackerLog> } {
+  const prevSpec = getGoalTargetSpec(prevGoal);
+  const nextSpec = getGoalTargetSpec(nextGoal);
+  const prevFreq = prevGoal.frequency || 'daily';
+  const nextFreq = nextGoal.frequency || 'daily';
+
+  const didChange =
+    prevSpec.targetAmount !== nextSpec.targetAmount ||
+    prevSpec.periodKind !== nextSpec.periodKind ||
+    prevSpec.trackingMode !== nextSpec.trackingMode ||
+    prevFreq !== nextFreq;
+
+  if (!didChange) {
+    return { goal: nextGoal, dailyLogs };
+  }
+
+  const prevDailyTarget = Math.max(
+    1,
+    prevSpec.periodKind === 'day'
+      ? prevSpec.targetAmount
+      : Number(prevGoal.dailyTarget) || 1
+  );
+  const nextDailyTarget = Math.max(
+    1,
+    nextSpec.periodKind === 'day'
+      ? nextSpec.targetAmount
+      : Number(nextGoal.dailyTarget) || 1
+  );
+
+  // Build updated targetHistory (seeded with prevGoal's spec before todayKey)
+  const existingHistory = Array.isArray(prevGoal.targetHistory)
+    ? prevGoal.targetHistory.filter((e) => Boolean(e && e.effectiveFrom))
+    : [];
+  const nextHistory: GoalTargetHistoryEntry[] = [...existingHistory];
+
+  if (nextHistory.length === 0) {
+    const rawStart =
+      extractIsoDatePrefix(prevGoal.createdAt) || extractIsoDatePrefix(prevGoal.createdAtIso);
+    const seedEffectiveFrom = rawStart && rawStart < todayKey ? rawStart : '1970-01-01';
+    nextHistory.push({
+      effectiveFrom: seedEffectiveFrom,
+      trackingMode: prevSpec.trackingMode,
+      frequency: prevFreq,
+      periodKind: prevSpec.periodKind,
+      targetAmount: prevSpec.targetAmount,
+      dailyTarget: prevDailyTarget,
+    });
+  }
+
+  const todayEntry: GoalTargetHistoryEntry = {
+    effectiveFrom: todayKey,
+    trackingMode: nextSpec.trackingMode,
+    frequency: nextFreq,
+    periodKind: nextSpec.periodKind,
+    targetAmount: nextSpec.targetAmount,
+    dailyTarget: nextDailyTarget,
+  };
+  const todayIdx = nextHistory.findIndex((e) => e.effectiveFrom === todayKey);
+  if (todayIdx >= 0) {
+    nextHistory[todayIdx] = todayEntry;
+  } else {
+    nextHistory.push(todayEntry);
+  }
+  nextHistory.sort((a, b) => a.effectiveFrom.localeCompare(b.effectiveFrom));
+  const boundedHistory = nextHistory.slice(-30);
+
+  // Freeze strictly past dates (`dk < todayKey`) and refresh `todayKey`
+  let logsChanged = false;
+  const nextDailyLogs: Record<string, DailyTrackerLog> = { ...dailyLogs };
+  const goalId = prevGoal.id;
+
+  for (const [dk, log] of Object.entries(dailyLogs)) {
+    if (!log) continue;
+    const logged = Number(log.goalProgress?.[goalId] || 0);
+
+    if (dk < todayKey) {
+      if (logged <= 0) continue;
+      const hasTargetSnap =
+        log.goalTargetSnapshot && log.goalTargetSnapshot[goalId] !== undefined;
+      const hasCompletedSnap =
+        log.goalCompletedSnapshot && log.goalCompletedSnapshot[goalId] !== undefined;
+      if (hasTargetSnap && hasCompletedSnap) continue;
+
+      const resolvedPast = resolveGoalTargetForDate(prevGoal, dailyLogs, dk, todayKey);
+      const frozenCompleted =
+        resolvedPast.periodKind === 'day'
+          ? logged >= resolvedPast.dailyTarget
+          : logged > 0;
+
+      nextDailyLogs[dk] = {
+        ...log,
+        goalTargetSnapshot: {
+          ...(log.goalTargetSnapshot || {}),
+          ...(hasTargetSnap ? {} : { [goalId]: resolvedPast.dailyTarget }),
+        },
+        goalCompletedSnapshot: {
+          ...(log.goalCompletedSnapshot || {}),
+          ...(hasCompletedSnap ? {} : { [goalId]: frozenCompleted }),
+        },
+      };
+      logsChanged = true;
+    } else if (dk === todayKey) {
+      const hasAnySnap =
+        (log.goalTargetSnapshot && log.goalTargetSnapshot[goalId] !== undefined) ||
+        (log.goalCompletedSnapshot && log.goalCompletedSnapshot[goalId] !== undefined);
+      if (hasAnySnap || logged > 0) {
+        const nextTargetSnaps = { ...(log.goalTargetSnapshot || {}) };
+        const nextCompletedSnaps = { ...(log.goalCompletedSnapshot || {}) };
+        if (logged > 0) {
+          nextTargetSnaps[goalId] = nextDailyTarget;
+          nextCompletedSnaps[goalId] =
+            nextSpec.periodKind === 'day' ? logged >= nextDailyTarget : true;
+        } else {
+          delete nextTargetSnaps[goalId];
+          delete nextCompletedSnaps[goalId];
+        }
+        nextDailyLogs[dk] = {
+          ...log,
+          goalTargetSnapshot: nextTargetSnaps,
+          goalCompletedSnapshot: nextCompletedSnaps,
+        };
+        logsChanged = true;
+      }
+    }
+  }
+
+  return {
+    goal: {
+      ...nextGoal,
+      targetHistory: boundedHistory,
+    },
+    dailyLogs: logsChanged ? nextDailyLogs : dailyLogs,
+  };
 }
 
 export const FOOD_PORTIONS = {
@@ -2459,6 +2615,8 @@ export function useJournalStore() {
           };
         }
 
+        const nowTs = Date.now();
+        const canUnlockNow = isVeryFirstGoal || canUnlockMoreStarterCats(prev.cats);
         const resolvedName =
           catName?.trim() ||
           (isVeryFirstGoal
@@ -2467,20 +2625,21 @@ export function useJournalStore() {
               : CAT_COATS[resolvedCoat].defaultNameTh
             : pickUniqueCatName(existingNames, prev.language));
         const finalGoal: Goal = { ...newGoal, catCoat: resolvedCoat };
+        const newCatId = `cat-${nowTs}-${Math.random().toString(36).slice(2, 6)}`;
         const newCat: CompanionCat = {
-          id: `cat-${Date.now()}`,
+          id: newCatId,
           name: resolvedName,
           coat: resolvedCoat,
           dimension: CAT_COATS[resolvedCoat].dimension,
           goalId,
           goalTitle: goalFields.title,
-          unlocked: isVeryFirstGoal,
-          unlockedAt: isVeryFirstGoal ? today : undefined,
-          preferredScene: isVeryFirstGoal ? 'room' : undefined,
-          lastFullnessDecayDate: isVeryFirstGoal ? today : undefined,
-          xp: isVeryFirstGoal ? 25 : 0,
-          fullness: isVeryFirstGoal ? 75 : 55,
-          happiness: isVeryFirstGoal ? 88 : 78,
+          unlocked: canUnlockNow,
+          unlockedAt: canUnlockNow ? today : undefined,
+          preferredScene: canUnlockNow ? 'room' : undefined,
+          lastFullnessDecayDate: canUnlockNow ? today : undefined,
+          xp: canUnlockNow ? 25 : 0,
+          fullness: canUnlockNow ? 75 : 55,
+          happiness: canUnlockNow ? 88 : 78,
           mealsEaten: 0,
           foodUnits: isVeryFirstGoal ? 25 : 0,
           overfedScore: 0,
@@ -2488,12 +2647,16 @@ export function useJournalStore() {
           createdAt: today,
         };
         const nextCats = [...prev.cats, newCat];
+        const nextPendingUnlockCatIds = canUnlockNow
+          ? appendPendingUnlockCatIds(prev.pendingUnlockCatIds, [newCatId])
+          : prev.pendingUnlockCatIds;
         return {
           ...prev,
           hasCompletedFirstGoal: true,
           // Append new goals so the first-created goal keeps top priority by default
           goals: [...prev.goals, finalGoal],
           cats: nextCats,
+          pendingUnlockCatIds: nextPendingUnlockCatIds,
           foodUnits: nextCats.reduce((sum, c) => sum + (c.foodUnits || 0), 0),
           points: prev.points + (isVeryFirstGoal ? 30 : 15),
           rewardHistory: isVeryFirstGoal
@@ -2570,6 +2733,7 @@ export function useJournalStore() {
                 goalPatch.catCoat || existingGoal?.catCoat
               )
             : undefined;
+        let nextDailyLogs = prev.dailyLogs;
         const updatedGoals = prev.goals.map((g) => {
           if (g.id !== goalId) return g;
           const merged: Goal = {
@@ -2594,7 +2758,9 @@ export function useJournalStore() {
             merged.healthConnectMetric = safeMetric;
             merged.healthConnectAutoSync = safeMetric ? Boolean(merged.healthConnectAutoSync) : false;
           }
-          return merged;
+          const preserved = preserveGoalHistoryOnChange(g, merged, nextDailyLogs, today);
+          nextDailyLogs = preserved.dailyLogs;
+          return preserved.goal;
         });
         const updatedCats = prev.cats.map((c) => {
           if (c.goalId !== goalId) return c;
@@ -2614,6 +2780,7 @@ export function useJournalStore() {
           ...prev,
           goals: updatedGoals,
           cats: updatedCats,
+          dailyLogs: nextDailyLogs,
         };
       });
     },
@@ -2622,6 +2789,11 @@ export function useJournalStore() {
 
   const deleteGoal = useCallback((goalId: string) => {
     setState((prev) => {
+      const removedCatIds = new Set(
+        prev.cats
+          .filter((c) => c.goalId === goalId && !c.inHallOfFame && !c.isSecret)
+          .map((c) => c.id)
+      );
       const nextCats = prev.cats
         .filter((c) => c.goalId !== goalId || Boolean(c.inHallOfFame) || Boolean(c.isSecret))
         .map((c) =>
@@ -2629,12 +2801,14 @@ export function useJournalStore() {
             ? { ...c, goalId: '' }
             : c
         );
+      const nextPending = (prev.pendingUnlockCatIds || []).filter((id) => !removedCatIds.has(id));
       const nextSnoozed = { ...(prev.snoozedGoalsUntil || {}) };
       delete nextSnoozed[goalId];
       return {
         ...prev,
         goals: prev.goals.filter((g) => g.id !== goalId),
         cats: nextCats,
+        pendingUnlockCatIds: nextPending.length > 0 ? nextPending : undefined,
         foodUnits: nextCats.reduce((sum, c) => sum + (c.foodUnits || 0), 0),
         weeklyBonusKeys: prev.weeklyBonusKeys.filter((k) => !k.startsWith(`${goalId}:`)),
         snoozedGoalsUntil: nextSnoozed,
@@ -2718,6 +2892,18 @@ export function useJournalStore() {
           ? prevAutoLinked.filter((id) => id !== goalId)
           : existingDayLog.autoLinkedGoalIds;
 
+      const resolvedTargetForDate = resolveGoalTargetForDate(
+        goal,
+        prev.dailyLogs,
+        targetDate,
+        todayKey
+      );
+      const isDateCompletedNow =
+        nextDailyVal > 0 &&
+        (resolvedTargetForDate.periodKind === 'day'
+          ? nextDailyVal >= resolvedTargetForDate.dailyTarget
+          : true);
+
       const provisionalLogs: Record<string, DailyTrackerLog> = {
         ...prev.dailyLogs,
         [targetDate]: {
@@ -2729,6 +2915,14 @@ export function useJournalStore() {
           goalProgress: {
             ...existingDayLog.goalProgress,
             [goalId]: nextDailyVal,
+          },
+          goalTargetSnapshot: {
+            ...(existingDayLog.goalTargetSnapshot || {}),
+            [goalId]: resolvedTargetForDate.dailyTarget,
+          },
+          goalCompletedSnapshot: {
+            ...(existingDayLog.goalCompletedSnapshot || {}),
+            [goalId]: isDateCompletedNow,
           },
         },
       };
@@ -3268,29 +3462,36 @@ export function useJournalStore() {
             : Math.max(nextCanonical, adjust(targetGoal.totalTarget));
         const nextYearly = targetGoal.yearlyTarget ? adjust(targetGoal.yearlyTarget) : undefined;
 
+        let nextDailyLogs = prev.dailyLogs;
+        const nextGoals = prev.goals.map((g) => {
+          if (g.id !== goalId) return g;
+          const scaledGoal: Goal = {
+            ...g,
+            dailyTarget: nextDaily,
+            periodTarget: nextPeriod,
+            totalTarget: nextTotal,
+            weeklyTarget: nextWeekly,
+            monthlyTarget: nextMonthly,
+            yearlyTarget: nextYearly,
+            lastScaledAt: today,
+            coachDismissedDate: today,
+          };
+          const scaledWithLabels: Goal = {
+            ...scaledGoal,
+            rewardUnitLabel:
+              prev.language === 'en'
+                ? `Complete ${formatGoalFrequencyTarget(scaledGoal, true)} to earn food for ${CAT_COATS[g.catCoat].nameEn}`
+                : `ทำครบ ${formatGoalFrequencyTarget(scaledGoal, false)} รับอาหารให้${CAT_COATS[g.catCoat].nameTh}`,
+          };
+          const preserved = preserveGoalHistoryOnChange(g, scaledWithLabels, nextDailyLogs, today);
+          nextDailyLogs = preserved.dailyLogs;
+          return preserved.goal;
+        });
+
         return {
           ...prev,
-          goals: prev.goals.map((g) => {
-            if (g.id !== goalId) return g;
-            const scaledGoal = {
-              ...g,
-              dailyTarget: nextDaily,
-              periodTarget: nextPeriod,
-              totalTarget: nextTotal,
-              weeklyTarget: nextWeekly,
-              monthlyTarget: nextMonthly,
-              yearlyTarget: nextYearly,
-              lastScaledAt: today,
-              coachDismissedDate: today,
-            };
-            return {
-              ...scaledGoal,
-              rewardUnitLabel:
-                prev.language === 'en'
-                  ? `Complete ${formatGoalFrequencyTarget(scaledGoal, true)} to earn food for ${CAT_COATS[g.catCoat].nameEn}`
-                  : `ทำครบ ${formatGoalFrequencyTarget(scaledGoal, false)} รับอาหารให้${CAT_COATS[g.catCoat].nameTh}`,
-            };
-          }),
+          goals: nextGoals,
+          dailyLogs: nextDailyLogs,
         };
       });
     },
@@ -7573,12 +7774,28 @@ export function useJournalStore() {
       welcomeFishAmount?: number;
       onboardingProfile?: OnboardingLifestyleProfile;
       triggerFirstCatReveal?: boolean;
+      includeCrystalWelcomeCat?: boolean;
     }) => {
       const normalizedProfile = payload.onboardingProfile
         ? saveOnboardingLifestyleProfile(payload.onboardingProfile)
         : undefined;
 
       setState((prev) => {
+        // Strict duplicate guard: if onboarding already created starter goals, only update profile & flags
+        if (prev.hasCompletedWelcomeOnboarding && prev.goals.length > 0) {
+          return {
+            ...prev,
+            ...(normalizedProfile
+              ? {
+                  onboardingProfile: {
+                    ...(prev.onboardingProfile || {}),
+                    ...normalizedProfile,
+                  },
+                }
+              : {}),
+          };
+        }
+
         const targetDate = getLogicalTodayKey(prev.customDayStart);
         const nowTs = Date.now();
         const nowIso = new Date(nowTs).toISOString();
@@ -7608,7 +7825,7 @@ export function useJournalStore() {
         const firstMealCost = fedFirstMeal ? 25 : 0;
         const firstCatRemainingFood = Math.max(0, firstCatEarnedFood - firstMealCost);
 
-        const usedCoats: CatCoat[] = prev.cats.map((c) => c.coat);
+        const usedCoats: CatCoat[] = prev.cats.filter((c) => !c.isSecret).map((c) => c.coat);
         const usedNames: string[] = prev.cats.map((c) => c.name);
         const createdGoals: Goal[] = [];
         const createdCats: CompanionCat[] = [];
@@ -7700,7 +7917,39 @@ export function useJournalStore() {
           },
         };
 
-        const nextCats = [...prev.cats, ...createdCats];
+        // Ensure Crystal welcome cat exists at most once (matching Step 4 summary & unboxing count 100%)
+        let baseCats = [...prev.cats];
+        if (payload.includeCrystalWelcomeCat) {
+          const crystalMeta = SECRET_CAT_MAP.secret_crystal;
+          const hasCrystal = baseCats.some(
+            (c) => c.secretId === 'secret_crystal' || c.id === 'secret_crystal'
+          );
+          if (!hasCrystal && crystalMeta) {
+            baseCats.push({
+              id: crystalMeta.id,
+              name: crystalMeta.nameTh || 'น้องคริสตัล',
+              coat: crystalMeta.baseCoat,
+              dimension: crystalMeta.dimension,
+              goalId: `secret-${crystalMeta.id}`,
+              goalTitle: crystalMeta.titleTh,
+              unlocked: true,
+              unlockedAt: targetDate,
+              xp: 0,
+              fullness: 100,
+              happiness: 100,
+              bodyScore: DEFAULT_CAT_BODY_SCORE,
+              mealsEaten: 0,
+              foodUnits: 0,
+              isSecret: true,
+              secretId: crystalMeta.id,
+              bondingXp: 0,
+              bondingLevel: 1,
+              createdAt: targetDate,
+            });
+          }
+        }
+
+        const nextCats = [...baseCats, ...createdCats];
         const firstCreatedCat = createdCats[0];
         const existingQueue = prev.pendingUnlockCatIds || [];
         const nextPendingUnlockCatIds =
@@ -7726,17 +7975,28 @@ export function useJournalStore() {
           pendingUnlockCatIds: nextPendingUnlockCatIds,
           foodUnits: nextCats.reduce((sum, c) => sum + (c.foodUnits || 0), 0),
           sharedTreats: (prev.sharedTreats ?? 0) + (usesCustomWelcomeFish ? 0 : 10),
-          rewardHistory: !usesCustomWelcomeFish
-            ? appendRewardLogs(prev.rewardHistory, [
-                {
-                  assetType: 'treats',
-                  amount: 10,
-                  reason: 'โบนัสต้อนรับ',
-                  reasonEn: 'Welcome bonus',
-                  dateKey: targetDate,
-                },
-              ])
-            : prev.rewardHistory,
+          rewardHistory:
+            usesCustomWelcomeFish && firstCatRemainingFood > 0
+              ? appendRewardLogs(prev.rewardHistory, [
+                  {
+                    assetType: 'treats',
+                    amount: firstCatRemainingFood,
+                    reason: 'ปลาต้อนรับเข้าบ้านแมว',
+                    reasonEn: 'Welcome fish gift',
+                    dateKey: targetDate,
+                  },
+                ])
+              : !usesCustomWelcomeFish
+              ? appendRewardLogs(prev.rewardHistory, [
+                  {
+                    assetType: 'treats',
+                    amount: 10,
+                    reason: 'โบนัสต้อนรับ',
+                    reasonEn: 'Welcome bonus',
+                    dateKey: targetDate,
+                  },
+                ])
+              : prev.rewardHistory,
           points: prev.points + (createdGoals.length > 0 ? 50 : 0),
           dailyLogs: nextDailyLogs,
         };

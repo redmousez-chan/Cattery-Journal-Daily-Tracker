@@ -242,6 +242,11 @@ import {
   approveCloudFamilyJoinRequest,
   buildSharedCoopGoal,
   cancelCloudFamilyJoinRequest,
+  applyDeleteFamilyGoal,
+  applyResolveFamilyGoalChangeRequest,
+  applySubmitFamilyGoalChangeRequest,
+  applyUpdateFamilyGoal,
+  canManageFamilyGoal,
   cleanupUserCloudFamilyRoomsOnReset,
   clearGuestUserId,
   createCloudFamilyRoom,
@@ -270,6 +275,7 @@ import type {
   CatCoat,
   FamilyCalendarItem,
   FamilyCheerMessage,
+  FamilyGoalEditPatch,
   FamilyHouseListItem,
   FamilyJoinRequest,
   FamilyMemberProfile,
@@ -3471,6 +3477,275 @@ export default function App() {
     ]
   );
 
+  const handleUpdateFamilyGoal = useCallback(
+    async (goalId: string, patch: FamilyGoalEditPatch) => {
+      if (!activeFamilyRoom) return;
+      const targetGoal = (activeFamilyRoom.sharedGoals || []).find((g) => g.id === goalId);
+      if (!targetGoal) return;
+      if (!canManageFamilyGoal(targetGoal, activeFamilyRoom, effectiveFamilyUid)) {
+        showActionToast(
+          state.language === 'en'
+            ? 'Only the room owner or goal creator can edit directly'
+            : 'เฉพาะเจ้าของบ้านหรือผู้สร้างเป้าหมายเท่านั้นที่แก้ไขได้โดยตรง'
+        );
+        return;
+      }
+      const todayKey = getLogicalTodayKey(state.customDayStart);
+      const { nextRoom, updatedGoal } = applyUpdateFamilyGoal(
+        activeFamilyRoom,
+        goalId,
+        patch,
+        todayKey,
+        state.language
+      );
+      if (!updatedGoal) return;
+
+      if (isFamilyCloudMode && cloudFamilyRoom) {
+        setCloudFamilyRoom(nextRoom);
+        try {
+          const committed = await transactCloudRoomExtras(
+            cloudFamilyRoom.roomId,
+            (currentRoom) => {
+              const liveGoal = (currentRoom.sharedGoals || []).find((g) => g.id === goalId);
+              if (!liveGoal || !canManageFamilyGoal(liveGoal, currentRoom, effectiveFamilyUid)) {
+                return null;
+              }
+              const txRes = applyUpdateFamilyGoal(
+                currentRoom,
+                goalId,
+                patch,
+                todayKey,
+                state.language
+              );
+              return { sharedGoals: txRes.nextRoom.sharedGoals };
+            },
+            state.language
+          );
+          if (committed) setCloudFamilyRoom(committed);
+        } catch {
+          // keep optimistic state
+        }
+      } else {
+        setLocalFamilyRoom(nextRoom);
+      }
+
+      showActionToast(
+        state.language === 'en' ? 'Updated family goal' : 'บันทึกการแก้ไขเป้าหมายครอบครัวแล้ว',
+        updatedGoal.title
+      );
+    },
+    [
+      activeFamilyRoom,
+      cloudFamilyRoom,
+      effectiveFamilyUid,
+      isFamilyCloudMode,
+      setLocalFamilyRoom,
+      showActionToast,
+      state.customDayStart,
+      state.language,
+    ]
+  );
+
+  const handleDeleteFamilyGoal = useCallback(
+    async (goalId: string) => {
+      if (!activeFamilyRoom) return;
+      const targetGoal = (activeFamilyRoom.sharedGoals || []).find((g) => g.id === goalId);
+      if (!targetGoal) return;
+      if (!canManageFamilyGoal(targetGoal, activeFamilyRoom, effectiveFamilyUid)) {
+        showActionToast(
+          state.language === 'en'
+            ? 'Only the room owner or goal creator can delete this goal'
+            : 'เฉพาะเจ้าของบ้านหรือผู้สร้างเป้าหมายเท่านั้นที่ลบเป้าหมายนี้ได้'
+        );
+        return;
+      }
+
+      const { nextRoom, deletedGoal } = applyDeleteFamilyGoal(activeFamilyRoom, goalId);
+      if (!deletedGoal) return;
+
+      if (isFamilyCloudMode && cloudFamilyRoom) {
+        setCloudFamilyRoom(nextRoom);
+        try {
+          const committed = await transactCloudRoomExtras(
+            cloudFamilyRoom.roomId,
+            (currentRoom) => {
+              const liveGoal = (currentRoom.sharedGoals || []).find((g) => g.id === goalId);
+              if (!liveGoal || !canManageFamilyGoal(liveGoal, currentRoom, effectiveFamilyUid)) {
+                return null;
+              }
+              const txRes = applyDeleteFamilyGoal(currentRoom, goalId);
+              return { sharedGoals: txRes.nextRoom.sharedGoals };
+            },
+            state.language
+          );
+          if (committed) setCloudFamilyRoom(committed);
+        } catch {
+          // keep optimistic state
+        }
+      } else {
+        setLocalFamilyRoom(nextRoom);
+      }
+
+      showActionToast(
+        state.language === 'en' ? 'Deleted family goal' : 'ลบเป้าหมายครอบครัวแล้ว',
+        deletedGoal.title
+      );
+    },
+    [
+      activeFamilyRoom,
+      cloudFamilyRoom,
+      effectiveFamilyUid,
+      isFamilyCloudMode,
+      setLocalFamilyRoom,
+      showActionToast,
+      state.language,
+    ]
+  );
+
+  const handleSubmitFamilyGoalChangeRequest = useCallback(
+    async (goalId: string, input: { reason: string; proposedPatch: FamilyGoalEditPatch }) => {
+      if (!activeFamilyRoom) return;
+      const requesterName =
+        activeFamilyRoom.members?.[effectiveFamilyUid]?.displayName ||
+        state.userName ||
+        cloudUser?.displayName ||
+        (state.language === 'en' ? 'Family Member' : 'สมาชิกบ้าน');
+
+      const { nextRoom, request } = applySubmitFamilyGoalChangeRequest(
+        activeFamilyRoom,
+        goalId,
+        effectiveFamilyUid,
+        requesterName,
+        input,
+        state.language
+      );
+      if (!request) return;
+
+      if (isFamilyCloudMode && cloudFamilyRoom) {
+        setCloudFamilyRoom(nextRoom);
+        try {
+          const committed = await transactCloudRoomExtras(
+            cloudFamilyRoom.roomId,
+            (currentRoom) => {
+              const txRes = applySubmitFamilyGoalChangeRequest(
+                currentRoom,
+                goalId,
+                effectiveFamilyUid,
+                requesterName,
+                input,
+                state.language
+              );
+              return txRes.request ? { sharedGoals: txRes.nextRoom.sharedGoals } : null;
+            },
+            state.language
+          );
+          if (committed) setCloudFamilyRoom(committed);
+        } catch {
+          // keep optimistic state
+        }
+      } else {
+        setLocalFamilyRoom(nextRoom);
+      }
+
+      showActionToast(
+        state.language === 'en'
+          ? 'Sent goal adjustment request'
+          : 'ส่งคำขอปรับเป้าหมายให้เจ้าของบ้านแล้ว',
+        request.reason
+      );
+    },
+    [
+      activeFamilyRoom,
+      cloudFamilyRoom,
+      cloudUser?.displayName,
+      effectiveFamilyUid,
+      isFamilyCloudMode,
+      setLocalFamilyRoom,
+      showActionToast,
+      state.language,
+      state.userName,
+    ]
+  );
+
+  const handleResolveFamilyGoalChangeRequest = useCallback(
+    async (goalId: string, requestId: string, decision: 'approved' | 'rejected') => {
+      if (!activeFamilyRoom) return;
+      const targetGoal = (activeFamilyRoom.sharedGoals || []).find((g) => g.id === goalId);
+      if (!targetGoal || !canManageFamilyGoal(targetGoal, activeFamilyRoom, effectiveFamilyUid)) {
+        return;
+      }
+      const todayKey = getLogicalTodayKey(state.customDayStart);
+      const resolverName =
+        activeFamilyRoom.members?.[effectiveFamilyUid]?.displayName ||
+        state.userName ||
+        cloudUser?.displayName ||
+        (state.language === 'en' ? 'Owner' : 'เจ้าของบ้าน');
+
+      const { nextRoom, resolvedRequest } = applyResolveFamilyGoalChangeRequest(
+        activeFamilyRoom,
+        goalId,
+        requestId,
+        decision,
+        effectiveFamilyUid,
+        resolverName,
+        todayKey,
+        state.language
+      );
+      if (!resolvedRequest) return;
+
+      if (isFamilyCloudMode && cloudFamilyRoom) {
+        setCloudFamilyRoom(nextRoom);
+        try {
+          const committed = await transactCloudRoomExtras(
+            cloudFamilyRoom.roomId,
+            (currentRoom) => {
+              const txRes = applyResolveFamilyGoalChangeRequest(
+                currentRoom,
+                goalId,
+                requestId,
+                decision,
+                effectiveFamilyUid,
+                resolverName,
+                todayKey,
+                state.language
+              );
+              return txRes.resolvedRequest ? { sharedGoals: txRes.nextRoom.sharedGoals } : null;
+            },
+            state.language
+          );
+          if (committed) setCloudFamilyRoom(committed);
+        } catch {
+          // keep optimistic state
+        }
+      } else {
+        setLocalFamilyRoom(nextRoom);
+      }
+
+      showActionToast(
+        decision === 'approved'
+          ? state.language === 'en'
+            ? 'Approved & applied goal changes'
+            : 'อนุมัติและอัปเดตเป้าหมายครอบครัวแล้ว'
+          : state.language === 'en'
+          ? 'Declined adjustment request'
+          : 'ปฏิเสธคำขอปรับเป้าหมายแล้ว',
+        targetGoal.title
+      );
+    },
+    [
+      activeFamilyRoom,
+      cloudFamilyRoom,
+      cloudUser?.displayName,
+      effectiveFamilyUid,
+      isFamilyCloudMode,
+      setLocalFamilyRoom,
+      showActionToast,
+      state.customDayStart,
+      state.language,
+      state.userName,
+    ]
+  );
+
   const existingCatNames = useMemo(() => {
     const names: string[] = [];
     state.cats.forEach((c) => {
@@ -5860,6 +6135,10 @@ export default function App() {
               setOnboardingOpen(true);
             }}
             onLogFamilyGoalProgress={(goalId, delta) => handleLogFamilyGoalProgress(goalId, delta)}
+            onUpdateFamilyGoal={handleUpdateFamilyGoal}
+            onDeleteFamilyGoal={handleDeleteFamilyGoal}
+            onSubmitFamilyGoalChangeRequest={handleSubmitFamilyGoalChangeRequest}
+            onResolveFamilyGoalChangeRequest={handleResolveFamilyGoalChangeRequest}
             sharedTreats={state.sharedTreats ?? 0}
             onCareFamilyGoalCat={handleCareFamilyGoalCat}
             onSendFamilyCheer={handleSendFamilyCheer}
@@ -7009,6 +7288,7 @@ export default function App() {
         hasExistingGoals={state.goals.length > 0}
         initialUserName={state.userName || ''}
         initialOnboardingProfile={state.onboardingProfile}
+        existingCatNames={existingCatNames}
         cloudUser={cloudUser}
         cloudSyncBusy={cloudSyncBusy}
         isPro={isPro}
@@ -7038,9 +7318,12 @@ export default function App() {
           if (onboardingSessionMode === 'replay' && state.goals.length > 0) {
             return;
           }
-          // Let NewCatRevealModal celebrate the "+10 Welcome Fish" & first cat unboxing cleanly
           suppressFishToastUntilRef.current = Date.now() + 2500;
-          setRevealFishBonus(payload.welcomeFishAmount || 10);
+          if (payload.triggerFirstCatReveal) {
+            setRevealFishBonus(payload.welcomeFishAmount || 10);
+          } else {
+            setRevealFishBonus(0);
+          }
           completeFirstTimeOnboarding(payload);
         }}
         onPreviewTab={(tab) => {
@@ -7067,8 +7350,17 @@ export default function App() {
                 : 'กลับสู่หน้าหลักเรียบร้อย (ไม่ได้สร้างข้อมูลซ้ำในบัญชีจริงค่ะ)'
             );
           } else if (info?.createdGoalsCount && info.createdGoalsCount > 0) {
-            // Enter Cat House Living Room immediately so NewCatRevealModal unboxes the first cat right inside the sanctuary
+            // Enter Cat House Living Room immediately with all newly unboxed cats already waiting inside
             setActiveTab('garden');
+            const totalWelcomeCats = info.createdGoalsCount + (isPro ? 1 : 0);
+            showActionToast(
+              isEn
+                ? `Welcome home! ${totalWelcomeCats} cats moved in 🐾`
+                : `ยินดีต้อนรับเข้าบ้านแมว! น้องแมว ${totalWelcomeCats} ตัวพร้อมอยู่เป็นเพื่อนแล้ว 🐾`,
+              isEn
+                ? '+10 welcome fish added to your Cat House 🐟'
+                : 'ได้รับปลาต้อนรับ +10 ตัวเรียบร้อยแล้ว 🐟'
+            );
           } else {
             setActiveTab('dashboard');
           }
@@ -8165,6 +8457,9 @@ export default function App() {
         if (recentlyUnlockedSecretCat) return null;
         if (recentlyUnlockedCat) {
           const linkedGoal = state.goals.find((g) => g.id === recentlyUnlockedCat.goalId);
+          const pendingValidBoxes = (state.pendingUnlockCatIds || []).filter((id) =>
+            state.cats.some((c) => c.id === id && c.unlocked)
+          );
           const revealTarget: NewCatRevealTarget = {
             id: recentlyUnlockedCat.id,
             name: recentlyUnlockedCat.name,
@@ -8179,6 +8474,8 @@ export default function App() {
               cat={revealTarget}
               language={state.language}
               fishBonus={revealFishBonus > 0 ? revealFishBonus : undefined}
+              boxIndex={1}
+              totalBoxes={pendingValidBoxes.length}
               onClose={() => {
                 setRevealFishBonus(0);
                 suppressFishToastUntilRef.current = Date.now() + 600;
@@ -8193,10 +8490,13 @@ export default function App() {
               }}
               onGoFeed={() => {
                 const unlockedId = recentlyUnlockedCat.id;
+                const hasMoreBoxes = pendingValidBoxes.length > 1;
                 setRevealFishBonus(0);
                 suppressFishToastUntilRef.current = Date.now() + 600;
                 dismissUnlockedCat();
-                handleFocusCat(unlockedId);
+                if (!hasMoreBoxes) {
+                  handleFocusCat(unlockedId);
+                }
               }}
             />
           );

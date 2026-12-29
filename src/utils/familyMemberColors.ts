@@ -6,9 +6,11 @@ import type {
 } from '../types/journal';
 import { formatCalendarDateKey } from './logicalDate';
 import {
+  getWeeklyWindowRanges,
   hexToRgba,
   lightenHexForDarkMode,
   type HeatmapCellStatus,
+  type WeeklyHeatmapBarStatus,
 } from './goalAppearance';
 
 export interface FamilyMemberColorPreset {
@@ -313,6 +315,154 @@ function extractIsoDateKey(raw?: string | null): string | null {
   return match ? match[1] : null;
 }
 
+export interface ResolvedFamilyHistoricalTarget {
+  trackingMode: 'cumulative' | 'periodic';
+  frequency?: 'daily' | 'weekly' | 'monthly';
+  dayTarget: number;
+  periodTarget: number;
+  isHistoricalSnapshot: boolean;
+}
+
+/**
+ * Resolves the target that applied to a FamilySharedGoal on `dateKey`.
+ * - For `dateKey >= todayKey`: always uses the live goal target & frequency.
+ * - For `dateKey < todayKey`: honors `goal.dateTargetSnapshots[dateKey]` and `goal.targetHistory`
+ *   so raising a target or switching frequency today never invalidates past completed days.
+ */
+export function resolveFamilyGoalTargetForDate(
+  goal: FamilySharedGoal,
+  dateKey: string,
+  todayKey: string
+): ResolvedFamilyHistoricalTarget {
+  const liveMode = goal.trackingMode === 'periodic' ? 'periodic' : 'cumulative';
+  const liveFreq = liveMode === 'periodic' ? goal.frequency || 'weekly' : undefined;
+  const liveDayTarget = Math.max(
+    1,
+    liveMode === 'periodic' && liveFreq === 'daily'
+      ? Number(goal.periodTarget ?? goal.dailyStepHint) || 1
+      : Number(goal.dailyStepHint) || 1
+  );
+  const livePeriodTarget = Math.max(
+    1,
+    liveMode === 'periodic'
+      ? Number(goal.periodTarget ?? goal.dailyStepHint) || 1
+      : Number(goal.targetTotal) || 1
+  );
+
+  if (dateKey >= todayKey) {
+    return {
+      trackingMode: liveMode,
+      frequency: liveFreq,
+      dayTarget: liveDayTarget,
+      periodTarget: livePeriodTarget,
+      isHistoricalSnapshot: false,
+    };
+  }
+
+  let resolvedMode: 'cumulative' | 'periodic' = liveMode;
+  let resolvedFreq = liveFreq;
+  let resolvedDayTarget = liveDayTarget;
+  let resolvedPeriodTarget = livePeriodTarget;
+  let isHistoricalSnapshot = false;
+
+  const history = Array.isArray(goal.targetHistory) ? goal.targetHistory : [];
+  if (history.length > 0) {
+    let matched = null as (typeof history)[number] | null;
+    for (const entry of history) {
+      if (entry && entry.effectiveFrom && entry.effectiveFrom <= dateKey) {
+        if (!matched || entry.effectiveFrom >= matched.effectiveFrom) {
+          matched = entry;
+        }
+      }
+    }
+    if (matched) {
+      resolvedMode = matched.trackingMode === 'periodic' ? 'periodic' : 'cumulative';
+      resolvedFreq = resolvedMode === 'periodic' ? matched.frequency || 'weekly' : undefined;
+      resolvedPeriodTarget = Math.max(
+        1,
+        resolvedMode === 'periodic'
+          ? Number(matched.periodTarget ?? matched.dailyStepHint) || 1
+          : Number(matched.targetTotal) || 1
+      );
+      resolvedDayTarget = Math.max(
+        1,
+        resolvedMode === 'periodic' && resolvedFreq === 'daily'
+          ? resolvedPeriodTarget
+          : Number(matched.dailyStepHint) || 1
+      );
+      isHistoricalSnapshot = true;
+    }
+  }
+
+  const snapDayTarget = Number(goal.dateTargetSnapshots?.[dateKey] || 0);
+  if (Number.isFinite(snapDayTarget) && snapDayTarget > 0) {
+    resolvedDayTarget = snapDayTarget;
+    if (resolvedMode === 'periodic' && resolvedFreq === 'daily') {
+      resolvedPeriodTarget = snapDayTarget;
+    }
+    isHistoricalSnapshot = true;
+  }
+
+  return {
+    trackingMode: resolvedMode,
+    frequency: resolvedFreq,
+    dayTarget: resolvedDayTarget,
+    periodTarget: resolvedPeriodTarget,
+    isHistoricalSnapshot,
+  };
+}
+
+/**
+ * Evaluates whether a FamilySharedGoal check-in on `dateKey` counts as 100% completed,
+ * preserving historical fairness for past dates (`dateKey < todayKey`).
+ */
+export function isFamilyGoalDayCompletedHistorically(
+  goal: FamilySharedGoal,
+  dateKey: string,
+  todayKey: string,
+  logged: number
+): boolean {
+  if (logged <= 0) return false;
+  if (dateKey < todayKey && goal.dateCompletedSnapshots?.[dateKey] === true) {
+    return true;
+  }
+  const resolved = resolveFamilyGoalTargetForDate(goal, dateKey, todayKey);
+  if (resolved.trackingMode === 'periodic' && resolved.frequency === 'daily') {
+    return logged >= resolved.dayTarget;
+  }
+  return logged > 0;
+}
+
+/**
+ * Resolves the weekly target for a past ISO week window (`weekEndDateKey < todayKey`)
+ * from `goal.targetHistory`, while always using the live target for the current week.
+ */
+export function resolveFamilyGoalWeeklyTargetForWindow(
+  goal: FamilySharedGoal,
+  weekEndDateKey: string,
+  todayKey: string
+): number {
+  const liveWeeklyTarget = Math.max(1, Number(goal.periodTarget || goal.dailyStepHint) || 1);
+  if (weekEndDateKey >= todayKey) {
+    return liveWeeklyTarget;
+  }
+  const history = Array.isArray(goal.targetHistory) ? goal.targetHistory : [];
+  if (history.length > 0) {
+    let matched = null as (typeof history)[number] | null;
+    for (const entry of history) {
+      if (entry && entry.effectiveFrom && entry.effectiveFrom <= weekEndDateKey) {
+        if (!matched || entry.effectiveFrom >= matched.effectiveFrom) {
+          matched = entry;
+        }
+      }
+    }
+    if (matched && matched.trackingMode === 'periodic' && matched.frequency === 'weekly') {
+      return Math.max(1, Number(matched.periodTarget || matched.dailyStepHint) || liveWeeklyTarget);
+    }
+  }
+  return liveWeeklyTarget;
+}
+
 /**
  * Brightens a member hex color gently so it stays vibrant & high-contrast on dark backgrounds (#17211C / #111915).
  */
@@ -537,50 +687,39 @@ export function buildFamilyGoalHeatmapDays(
     const isBeforeStart = Boolean(startDateKey && dateKey < startDateKey);
     const isAfterEnd = Boolean(endDateKey && dateKey > endDateKey);
 
+    const resolvedForDate = resolveFamilyGoalTargetForDate(goal, dateKey, todayKey);
+    const cellTarget =
+      resolvedForDate.trackingMode === 'periodic' && resolvedForDate.frequency === 'daily'
+        ? resolvedForDate.dayTarget
+        : dayTarget;
+    const isCompleted =
+      logged > 0 && isFamilyGoalDayCompletedHistorically(goal, dateKey, todayKey, logged);
+
     let status: HeatmapCellStatus = 'empty';
-    if (isDailyPeriodic) {
-      if (logged >= dayTarget) {
-        status = 'done';
-        doneDays += 1;
-        activeDays += 1;
-      } else if (logged > 0) {
-        status = 'partial';
-        activeDays += 1;
-      } else if (isBeforeStart) {
-        status = 'before_start';
-      } else if (isAfterEnd) {
-        status = 'after_end';
-      } else if (isRest) {
-        status = 'rest';
-        restDays += 1;
-        activeDays += 1;
-      } else {
-        status = 'empty';
-        activeDays += 1;
-      }
+    if (isCompleted) {
+      status = 'done';
+      doneDays += 1;
+      activeDays += 1;
+    } else if (logged > 0) {
+      status = 'partial';
+      activeDays += 1;
+    } else if (isBeforeStart) {
+      status = 'before_start';
+    } else if (isAfterEnd) {
+      status = 'after_end';
+    } else if (isRest) {
+      status = 'rest';
+      restDays += 1;
+      activeDays += 1;
     } else {
-      if (logged > 0) {
-        status = 'done';
-        doneDays += 1;
-        activeDays += 1;
-      } else if (isBeforeStart) {
-        status = 'before_start';
-      } else if (isAfterEnd) {
-        status = 'after_end';
-      } else if (isRest) {
-        status = 'rest';
-        restDays += 1;
-        activeDays += 1;
-      } else {
-        status = 'empty';
-        activeDays += 1;
-      }
+      status = 'empty';
+      activeDays += 1;
     }
 
     days.push({
       dateKey,
       logged,
-      target: dayTarget,
+      target: cellTarget,
       status,
       isToday: dateKey === todayKey,
       contributors,
@@ -625,6 +764,279 @@ export function buildFamilyGoalHeatmapDays(
     restDays,
     activeDays,
     totalDays: rangeDays,
+    legendMembers,
+  };
+}
+
+export interface FamilyWeeklyHeatmapBar {
+  weekKey: string;
+  startDateKey: string;
+  endDateKey: string;
+  logged: number;
+  target: number;
+  pct: number;
+  status: WeeklyHeatmapBarStatus;
+  isCurrentWeek: boolean;
+  labelTh: string;
+  labelEn: string;
+  contributors: FamilyHeatmapMemberContribution[];
+}
+
+export interface FamilyGoalWeeklyHeatmapSummary {
+  weeks: FamilyWeeklyHeatmapBar[];
+  doneWeeks: number;
+  activeWeeks: number;
+  totalWeeks: number;
+  restDays: number;
+  legendMembers: FamilyHeatmapLegendItem[];
+}
+
+export function formatFamilyWeeklyHeatmapTooltip(
+  bar: FamilyWeeklyHeatmapBar,
+  unit: string,
+  isEn = false
+): string {
+  const safeUnit = (unit || '').trim() || (isEn ? 'times' : 'ครั้ง');
+  const locale = isEn ? 'en-US' : 'th-TH';
+  const label = isEn ? bar.labelEn : bar.labelTh;
+  const rangeStr = `${bar.startDateKey} – ${bar.endDateKey}`;
+  const contributorList =
+    bar.contributors.length > 0
+      ? bar.contributors
+          .map((c) => `${c.name} (${c.amount.toLocaleString(locale)} ${safeUnit})`)
+          .join(', ')
+      : '';
+
+  if (bar.status === 'done') {
+    const base = isEn
+      ? `${label} (${rangeStr}): Completed (${bar.logged.toLocaleString(locale)}/${bar.target.toLocaleString(locale)} ${safeUnit})`
+      : `${label} (${rangeStr}): ทำครบเป้า (${bar.logged.toLocaleString(locale)}/${bar.target.toLocaleString(locale)} ${safeUnit})`;
+    return contributorList ? `${base} · ${contributorList}` : base;
+  }
+  if (bar.status === 'partial') {
+    const base = isEn
+      ? `${label} (${rangeStr}): In progress (${bar.logged.toLocaleString(locale)}/${bar.target.toLocaleString(locale)} ${safeUnit})`
+      : `${label} (${rangeStr}): ทำไปบางส่วน (${bar.logged.toLocaleString(locale)}/${bar.target.toLocaleString(locale)} ${safeUnit})`;
+    return contributorList ? `${base} · ${contributorList}` : base;
+  }
+  if (bar.status === 'before_start') {
+    return isEn
+      ? `${label} (${rangeStr}): Goal not started yet`
+      : `${label} (${rangeStr}): ยังไม่เริ่มเป้าหมาย`;
+  }
+  if (bar.status === 'after_end') {
+    return isEn
+      ? `${label} (${rangeStr}): Goal period ended`
+      : `${label} (${rangeStr}): หมดระยะเวลาแล้ว`;
+  }
+  return isEn
+    ? `${label} (${rangeStr}): 0/${bar.target.toLocaleString(locale)} ${safeUnit}`
+    : `${label} (${rangeStr}): ยังไม่ทำ (0/${bar.target.toLocaleString(locale)} ${safeUnit})`;
+}
+
+/**
+ * Builds a 2-week (14d) or 4-week (28d) weekly progress heatmap for Family Shared weekly goals,
+ * preserving member-colored contributor dots per week and the household member legend.
+ */
+export function buildFamilyGoalWeeklyHeatmap(
+  goal: FamilySharedGoal,
+  familyRoom: FamilyRoom | null | undefined,
+  todayKey: string,
+  rangeDays: 14 | 28,
+  options?: {
+    isEn?: boolean;
+    dailyLogs?: Record<string, DailyTrackerLog>;
+  }
+): FamilyGoalWeeklyHeatmapSummary {
+  const isEn = Boolean(options?.isEn);
+  const dailyLogs = options?.dailyLogs;
+  const ranges = getWeeklyWindowRanges(todayKey, rangeDays);
+
+  const rawStartKey = extractIsoDateKey(goal.createdAt);
+  const startDateKey = rawStartKey && rawStartKey > todayKey ? todayKey : rawStartKey;
+  const targetDateKey = extractIsoDateKey(goal.targetDate);
+  const completedDateKey = goal.completed ? extractIsoDateKey(goal.completedAt) : null;
+  const endDateKey =
+    completedDateKey && targetDateKey
+      ? completedDateKey < targetDateKey
+        ? completedDateKey
+        : targetDateKey
+      : completedDateKey || targetDateKey;
+
+  const resolveMemberMeta = (uid: string) => {
+    const member = familyRoom?.members?.[uid];
+    const overallInfo = goal.contributions?.[uid];
+    const infoName =
+      overallInfo && typeof overallInfo === 'object' && 'displayName' in overallInfo
+        ? String((overallInfo as { displayName?: string }).displayName || '')
+        : '';
+    const colorHex = getFamilyMemberColor(uid, familyRoom);
+    return {
+      uid,
+      name: member?.displayName || infoName || (isEn ? 'Member' : 'สมาชิก'),
+      avatar: member?.avatarEmoji || '🐱',
+      colorHex,
+      darkColorHex: getFamilyMemberDarkColor(colorHex),
+    };
+  };
+
+  const weeks: FamilyWeeklyHeatmapBar[] = [];
+  const contributedUids = new Set<string>();
+  let doneWeeks = 0;
+  let activeWeeks = 0;
+  let restDays = 0;
+
+  for (const w of ranges) {
+    const weekTarget = resolveFamilyGoalWeeklyTargetForWindow(goal, w.endDateKey, todayKey);
+    const memberTotals = new Map<string, number>();
+
+    // 1. Prefer exact ISO-week member contributions map when present
+    const weekMemberMap = goal.memberPeriodContributions?.[w.weekKey];
+    if (weekMemberMap && Object.keys(weekMemberMap).length > 0) {
+      for (const [uid, rawAmt] of Object.entries(weekMemberMap)) {
+        const amt = extractContributionAmount(rawAmt);
+        if (amt > 0) {
+          memberTotals.set(uid, (memberTotals.get(uid) || 0) + amt);
+        }
+      }
+    } else {
+      // 2. Otherwise aggregate daily mirrored member contributions across Mon–Sun
+      for (const dk of w.dateKeys) {
+        const dayMap = goal.memberPeriodContributions?.[dk];
+        if (!dayMap) continue;
+        for (const [uid, rawAmt] of Object.entries(dayMap)) {
+          const amt = extractContributionAmount(rawAmt);
+          if (amt > 0) {
+            memberTotals.set(uid, (memberTotals.get(uid) || 0) + amt);
+          }
+        }
+      }
+    }
+
+    let dailyPeriodSum = 0;
+    for (const dk of w.dateKeys) {
+      dailyPeriodSum += Number(goal.periodLogs?.[dk] || 0);
+      if (dk <= todayKey && dailyLogs?.[dk]?.restDay) {
+        restDays += 1;
+      }
+    }
+
+    const directWeekLog = Number(goal.periodLogs?.[w.weekKey] || 0);
+    const memberSum = Array.from(memberTotals.values()).reduce((sum, v) => sum + v, 0);
+    const logged = Math.max(directWeekLog, dailyPeriodSum, memberSum);
+
+    // 3. Fallback contributor attribution for legacy weekly logs without memberPeriodContributions
+    if (logged > 0 && memberTotals.size === 0) {
+      const matchedInWeek: Array<{ uid: string; amount: number }> = [];
+      for (const [uid, rawInfo] of Object.entries(goal.contributions || {})) {
+        const amt = extractContributionAmount(rawInfo);
+        if (amt <= 0) continue;
+        const updatedKey =
+          rawInfo && typeof rawInfo === 'object' && 'lastUpdatedAt' in rawInfo
+            ? extractIsoDateKey((rawInfo as { lastUpdatedAt?: string }).lastUpdatedAt)
+            : null;
+        if (updatedKey && updatedKey >= w.startDateKey && updatedKey <= w.endDateKey) {
+          matchedInWeek.push({ uid, amount: amt });
+        }
+      }
+      if (matchedInWeek.length > 0) {
+        for (const item of matchedInWeek) {
+          memberTotals.set(item.uid, logged / matchedInWeek.length);
+        }
+      } else {
+        const fallbackUid =
+          Object.keys(goal.contributions || {})[0] ||
+          goal.createdByUid ||
+          familyRoom?.ownerId ||
+          'family';
+        memberTotals.set(fallbackUid, logged);
+      }
+    }
+
+    const contributors: FamilyHeatmapMemberContribution[] = Array.from(memberTotals.entries())
+      .map(([uid, amount]) => {
+        contributedUids.add(uid);
+        return {
+          ...resolveMemberMeta(uid),
+          amount,
+        };
+      })
+      .sort((a, b) => b.amount - a.amount || a.uid.localeCompare(b.uid));
+
+    const isBeforeStart = Boolean(startDateKey && w.endDateKey < startDateKey);
+    const isAfterEnd = Boolean(endDateKey && w.startDateKey > endDateKey);
+
+    let status: WeeklyHeatmapBarStatus = 'empty';
+    if (logged >= weekTarget) {
+      status = 'done';
+      doneWeeks += 1;
+      activeWeeks += 1;
+    } else if (logged > 0) {
+      status = 'partial';
+      activeWeeks += 1;
+    } else if (isBeforeStart) {
+      status = 'before_start';
+    } else if (isAfterEnd) {
+      status = 'after_end';
+    } else {
+      status = 'empty';
+      activeWeeks += 1;
+    }
+
+    const pct = Math.min(100, Math.max(0, Math.round((logged / weekTarget) * 100)));
+
+    weeks.push({
+      weekKey: w.weekKey,
+      startDateKey: w.startDateKey,
+      endDateKey: w.endDateKey,
+      logged,
+      target: weekTarget,
+      pct,
+      status,
+      isCurrentWeek: w.isCurrentWeek,
+      labelTh: w.labelTh,
+      labelEn: w.labelEn,
+      contributors,
+    });
+  }
+
+  const allLegendUids = Array.from(
+    new Set([
+      ...Array.from(contributedUids),
+      ...Object.keys(goal.contributions || {}).filter(
+        (uid) => extractContributionAmount(goal.contributions[uid]) > 0
+      ),
+      ...(familyRoom?.ownerId ? [familyRoom.ownerId] : []),
+      ...(Array.isArray(familyRoom?.memberIds) ? familyRoom.memberIds : []),
+      ...Object.keys(familyRoom?.members || {}),
+    ])
+  ).filter(Boolean);
+
+  const legendMembers: FamilyHeatmapLegendItem[] = allLegendUids
+    .filter((uid) => {
+      const m = familyRoom?.members?.[uid];
+      return !m || m.status !== 'pending';
+    })
+    .map((uid) => {
+      const meta = resolveMemberMeta(uid);
+      const hasContributed =
+        contributedUids.has(uid) || extractContributionAmount(goal.contributions?.[uid]) > 0;
+      return {
+        ...meta,
+        hasContributed,
+      };
+    })
+    .sort((a, b) => {
+      if (a.hasContributed !== b.hasContributed) return a.hasContributed ? -1 : 1;
+      return a.name.localeCompare(b.name);
+    });
+
+  return {
+    weeks,
+    doneWeeks,
+    activeWeeks,
+    totalWeeks: ranges.length,
+    restDays,
     legendMembers,
   };
 }

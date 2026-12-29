@@ -14,14 +14,38 @@ export const CatHouseRulesPanel: React.FC<CatHouseRulesPanelProps> = ({
   const isEn = language === 'en';
   const rules = isEn
     ? [
-        { num: '1', emoji: '🐟', text: 'Complete goals, jot notes, or check in mood = Earn Cat Food' },
-        { num: '2', emoji: '💛', text: 'Feed Cat Food to your cats = Boost fullness & happiness' },
-        { num: '3', emoji: '✨', text: 'Happy cats = Unlock cozy decor & new companion cats' },
+        {
+          num: '1',
+          emoji: '🐾',
+          text: '1 Goal = 1 Companion Cat: Creating a personal goal welcomes a companion cat right away (deleting an unfinished goal removes its cat; graduating a goal keeps the cat in your Hall of Fame forever).',
+        },
+        {
+          num: '2',
+          emoji: '🐟',
+          text: 'Check in goals, jot notes, or log mood = Earn fish to feed your cats and boost their fullness & happiness.',
+        },
+        {
+          num: '3',
+          emoji: '✨',
+          text: 'Special & Secret Cats: Crystal Cat is a 1-of-1 welcome gift cat (separate from goal cats); other secret cats unlock from special milestones in Catdex.',
+        },
       ]
     : [
-        { num: '1', emoji: '🐟', text: 'ทำเป้าหมาย / จดบันทึก / เช็กอิน = ได้รับปลา' },
-        { num: '2', emoji: '💛', text: 'ป้อนปลาให้น้องแมว = เพิ่มความอิ่มและความสุข' },
-        { num: '3', emoji: '✨', text: 'น้องแมวอารมณ์ดี = ปลดล็อกของตกแต่งและน้องแมวตัวใหม่' },
+        {
+          num: '1',
+          emoji: '🐾',
+          text: '1 เป้าหมาย = 1 น้องแมวคู่ใจ: สร้างเป้าหมายส่วนตัวใหม่รับน้องแมวเข้าบ้านทันที (ลบเป้าที่ยังไม่จบ น้องจะออกตามไปด้วย ส่วนเป้าที่ปิดจบเข้า Hall of Fame น้องจะอยู่เป็นความทรงจำตลอดไป)',
+        },
+        {
+          num: '2',
+          emoji: '🐟',
+          text: 'ทำเป้าหมาย / จดบันทึก / เช็กอินอารมณ์ = ได้รับปลา เพื่อป้อนให้น้องแมวอิ่มและมีความสุข',
+        },
+        {
+          num: '3',
+          emoji: '✨',
+          text: 'น้องแมวพิเศษ & แมวลับ: น้องคริสตัลเป็นแมวพิเศษต้อนรับสมาชิกใหม่ (1 ตัว แยกจากเป้าหมาย) ส่วนแมวลับอื่นๆ ปลดล็อกเพิ่มเมื่อทำภารกิจพิเศษครบในสมุดแมว',
+        },
       ];
 
   return (
@@ -33,7 +57,7 @@ export const CatHouseRulesPanel: React.FC<CatHouseRulesPanelProps> = ({
       <div className="flex items-center justify-between gap-2">
         <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#23593E] dark:text-[#86CEA6]">
           <HelpCircle className="w-3.5 h-3.5 shrink-0" />
-          <span>{isEn ? 'How Cat Food & Care Work' : 'กติกาบ้านแมว & รางวัลปลา'}</span>
+          <span>{isEn ? 'Cat House Rules & Fish Rewards' : 'กติกาบ้านแมว & รางวัลปลา'}</span>
         </div>
         {onClose && (
           <button

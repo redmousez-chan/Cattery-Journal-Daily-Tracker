@@ -871,18 +871,18 @@ export const UnifiedGoalCard: React.FC<UnifiedGoalCardProps> = (props) => {
             </div>
           )}
 
-          {/* Completion Reward Banner (only shown while companion cat is still locked) */}
+          {/* Locked Companion Cat Banner (only shown if a legacy/free-cap cat is still awaiting unlock) */}
           {!derived.isFamily && derived.isCatLocked && (
             <div className="rounded-xl bg-amber-500/8 dark:bg-amber-500/12 border border-dashed border-amber-500/35 px-3 py-2 flex items-center gap-2 text-xs text-[#7A4B14] dark:text-[#F4CA86] leading-relaxed">
-              <span className="shrink-0">🎁</span>
+              <span className="shrink-0">🐾</span>
               <div className="min-w-0">
                 <span className="font-semibold">
-                  {isEn ? 'Goal Completion Reward:' : 'รางวัลเมื่อทำเป้าหมายครบกำหนด:'}
+                  {isEn ? 'Companion Cat:' : 'น้องแมวคู่ใจประจำเป้า:'}
                 </span>{' '}
                 <span>
                   {isEn
-                    ? 'Reach 100% to unlock a new cat'
-                    : 'สำเร็จ 100% รับแมวตัวใหม่'}
+                    ? 'Log progress on this goal to welcome your companion cat'
+                    : 'บันทึกความคืบหน้าเพื่อเปิดตัวน้องแมวคู่ใจเข้าบ้าน'}
                 </span>
               </div>
             </div>

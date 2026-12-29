@@ -11,6 +11,7 @@ import type {
 import {
   buildGoalColorVars,
   buildGoalHeatmapDays,
+  buildPersonalGoalWeeklyHeatmap,
   hexToRgba,
   resolveGoalAccentColor,
   resolveGoalIcon,
@@ -25,8 +26,12 @@ import {
   getGoalTodayDisplayProgress,
   getSmartGoalStep,
   isDailySingleCheckDoneToday,
+  resolveGoalTrackingMode,
 } from '../utils/goalPeriod';
-import { buildFamilyGoalHeatmapDays } from '../utils/familyMemberColors';
+import {
+  buildFamilyGoalHeatmapDays,
+  buildFamilyGoalWeeklyHeatmap,
+} from '../utils/familyMemberColors';
 import { GoalHeatmapGrid } from './GoalHeatmapGrid';
 
 export interface PersonalGoalOverviewGridCardProps {
@@ -73,17 +78,49 @@ export const GoalOverviewGridCard: React.FC<GoalOverviewGridCardProps> = (props)
   const dimMeta = DIMENSION_MAP[isFamily ? props.familyGoal.dimension : props.goal.dimension];
   const colorVars = useMemo(() => buildGoalColorVars(accentHex), [accentHex]);
 
+  const isWeeklyPersonal =
+    !isFamily &&
+    resolveGoalTrackingMode(props.goal) === 'periodic' &&
+    (props.goal.frequency === 'weekly_once' || props.goal.frequency === 'custom_weekly');
+
+  const isWeeklyFamily =
+    isFamily &&
+    props.familyGoal.trackingMode === 'periodic' &&
+    props.familyGoal.frequency === 'weekly';
+
   const personalHeatmap = useMemo(
     () =>
-      !isFamily
+      !isFamily && !isWeeklyPersonal
         ? buildGoalHeatmapDays(props.goal, props.dailyLogs, todayKey, rangeDays)
         : null,
-    [isFamily, isFamily ? null : props.goal, isFamily ? null : props.dailyLogs, todayKey, rangeDays]
+    [
+      isFamily,
+      isWeeklyPersonal,
+      isFamily ? null : props.goal,
+      isFamily ? null : props.dailyLogs,
+      todayKey,
+      rangeDays,
+    ]
+  );
+
+  const personalWeeklyHeatmap = useMemo(
+    () =>
+      !isFamily && isWeeklyPersonal
+        ? buildPersonalGoalWeeklyHeatmap(props.goal, props.dailyLogs, todayKey, rangeDays)
+        : null,
+    [
+      isFamily,
+      isWeeklyPersonal,
+      isFamily ? null : props.goal,
+      isFamily ? null : props.dailyLogs,
+      todayKey,
+      rangeDays,
+    ]
   );
 
   const familyHeatmap = useMemo(
     () =>
-      isFamily
+      isFamily && !isWeeklyFamily
         ? buildFamilyGoalHeatmapDays(
             props.familyGoal,
             props.familyRoom,
@@ -94,6 +131,7 @@ export const GoalOverviewGridCard: React.FC<GoalOverviewGridCardProps> = (props)
         : null,
     [
       isFamily,
+      isWeeklyFamily,
       isFamily ? props.familyGoal : null,
       isFamily ? props.familyRoom : null,
       isFamily ? props.dailyLogs : null,
@@ -103,7 +141,30 @@ export const GoalOverviewGridCard: React.FC<GoalOverviewGridCardProps> = (props)
     ]
   );
 
-  if (isFamily && familyHeatmap) {
+  const familyWeeklyHeatmap = useMemo(
+    () =>
+      isFamily && isWeeklyFamily
+        ? buildFamilyGoalWeeklyHeatmap(
+            props.familyGoal,
+            props.familyRoom,
+            todayKey,
+            rangeDays,
+            { isEn, dailyLogs: props.dailyLogs }
+          )
+        : null,
+    [
+      isFamily,
+      isWeeklyFamily,
+      isFamily ? props.familyGoal : null,
+      isFamily ? props.familyRoom : null,
+      isFamily ? props.dailyLogs : null,
+      todayKey,
+      rangeDays,
+      isEn,
+    ]
+  );
+
+  if (isFamily && (familyHeatmap || familyWeeklyHeatmap)) {
     const fg = props.familyGoal;
     const famStatus = getFamilyGoalPeriodStatus(fg, todayKey);
     const isDone = Boolean(famStatus.isComplete || props.isDoneOverride);
@@ -152,7 +213,7 @@ export const GoalOverviewGridCard: React.FC<GoalOverviewGridCardProps> = (props)
           }
         }}
         style={colorVars as React.CSSProperties}
-        className={`rounded-2xl p-3.5 sm:p-4 border transition-all duration-200 cursor-pointer select-none text-left space-y-3 hover:shadow-sm active:scale-[0.995] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D27D2C] ${
+        className={`rounded-2xl p-3.5 sm:p-4 border transition-all duration-200 cursor-pointer select-none text-left flex flex-col justify-between gap-3 hover:shadow-sm active:scale-[0.995] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D27D2C] ${
           isSnoozed
             ? 'bg-[#FAF6EE] dark:bg-white/[0.03] border-dashed border-amber-500/30 dark:border-amber-400/20 opacity-80'
             : 'bg-white dark:bg-[#17211C] border-amber-500/28 dark:border-amber-400/20 shadow-2xs'
@@ -233,33 +294,67 @@ export const GoalOverviewGridCard: React.FC<GoalOverviewGridCardProps> = (props)
               <span className="font-mono-num break-words">{progressReadout}</span>
             </div>
 
-            <span
-              className="goal-accent-chip px-2 py-0.5 rounded-lg text-[11px] font-mono-num font-bold whitespace-nowrap shrink-0"
-              title={
-                familyHeatmap.activeDays < familyHeatmap.totalDays
-                  ? isEn
-                    ? `${familyHeatmap.doneDays} active days out of ${familyHeatmap.activeDays} days in goal range (last ${familyHeatmap.totalDays} days)`
-                    : `ทำสำเร็จ ${familyHeatmap.doneDays} จาก ${familyHeatmap.activeDays} วันในช่วงเป้าหมาย (มุมมอง ${familyHeatmap.totalDays} วันล่าสุด)`
-                  : isEn
-                  ? `${familyHeatmap.doneDays} completed days out of last ${familyHeatmap.activeDays} days`
-                  : `ทำสำเร็จ ${familyHeatmap.doneDays} จาก ${familyHeatmap.activeDays} วันล่าสุด`
-              }
-            >
-              {familyHeatmap.doneDays}/{familyHeatmap.activeDays} {isEn ? 'd' : 'วัน'}
-            </span>
+            {familyWeeklyHeatmap ? (
+              <span
+                className="goal-accent-chip px-2 py-0.5 rounded-lg text-[11px] font-mono-num font-bold whitespace-nowrap shrink-0"
+                title={
+                  familyWeeklyHeatmap.activeWeeks < familyWeeklyHeatmap.totalWeeks
+                    ? isEn
+                      ? `${familyWeeklyHeatmap.doneWeeks} completed out of ${familyWeeklyHeatmap.activeWeeks} active weeks (last ${familyWeeklyHeatmap.totalWeeks} weeks)`
+                      : `ทำครบเป้า ${familyWeeklyHeatmap.doneWeeks} จาก ${familyWeeklyHeatmap.activeWeeks} สัปดาห์ในช่วงเป้าหมาย (มุมมอง ${familyWeeklyHeatmap.totalWeeks} สัปดาห์ล่าสุด)`
+                    : isEn
+                    ? `${familyWeeklyHeatmap.doneWeeks} completed weeks out of last ${familyWeeklyHeatmap.activeWeeks} weeks`
+                    : `ทำครบเป้า ${familyWeeklyHeatmap.doneWeeks} จาก ${familyWeeklyHeatmap.activeWeeks} สัปดาห์ล่าสุด`
+                }
+              >
+                {familyWeeklyHeatmap.doneWeeks}/{familyWeeklyHeatmap.activeWeeks}{' '}
+                {isEn ? 'wk' : 'สัปดาห์'}
+              </span>
+            ) : (
+              familyHeatmap && (
+                <span
+                  className="goal-accent-chip px-2 py-0.5 rounded-lg text-[11px] font-mono-num font-bold whitespace-nowrap shrink-0"
+                  title={
+                    familyHeatmap.activeDays < familyHeatmap.totalDays
+                      ? isEn
+                        ? `${familyHeatmap.doneDays} active days out of ${familyHeatmap.activeDays} days in goal range (last ${familyHeatmap.totalDays} days)`
+                        : `ทำสำเร็จ ${familyHeatmap.doneDays} จาก ${familyHeatmap.activeDays} วันในช่วงเป้าหมาย (มุมมอง ${familyHeatmap.totalDays} วันล่าสุด)`
+                      : isEn
+                      ? `${familyHeatmap.doneDays} completed days out of last ${familyHeatmap.activeDays} days`
+                      : `ทำสำเร็จ ${familyHeatmap.doneDays} จาก ${familyHeatmap.activeDays} วันล่าสุด`
+                  }
+                >
+                  {familyHeatmap.doneDays}/{familyHeatmap.activeDays} {isEn ? 'd' : 'วัน'}
+                </span>
+              )
+            )}
           </div>
         </div>
 
-        {/* Shared Member-Colored Family Heatmap + Member Legend */}
-        <GoalHeatmapGrid
-          variant="family"
-          heatmap={familyHeatmap}
-          unit={unitLabel}
-          rangeDays={rangeDays}
-          language={language}
-          showFooter
-          showMemberLegend
-        />
+        {/* Shared Member-Colored Family Heatmap (Weekly Bars for weekly goals, Daily Grid otherwise) */}
+        {familyWeeklyHeatmap ? (
+          <GoalHeatmapGrid
+            variant="family-weekly"
+            weeklyHeatmap={familyWeeklyHeatmap}
+            unit={unitLabel}
+            rangeDays={rangeDays}
+            language={language}
+            showFooter
+            showMemberLegend
+          />
+        ) : (
+          familyHeatmap && (
+            <GoalHeatmapGrid
+              variant="family"
+              heatmap={familyHeatmap}
+              unit={unitLabel}
+              rangeDays={rangeDays}
+              language={language}
+              showFooter
+              showMemberLegend
+            />
+          )
+        )}
       </div>
     );
   }
@@ -268,7 +363,8 @@ export const GoalOverviewGridCard: React.FC<GoalOverviewGridCardProps> = (props)
   const personalProps = props as PersonalGoalOverviewGridCardProps;
   const goal = personalProps.goal;
   const dailyLogs = personalProps.dailyLogs;
-  const heatmap = personalHeatmap!;
+  const heatmap = personalHeatmap;
+  const unitLabel = getGoalDisplayUnit(goal);
 
   const periodStatus = getGoalPeriodStatus(goal, dailyLogs, todayKey);
   const todayDisplay = getGoalTodayDisplayProgress(goal, dailyLogs, todayKey);
@@ -309,7 +405,7 @@ export const GoalOverviewGridCard: React.FC<GoalOverviewGridCardProps> = (props)
         }
       }}
       style={colorVars as React.CSSProperties}
-      className={`rounded-2xl p-3.5 sm:p-4 border transition-all duration-200 cursor-pointer select-none text-left space-y-3 hover:shadow-sm active:scale-[0.995] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2F6B4F] ${
+      className={`rounded-2xl p-3.5 sm:p-4 border transition-all duration-200 cursor-pointer select-none text-left flex flex-col justify-between gap-3 hover:shadow-sm active:scale-[0.995] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2F6B4F] ${
         isSnoozed
           ? 'bg-[#F8F6F1] dark:bg-white/[0.03] border-dashed border-black/15 dark:border-white/15 opacity-80'
           : 'bg-white dark:bg-[#17211C] border-black/8 dark:border-white/10 shadow-2xs'
@@ -387,32 +483,66 @@ export const GoalOverviewGridCard: React.FC<GoalOverviewGridCardProps> = (props)
             <span className="font-mono-num break-words">{progressReadout}</span>
           </div>
 
-          <span
-            className="goal-accent-chip px-2 py-0.5 rounded-lg text-[11px] font-mono-num font-bold whitespace-nowrap shrink-0"
-            title={
-              heatmap.activeDays < heatmap.totalDays
-                ? isEn
-                  ? `${heatmap.doneDays} completed out of ${heatmap.activeDays} active days (within last ${heatmap.totalDays} days)`
-                  : `ทำสำเร็จ ${heatmap.doneDays} จาก ${heatmap.activeDays} วันในช่วงเป้าหมาย (มุมมอง ${heatmap.totalDays} วันล่าสุด)`
-                : isEn
-                ? `${heatmap.doneDays} completed days out of last ${heatmap.activeDays} days`
-                : `ทำสำเร็จ ${heatmap.doneDays} จาก ${heatmap.activeDays} วันล่าสุด`
-            }
-          >
-            {heatmap.doneDays}/{heatmap.activeDays} {isEn ? 'd' : 'วัน'}
-          </span>
+          {personalWeeklyHeatmap ? (
+            <span
+              className="goal-accent-chip px-2 py-0.5 rounded-lg text-[11px] font-mono-num font-bold whitespace-nowrap shrink-0"
+              title={
+                personalWeeklyHeatmap.activeWeeks < personalWeeklyHeatmap.totalWeeks
+                  ? isEn
+                    ? `${personalWeeklyHeatmap.doneWeeks} completed out of ${personalWeeklyHeatmap.activeWeeks} active weeks (within last ${personalWeeklyHeatmap.totalWeeks} weeks)`
+                    : `ทำครบเป้า ${personalWeeklyHeatmap.doneWeeks} จาก ${personalWeeklyHeatmap.activeWeeks} สัปดาห์ในช่วงเป้าหมาย (มุมมอง ${personalWeeklyHeatmap.totalWeeks} สัปดาห์ล่าสุด)`
+                  : isEn
+                  ? `${personalWeeklyHeatmap.doneWeeks} completed weeks out of last ${personalWeeklyHeatmap.activeWeeks} weeks`
+                  : `ทำครบเป้า ${personalWeeklyHeatmap.doneWeeks} จาก ${personalWeeklyHeatmap.activeWeeks} สัปดาห์ล่าสุด`
+              }
+            >
+              {personalWeeklyHeatmap.doneWeeks}/{personalWeeklyHeatmap.activeWeeks}{' '}
+              {isEn ? 'wk' : 'สัปดาห์'}
+            </span>
+          ) : (
+            heatmap && (
+              <span
+                className="goal-accent-chip px-2 py-0.5 rounded-lg text-[11px] font-mono-num font-bold whitespace-nowrap shrink-0"
+                title={
+                  heatmap.activeDays < heatmap.totalDays
+                    ? isEn
+                      ? `${heatmap.doneDays} completed out of ${heatmap.activeDays} active days (within last ${heatmap.totalDays} days)`
+                      : `ทำสำเร็จ ${heatmap.doneDays} จาก ${heatmap.activeDays} วันในช่วงเป้าหมาย (มุมมอง ${heatmap.totalDays} วันล่าสุด)`
+                    : isEn
+                    ? `${heatmap.doneDays} completed days out of last ${heatmap.activeDays} days`
+                    : `ทำสำเร็จ ${heatmap.doneDays} จาก ${heatmap.activeDays} วันล่าสุด`
+                }
+              >
+                {heatmap.doneDays}/{heatmap.activeDays} {isEn ? 'd' : 'วัน'}
+              </span>
+            )
+          )}
         </div>
       </div>
 
-      {/* Shared Personal Heatmap Grid */}
-      <GoalHeatmapGrid
-        variant="personal"
-        heatmap={heatmap}
-        accentHex={accentHex}
-        rangeDays={rangeDays}
-        language={language}
-        showFooter
-      />
+      {/* Shared Personal Heatmap (Weekly Progress Bars for weekly goals, Daily Grid otherwise) */}
+      {personalWeeklyHeatmap ? (
+        <GoalHeatmapGrid
+          variant="personal-weekly"
+          weeklyHeatmap={personalWeeklyHeatmap}
+          accentHex={accentHex}
+          unit={unitLabel}
+          rangeDays={rangeDays}
+          language={language}
+          showFooter
+        />
+      ) : (
+        heatmap && (
+          <GoalHeatmapGrid
+            variant="personal"
+            heatmap={heatmap}
+            accentHex={accentHex}
+            rangeDays={rangeDays}
+            language={language}
+            showFooter
+          />
+        )
+      )}
     </div>
   );
 };

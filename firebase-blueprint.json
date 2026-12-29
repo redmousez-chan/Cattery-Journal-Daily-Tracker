@@ -104,7 +104,7 @@
         },
         "sharedGoals": {
           "type": "array",
-          "description": "Shared Family Co-op goals and per-member contributions (max 100)."
+          "description": "Shared Family Co-op goals, per-member contributions, historical target/completion snapshots, and member change requests (max 100)."
         },
         "cheers": {
           "type": "array",

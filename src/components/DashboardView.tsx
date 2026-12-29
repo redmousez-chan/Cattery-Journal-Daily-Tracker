@@ -845,7 +845,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     [todayKey, state.dailyLogs, state.healthData]
   );
 
-  // Adaptive emotional tone linked to today's mood check-in, merged sleep hours, Rest Day, and goal momentum
+  // Adaptive emotional tone linked to today's mood check-in, merged sleep hours, Rest Day, onboarding tone, and goal momentum
   const adaptiveTone = useMemo(
     () =>
       detectAdaptiveEmotionalTone({
@@ -853,8 +853,15 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         sleepMinutes: todayEffectiveHealth.sleepMinutes,
         completedGoalsToday,
         totalActiveGoals: activeGoals.length,
+        onboardingProfile: state.onboardingProfile,
       }),
-    [todayLog, todayEffectiveHealth.sleepMinutes, completedGoalsToday, activeGoals.length]
+    [
+      todayLog,
+      todayEffectiveHealth.sleepMinutes,
+      completedGoalsToday,
+      activeGoals.length,
+      state.onboardingProfile,
+    ]
   );
 
   // Pure read-only mindful note exclusively for Rest Day Sanctuary when user taps for an extra cozy line
@@ -889,6 +896,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           firstActiveDate: state.firstActiveDate,
           isDemoMode,
           isPro,
+          onboardingProfile: state.onboardingProfile,
         },
       }),
     [
@@ -906,6 +914,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       todayLog,
       state.healthData,
       state.firstActiveDate,
+      state.onboardingProfile,
       isDemoMode,
       isPro,
       completedGoalsToday,
@@ -1686,11 +1695,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] text-center px-1">
                 {activeCats.length > 0
                   ? isEn
-                    ? 'Log progress on your first goal to unlock your companion cat'
-                    : 'บันทึกเป้าหมายแรกเพื่อปลดล็อกน้องแมวเข้าบ้าน'
+                    ? 'Log progress on your goal to welcome your companion cat'
+                    : 'บันทึกความคืบหน้าเป้าหมายเพื่อเปิดตัวน้องแมวเข้าบ้าน'
                   : isEn
-                  ? 'Set your first goal to welcome a companion cat'
-                  : 'ตั้งเป้าหมายแรกเพื่อรับน้องแมวเข้าบ้าน'}
+                  ? 'Create a goal to welcome a companion cat (1 goal = 1 cat)'
+                  : 'สร้างเป้าหมายเพื่อรับน้องแมวคู่ใจเข้าบ้าน (1 เป้าหมาย = 1 ตัว)'}
               </p>
             )}
 

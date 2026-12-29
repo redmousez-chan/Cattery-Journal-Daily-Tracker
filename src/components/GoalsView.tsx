@@ -50,6 +50,7 @@ import type {
   AppState,
   CompanionCat,
   DailyTrackerLog,
+  FamilyGoalEditPatch,
   FamilyRoom,
   Goal,
   GoalHorizon,
@@ -130,6 +131,17 @@ interface GoalsViewProps {
   onOpenFamilyManage?: () => void;
   onCreateFamilyGoal?: () => void;
   onLogFamilyGoalProgress?: (goalId: string, delta: number) => Promise<void>;
+  onUpdateFamilyGoal?: (goalId: string, patch: FamilyGoalEditPatch) => Promise<void>;
+  onDeleteFamilyGoal?: (goalId: string) => Promise<void>;
+  onSubmitFamilyGoalChangeRequest?: (
+    goalId: string,
+    input: { reason: string; proposedPatch: FamilyGoalEditPatch }
+  ) => Promise<void>;
+  onResolveFamilyGoalChangeRequest?: (
+    goalId: string,
+    requestId: string,
+    decision: 'approved' | 'rejected'
+  ) => Promise<void>;
   sharedTreats?: number;
   onCareFamilyGoalCat?: (goalId: string, action: 'pet' | 'treat') => Promise<void>;
   onSendFamilyCheer?: (input: {
@@ -215,6 +227,10 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
   onOpenFamilyManage,
   onCreateFamilyGoal,
   onLogFamilyGoalProgress,
+  onUpdateFamilyGoal,
+  onDeleteFamilyGoal,
+  onSubmitFamilyGoalChangeRequest,
+  onResolveFamilyGoalChangeRequest,
   sharedTreats = 0,
   onCareFamilyGoalCat,
   onSendFamilyCheer,
@@ -2017,6 +2033,7 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
               goal={null}
               familyGoal={selectedFamilyGoal}
               familyRoom={familyRoom}
+              currentFamilyUid={currentFamilyUid}
               dailyLogs={dailyLogs}
               todayKey={todayKey}
               todayLogged={0}
@@ -2036,6 +2053,17 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                     }
                   : undefined
               }
+              onUpdateFamilyGoal={onUpdateFamilyGoal}
+              onDeleteFamilyGoal={
+                onDeleteFamilyGoal
+                  ? async (goalId) => {
+                      await onDeleteFamilyGoal(goalId);
+                      setOverviewDetailFamilyGoalId(null);
+                    }
+                  : undefined
+              }
+              onSubmitFamilyGoalChangeRequest={onSubmitFamilyGoalChangeRequest}
+              onResolveFamilyGoalChangeRequest={onResolveFamilyGoalChangeRequest}
               onEditGoal={onEditGoal}
               onNavigateGoals={() => setOverviewDetailFamilyGoalId(null)}
               onActionToast={onActionToast}

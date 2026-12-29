@@ -3,12 +3,27 @@ import type {
   LifeDimension,
   MorningRhythm,
   OnboardingLifestyleProfile,
+  OnboardingStartPace,
+  OnboardingSupportArea,
 } from '../types/journal';
 
-export type { AverageSleepBand, MorningRhythm, OnboardingLifestyleProfile };
+export type {
+  AverageSleepBand,
+  MorningRhythm,
+  OnboardingLifestyleProfile,
+  OnboardingStartPace,
+  OnboardingSupportArea,
+};
 
 export const ONBOARDING_LIFESTYLE_KEY = 'cattery_onboarding_lifestyle_v1';
 
+const VALID_SUPPORT_AREAS = new Set<OnboardingSupportArea>([
+  'rest_heart',
+  'sleep_health',
+  'light_work_money',
+  'journal_reflect',
+]);
+const VALID_START_PACES = new Set<OnboardingStartPace>(['gentle', 'steady']);
 const VALID_RHYTHMS = new Set<MorningRhythm>(['early_bird', 'gentle_coffee', 'relaxed']);
 const VALID_SLEEP_BANDS = new Set<AverageSleepBand>(['under_6', '6_to_8', 'over_8']);
 const VALID_DIMENSIONS = new Set<LifeDimension>([
@@ -20,37 +35,122 @@ const VALID_DIMENSIONS = new Set<LifeDimension>([
   'growth',
 ]);
 
+const SUPPORT_AREA_DIMENSION_PRIORITY: Record<OnboardingSupportArea, LifeDimension[]> = {
+  rest_heart: ['mental', 'relationships', 'physical'],
+  sleep_health: ['physical', 'mental', 'growth'],
+  light_work_money: ['finance', 'work', 'growth'],
+  journal_reflect: ['growth', 'mental', 'relationships'],
+};
+
+const ALL_DIMENSIONS_ORDER: LifeDimension[] = [
+  'mental',
+  'physical',
+  'finance',
+  'work',
+  'growth',
+  'relationships',
+];
+
+/**
+ * Computes ordered life dimensions recommended from Step 1's support-area answers.
+ * Always returns all 6 unique dimensions, with the best matches first.
+ */
+export function getRecommendedDimensionsForSupportAreas(
+  areas?: OnboardingSupportArea[]
+): LifeDimension[] {
+  if (!Array.isArray(areas) || areas.length === 0) {
+    return [...ALL_DIMENSIONS_ORDER];
+  }
+  const prioritized: LifeDimension[] = [];
+  const pushUnique = (dim: LifeDimension) => {
+    if (!prioritized.includes(dim)) {
+      prioritized.push(dim);
+    }
+  };
+
+  // First pass: primary dimension of each chosen support area
+  areas.forEach((area) => {
+    const mapped = SUPPORT_AREA_DIMENSION_PRIORITY[area];
+    if (mapped?.[0]) pushUnique(mapped[0]);
+  });
+  // Second pass: secondary dimensions of each chosen support area
+  areas.forEach((area) => {
+    const mapped = SUPPORT_AREA_DIMENSION_PRIORITY[area] || [];
+    mapped.slice(1).forEach(pushUnique);
+  });
+  // Fill remaining dimensions in canonical order
+  ALL_DIMENSIONS_ORDER.forEach(pushUnique);
+
+  return prioritized;
+}
+
+export function normalizeOnboardingLifestyleProfile(
+  profile?: Partial<OnboardingLifestyleProfile> | null
+): OnboardingLifestyleProfile | null {
+  if (!profile || typeof profile !== 'object') return null;
+
+  const normalized: OnboardingLifestyleProfile = {};
+
+  if (Array.isArray(profile.supportAreas)) {
+    const cleanedAreas = Array.from(
+      new Set(
+        profile.supportAreas.filter((a): a is OnboardingSupportArea =>
+          VALID_SUPPORT_AREAS.has(a)
+        )
+      )
+    ).slice(0, 2);
+    if (cleanedAreas.length > 0) {
+      normalized.supportAreas = cleanedAreas;
+    }
+  }
+
+  if (profile.startPace && VALID_START_PACES.has(profile.startPace)) {
+    normalized.startPace = profile.startPace;
+  }
+
+  if (profile.morningRhythm && VALID_RHYTHMS.has(profile.morningRhythm)) {
+    normalized.morningRhythm = profile.morningRhythm;
+  }
+
+  if (profile.sleepBand && VALID_SLEEP_BANDS.has(profile.sleepBand)) {
+    normalized.sleepBand = profile.sleepBand;
+  }
+
+  if (Array.isArray(profile.focusDimensions)) {
+    const cleanedDims = Array.from(
+      new Set(
+        profile.focusDimensions.filter((d): d is LifeDimension => VALID_DIMENSIONS.has(d))
+      )
+    ).slice(0, 2);
+    if (cleanedDims.length > 0) {
+      normalized.focusDimensions = cleanedDims;
+    }
+  }
+
+  if (typeof profile.updatedAt === 'string') {
+    normalized.updatedAt = profile.updatedAt;
+  }
+
+  if (
+    !normalized.supportAreas?.length &&
+    !normalized.startPace &&
+    !normalized.morningRhythm &&
+    !normalized.sleepBand &&
+    !normalized.focusDimensions?.length
+  ) {
+    return null;
+  }
+
+  return normalized;
+}
+
 export function readOnboardingLifestyleProfile(): OnboardingLifestyleProfile | null {
   try {
     if (typeof window === 'undefined' || !window.localStorage) return null;
     const raw = window.localStorage.getItem(ONBOARDING_LIFESTYLE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<OnboardingLifestyleProfile>;
-    if (!parsed || typeof parsed !== 'object') return null;
-
-    const profile: OnboardingLifestyleProfile = {};
-    if (parsed.morningRhythm && VALID_RHYTHMS.has(parsed.morningRhythm)) {
-      profile.morningRhythm = parsed.morningRhythm;
-    }
-    if (parsed.sleepBand && VALID_SLEEP_BANDS.has(parsed.sleepBand)) {
-      profile.sleepBand = parsed.sleepBand;
-    }
-    if (Array.isArray(parsed.focusDimensions)) {
-      const cleaned = parsed.focusDimensions.filter((d): d is LifeDimension =>
-        VALID_DIMENSIONS.has(d)
-      );
-      if (cleaned.length > 0) {
-        profile.focusDimensions = cleaned.slice(0, 2);
-      }
-    }
-    if (typeof parsed.updatedAt === 'string') {
-      profile.updatedAt = parsed.updatedAt;
-    }
-
-    if (!profile.morningRhythm && !profile.sleepBand && !profile.focusDimensions?.length) {
-      return null;
-    }
-    return profile;
+    return normalizeOnboardingLifestyleProfile(parsed);
   } catch {
     return null;
   }
@@ -59,20 +159,9 @@ export function readOnboardingLifestyleProfile(): OnboardingLifestyleProfile | n
 export function saveOnboardingLifestyleProfile(
   profile: OnboardingLifestyleProfile
 ): OnboardingLifestyleProfile {
+  const cleaned = normalizeOnboardingLifestyleProfile(profile) || {};
   const normalized: OnboardingLifestyleProfile = {
-    ...(profile.morningRhythm && VALID_RHYTHMS.has(profile.morningRhythm)
-      ? { morningRhythm: profile.morningRhythm }
-      : {}),
-    ...(profile.sleepBand && VALID_SLEEP_BANDS.has(profile.sleepBand)
-      ? { sleepBand: profile.sleepBand }
-      : {}),
-    ...(Array.isArray(profile.focusDimensions) && profile.focusDimensions.length > 0
-      ? {
-          focusDimensions: profile.focusDimensions
-            .filter((d): d is LifeDimension => VALID_DIMENSIONS.has(d))
-            .slice(0, 2),
-        }
-      : {}),
+    ...cleaned,
     updatedAt: new Date().toISOString(),
   };
 

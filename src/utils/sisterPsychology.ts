@@ -1,4 +1,4 @@
-import type { AppLanguage, DailyTrackerLog } from '../types/journal';
+import type { AppLanguage, DailyTrackerLog, OnboardingLifestyleProfile } from '../types/journal';
 import { resolveSleepMinutes } from '../services/weatherAndHealth';
 import {
   buildDynamicSisterMessage,
@@ -85,8 +85,15 @@ export function detectAdaptiveEmotionalTone(params: {
   sleepMinutes?: number | null;
   completedGoalsToday?: number;
   totalActiveGoals?: number;
+  onboardingProfile?: OnboardingLifestyleProfile | null;
 }): AdaptiveToneResult {
-  const { todayLog, moodScoreOverride, completedGoalsToday = 0, totalActiveGoals = 0 } = params;
+  const {
+    todayLog,
+    moodScoreOverride,
+    completedGoalsToday = 0,
+    totalActiveGoals = 0,
+    onboardingProfile: onboardingProfileParam,
+  } = params;
 
   const isRestDay = Boolean(todayLog?.restDay);
   const moodScore = moodScoreOverride ?? todayLog?.moodScore;
@@ -186,8 +193,8 @@ export function detectAdaptiveEmotionalTone(params: {
     };
   }
 
-  // Priority 4b: When today's sleep isn't logged yet, respect user's onboarding sleep baseline (< 6h)
-  const onboardingProfile = readOnboardingLifestyleProfile();
+  // Priority 4b: When today's sleep isn't logged yet, respect user's onboarding profile
+  const onboardingProfile = onboardingProfileParam || readOnboardingLifestyleProfile();
   if (sleepMinutes === null && onboardingProfile?.sleepBand === 'under_6') {
     return {
       tone: 'compassion',
@@ -197,6 +204,20 @@ export function detectAdaptiveEmotionalTone(params: {
       accentTextClass: 'text-[#8A5A2B] dark:text-[#EBB986]',
       surfaceClass:
         'bg-[#FCF7EE] dark:bg-[#221D16] border-[#E8D8BE] dark:border-[#6A563B]/45',
+    };
+  }
+  if (
+    onboardingProfile?.startPace === 'gentle' &&
+    onboardingProfile?.supportAreas?.includes('rest_heart')
+  ) {
+    return {
+      tone: 'compassion',
+      reason: 'steady',
+      labelTh: 'โทนอบอุ่นเบาสบาย · พักใจค่อยเป็นค่อยไป',
+      labelEn: 'Gentle Start · Rest & Unwind',
+      accentTextClass: 'text-[#8E5346] dark:text-[#F0B4A6]',
+      surfaceClass:
+        'bg-[#FDF6F2] dark:bg-[#231B19] border-[#E7CFC4] dark:border-[#6A4A42]/45',
     };
   }
 
@@ -298,64 +319,172 @@ export function getAdaptiveSisterGreeting(params: {
         };
   }
 
-  // Morning baseline personalization from onboarding lifestyle profile (when today's sleep is not logged yet)
+  // Onboarding personalization (Q1 supportAreas & Q2 startPace, plus legacy rhythm/sleep fallback)
   const lifestyle = readOnboardingLifestyleProfile();
-  if (variantOffset === 0 && period === 'morning' && resolvedSleepMins === null && lifestyle) {
-    if (lifestyle.sleepBand === 'under_6') {
-      return isEn
-        ? {
-            headline:
-              'You have been getting under 6 hours of sleep lately — let us take this morning extra gently 💛',
-            subtext:
-              'Sip some water, drop your shoulders, and pick just one tiny step today. No rushing needed.',
-          }
-        : {
-            headline:
-              'ช่วงนี้นอนน้อยกว่า 6 ชม. เช้านี้ค่อยๆ ไปแบบไม่กดดันตัวเองนะ 💛',
-            subtext:
-              'จิบน้ำอุ่นๆ ผ่อนไหล่ลงเบาๆ แล้วเลือกทำแค่ก้าวเล็กๆ ที่ไหวก็เก่งมากๆ แล้วค่ะ',
-          };
+  if (variantOffset === 0 && lifestyle) {
+    const primarySupport = lifestyle.supportAreas?.[0];
+    const startPace = lifestyle.startPace;
+    if (primarySupport || startPace) {
+      const isSteady = startPace === 'steady';
+      if (primarySupport === 'rest_heart') {
+        return isEn
+          ? isSteady
+            ? {
+                headline: 'Let us keep your calm, steady rhythm going today 🌿',
+                subtext:
+                  'Checking in on your mind regularly builds real inner steadiness — take a breath and track your calm habit at your own pace.',
+              }
+            : {
+                headline: 'Hello! Today we are focusing gently on rest & unwinding 🌿',
+                subtext:
+                  'Zero rush and zero pressure. Drop your shoulders, breathe softly, and do just what feels light today.',
+              }
+          : isSteady
+          ? {
+              headline: 'วันนี้มาดูแลใจให้สงบและสม่ำเสมอไปด้วยกันนะ 🌿',
+              subtext:
+                'การให้เวลากับการพักใจอย่างต่อเนื่องช่วยให้ใจแข็งแรงขึ้นจริง ค่อยๆ เก็บเป้าหมายพักใจของวันนี้กันค่ะ',
+            }
+          : {
+              headline: 'สวัสดีค่ะ ช่วงนี้เรามาเน้นพักใจและคลายเหนื่อยแบบค่อยเป็นค่อยไปนะ 🌿',
+              subtext:
+                'ไม่ต้องรีบ ไม่ต้องกดดันตัวเองเลย แค่หายใจช้าๆ และดูแลใจเท่าที่ไหววันนี้ก็เก่งมากแล้วค่ะ',
+            };
+      }
+      if (primarySupport === 'sleep_health') {
+        return isEn
+          ? isSteady
+            ? {
+                headline: 'Ready for a steady day of sleep & health care? 💧',
+                subtext:
+                  'Consistent hydration, stretching, and restful nights add up fast. Let us track today’s goals together!',
+              }
+            : {
+                headline: 'Gentle care for your body and rest today 💧',
+                subtext:
+                  'Start lightly — a glass of water, a short stretch, or turning in a little earlier tonight is already a wonderful win.',
+              }
+          : isSteady
+          ? {
+              headline: 'วันนี้มาเก็บเป้าหมายสุขภาพและการนอนให้ต่อเนื่องกันนะ 💧',
+              subtext:
+                'ดื่มน้ำ ยืดเหยียด และเข้านอนให้ได้ตามจังหวะที่ตั้งใจไว้ พี่สาวคอยเชียร์และช่วยติดตามอยู่ตรงนี้ค่ะ',
+            }
+          : {
+              headline: 'วันนี้มาดูแลร่างกายกับเวลานอนแบบสบายๆ ไม่ฝืนกันนะ 💧',
+              subtext:
+                'เริ่มจากเรื่องง่ายๆ อย่างจิบน้ำ ยืดเส้นเบาๆ หรือพักสายตาก่อนนอน แค่นี้ร่างกายก็ขอบคุณคุณมากแล้วค่ะ',
+            };
+      }
+      if (primarySupport === 'light_work_money') {
+        return isEn
+          ? isSteady
+            ? {
+                headline: 'Clear focus for your work & money track today ✨',
+                subtext:
+                  'Let us keep your priorities sharp and your spending logged steadily — small daily discipline makes a big difference.',
+              }
+            : {
+                headline: 'Let us handle work & money lightly, one small step at a time ✨',
+                subtext:
+                  'No need to fix everything today. Pick one priority or jot down today’s spending calmly and let the rest breathe.',
+              }
+          : isSteady
+          ? {
+              headline: 'วันนี้มาโฟกัสงานสำคัญและติดตามการเงินให้เป็นระบบกันนะ ✨',
+              subtext:
+                'จัดลำดับสิ่งที่ต้องทำและจดรายจ่ายให้สม่ำเสมอ พี่สาวจะช่วยเป็นเพื่อนคู่คิดให้คุณเดินตามเป้าได้จริงค่ะ',
+            }
+          : {
+              headline: 'วันนี้มาจัดการงานกับเงินแบบเบาๆ ทีละเรื่องกันนะ ✨',
+              subtext:
+                'ไม่ต้องเร่งให้เป๊ะทุกอย่าง แค่เลือกงานสำคัญ 1 อย่างหรือจดรายจ่ายวันนี้แบบไม่กดดันก็เยี่ยมมากแล้วค่ะ',
+            };
+      }
+      if (primarySupport === 'journal_reflect') {
+        return isEn
+          ? isSteady
+            ? {
+                headline: 'A steady space to read, jot, and reflect today 📖',
+                subtext:
+                  'Showing up regularly for reading and self-reflection sharpens your clarity over time. Ready to log today’s progress?',
+              }
+            : {
+                headline: 'Welcome back — let us reflect gently at your own pace 📖',
+                subtext:
+                  'Even a few pages or a single quiet sentence about your day is enough to keep your inner compass clear.',
+              }
+          : isSteady
+          ? {
+              headline: 'วันนี้มาเติมอาหารใจด้วยการอ่านและทบทวนตัวเองให้ต่อเนื่องกันนะ 📖',
+              subtext:
+                'การอ่านและบันทึกอย่างสม่ำเสมอช่วยให้เราเข้าใจตัวเองชัดขึ้นทุกวัน แวะเก็บเป้าหมายวันนี้กันค่ะ',
+            }
+          : {
+              headline: 'วันนี้มาจดบันทึกและทบทวนตัวเองแบบสบายๆ กันนะ 📖',
+              subtext:
+                'ไม่ต้องเขียนยาวหรืออ่านเยอะเลย แค่แวะอ่านไม่กี่หน้าหรือจดความรู้สึกสั้นๆ ก็มีความหมายมากแล้วค่ะ',
+            };
+      }
     }
 
-    if (tone === 'gentle' && lifestyle.morningRhythm) {
-      if (lifestyle.morningRhythm === 'early_bird') {
+    if (period === 'morning' && resolvedSleepMins === null) {
+      if (lifestyle.sleepBand === 'under_6') {
         return isEn
           ? {
-              headline: 'Fresh morning energy! Let us start smoothly one small step at a time ☀️',
+              headline:
+                'You have been getting under 6 hours of sleep lately — let us take this morning extra gently 💛',
               subtext:
-                'Great rhythm this morning — pick one light goal to warm up and remember to pace your rests too.',
+                'Sip some water, drop your shoulders, and pick just one gentle step today. No rushing needed.',
             }
           : {
-              headline: 'อรุณสวัสดิ์ค่ะคนเก่ง เช้านี้สดใสพร้อมลุยแบบสบายๆ กันทีละก้าวนะ ☀️',
+              headline:
+                'ช่วงนี้นอนน้อยกว่า 6 ชม. เช้านี้ค่อยๆ ไปแบบไม่กดดันตัวเองนะ 💛',
               subtext:
-                'จังหวะดีเลย ลองเลือกเป้าหมายจิ๋วสักข้อมาวอร์มอัพเช้านี้ แล้วอย่าลืมเผื่อเวลาพักระหว่างวันด้วยนะ',
+                'จิบน้ำอุ่นๆ ผ่อนไหล่ลงเบาๆ แล้วเลือกทำแค่ก้าวเล็กๆ ที่ไหวก็เก่งมากๆ แล้วค่ะ',
             };
       }
-      if (lifestyle.morningRhythm === 'gentle_coffee') {
-        return isEn
-          ? {
-              headline: 'Slow morning hello — enjoy your coffee and warm up at your own pace ☕',
-              subtext:
-                'No need to rush right out of bed. Take a calm breath and check in whenever you feel ready.',
-            }
-          : {
-              headline: 'อรุณสวัสดิ์ค่ะ ค่อยๆ ตื่นจิบกาแฟหรือน้ำอุ่นให้สบายใจก่อนนะ ☕',
-              subtext:
-                'ไม่ต้องรีบเร่งตั้งแต่เช้า หายใจลึกๆ สักครู่แล้วค่อยๆ เริ่มก้าวแรกในจังหวะที่พอดีกับใจค่ะ',
-            };
-      }
-      if (lifestyle.morningRhythm === 'relaxed') {
-        return isEn
-          ? {
-              headline: 'Easy, unhurried morning — go at whatever rhythm feels kind today 🌿',
-              subtext:
-                'Your day belongs to you. Start with whichever tiny thing feels lightest right now.',
-            }
-          : {
-              headline: 'สวัสดีเช้าวันสบายๆ ค่ะ วันนี้ปล่อยจังหวะไปตามใจแบบไม่ต้องฝืนนะ 🌿',
-              subtext:
-                'เลือกทำแค่เรื่องเล็กๆ ที่รู้สึกเบาสบายใจที่สุดก่อน พี่สาวจะอยู่เป็นเพื่อนตรงนี้เสมอค่ะ',
-            };
+
+      if (tone === 'gentle' && lifestyle.morningRhythm) {
+        if (lifestyle.morningRhythm === 'early_bird') {
+          return isEn
+            ? {
+                headline: 'Fresh morning energy! Let us start smoothly one small step at a time ☀️',
+                subtext:
+                  'Great rhythm this morning — pick one light goal to warm up and remember to pace your rests too.',
+              }
+            : {
+                headline: 'อรุณสวัสดิ์ค่ะคนเก่ง เช้านี้สดใสพร้อมลุยแบบสบายๆ กันทีละก้าวนะ ☀️',
+                subtext:
+                  'จังหวะดีเลย ลองเลือกเป้าหมายเริ่มต้นสักข้อมาวอร์มอัพเช้านี้ แล้วอย่าลืมเผื่อเวลาพักระหว่างวันด้วยนะ',
+              };
+        }
+        if (lifestyle.morningRhythm === 'gentle_coffee') {
+          return isEn
+            ? {
+                headline: 'Slow morning hello — enjoy your coffee and warm up at your own pace ☕',
+                subtext:
+                  'No need to rush right out of bed. Take a calm breath and check in whenever you feel ready.',
+              }
+            : {
+                headline: 'อรุณสวัสดิ์ค่ะ ค่อยๆ ตื่นจิบกาแฟหรือน้ำอุ่นให้สบายใจก่อนนะ ☕',
+                subtext:
+                  'ไม่ต้องรีบเร่งตั้งแต่เช้า หายใจลึกๆ สักครู่แล้วค่อยๆ เริ่มก้าวแรกในจังหวะที่พอดีกับใจค่ะ',
+              };
+        }
+        if (lifestyle.morningRhythm === 'relaxed') {
+          return isEn
+            ? {
+                headline: 'Easy, unhurried morning — go at whatever rhythm feels kind today 🌿',
+                subtext:
+                  'Your day belongs to you. Start with whichever light thing feels easiest right now.',
+              }
+            : {
+                headline: 'สวัสดีเช้าวันสบายๆ ค่ะ วันนี้ปล่อยจังหวะไปตามใจแบบไม่ต้องฝืนนะ 🌿',
+                subtext:
+                  'เลือกทำแค่เรื่องเล็กๆ ที่รู้สึกเบาสบายใจที่สุดก่อน พี่สาวจะอยู่เป็นเพื่อนตรงนี้เสมอค่ะ',
+              };
+        }
       }
     }
   }
@@ -715,14 +844,17 @@ export function getSisterConversation(params: {
         };
       }
 
-      // Priority 3c: Baseline morning greeting from onboarding lifestyle profile when no sleep/mood logged yet
-      const onboardingLifestyle = readOnboardingLifestyleProfile();
+      // Priority 3c: Onboarding profile greeting when today's mood hasn't been logged yet
+      const onboardingLifestyle =
+        userContext?.onboardingProfile || readOnboardingLifestyleProfile();
       if (
-        period === 'morning' &&
-        resolvedSleepMins === null &&
         onboardingLifestyle &&
-        (onboardingLifestyle.sleepBand === 'under_6' ||
-          (tone === 'gentle' && Boolean(onboardingLifestyle.morningRhythm)))
+        (Boolean(onboardingLifestyle.supportAreas?.length) ||
+          Boolean(onboardingLifestyle.startPace) ||
+          (period === 'morning' &&
+            resolvedSleepMins === null &&
+            (onboardingLifestyle.sleepBand === 'under_6' ||
+              (tone === 'gentle' && Boolean(onboardingLifestyle.morningRhythm)))))
       ) {
         const pair = getAdaptiveSisterGreeting({
           period,
