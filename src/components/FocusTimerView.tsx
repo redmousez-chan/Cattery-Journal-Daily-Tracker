@@ -15,11 +15,13 @@ import {
   Moon,
   Pause,
   Play,
+  Power,
   RotateCcw,
   Smartphone,
   Sparkles,
   Square,
   StickyNote,
+  Sun,
   Volume2,
   VolumeX,
   Wind,
@@ -83,6 +85,7 @@ export interface FocusTimerViewProps {
 type CompanionMood = 'idle' | 'sleeping' | 'groggy' | 'completed' | 'break';
 type PomodoroPhase = 'focus' | 'break';
 type SetupStep = 1 | 2;
+type FocusLightMode = 'normal' | 'dark' | 'lightsOff';
 
 interface CompletedBannerState {
   sessionId: string;
@@ -356,9 +359,9 @@ export const FocusTimerView: React.FC<FocusTimerViewProps> = ({
   const endTimeMsRef = useRef<number | null>(null);
   const sessionStartedIsoRef = useRef<string | null>(null);
 
-  // 3-step progressive screen dim + WakeLock management during Active Focus
+  // 3-mode screen light ('normal' | 'dark' | 'lightsOff') + progressive auto-dim + WakeLock
+  const [focusLightMode, setFocusLightMode] = useState<FocusLightMode>('normal');
   const [idleSeconds, setIdleSeconds] = useState(0);
-  const [manualDimMode, setManualDimMode] = useState(false);
   const lastInteractionMsRef = useRef<number>(Date.now());
   const wakeLockRef = useRef<ScreenWakeLockSentinel | null>(null);
 
@@ -734,7 +737,7 @@ export const FocusTimerView: React.FC<FocusTimerViewProps> = ({
       endTimeMsRef.current = null;
       setElapsedSeconds(0);
       setIdleSeconds(0);
-      setManualDimMode(false);
+      setFocusLightMode('normal');
       lastInteractionMsRef.current = Date.now();
       setIsPreviewingSound(false);
       setActiveSoundPopoverOpen(false);
@@ -867,20 +870,37 @@ export const FocusTimerView: React.FC<FocusTimerViewProps> = ({
     }
   }, []);
 
-  // Compute current dim step: 0 (<2m bright), 1 (>=2m bg-black/45), 2 (>=5m or manual bg-black/95 + release wakeLock)
-  const effectiveDimStep: 0 | 1 | 2 = !isActiveFocus || isPaused
-    ? 0
-    : manualDimMode || idleSeconds >= DIM_STEP_3_IDLE_SEC
-    ? 2
-    : idleSeconds >= DIM_STEP_2_IDLE_SEC
-    ? 1
-    : 0;
+  // Effective dim state:
+  // - Step 0: 100% bright ('normal' or 'dark')
+  // - Step 1: auto-dim soft overlay bg-black/45 (>= 2 min idle while running)
+  // - Step 2: pure bg-black Lights-Off (manual 'lightsOff' OR >= 5 min idle while running) + release WakeLock
+  const isLightsOffActive =
+    isActiveFocus &&
+    (focusLightMode === 'lightsOff' || (isRunning && !isPaused && idleSeconds >= DIM_STEP_3_IDLE_SEC));
+  const isSoftAutoDimActive =
+    isActiveFocus &&
+    isRunning &&
+    !isLightsOffActive &&
+    idleSeconds >= DIM_STEP_2_IDLE_SEC;
+  const effectiveDimStep: 0 | 1 | 2 = isLightsOffActive ? 2 : isSoftAutoDimActive ? 1 : 0;
 
-  // Wake screen back to 100% brightness, reset idleTime = 0, and re-acquire WakeLock
+  // Cycle 3 screen light modes via top-right icon button (icon shows next mode: Moon -> dark, Power -> lightsOff, Sun -> normal)
+  const handleCycleFocusLightMode = useCallback(() => {
+    setActiveSoundPopoverOpen(false);
+    lastInteractionMsRef.current = Date.now();
+    setIdleSeconds(0);
+    setFocusLightMode((prev) => {
+      if (prev === 'normal') return 'dark';
+      if (prev === 'dark') return 'lightsOff';
+      return 'normal';
+    });
+  }, []);
+
+  // Wake screen back to 100% brightness on 1 tap, reset idleTime = 0, and re-acquire WakeLock
   const handleWakeScreenFromDim = useCallback(() => {
     lastInteractionMsRef.current = Date.now();
     setIdleSeconds(0);
-    setManualDimMode(false);
+    setFocusLightMode((prev) => (prev === 'lightsOff' ? 'normal' : prev));
     void acquireWakeLock();
   }, [acquireWakeLock]);
 
@@ -889,7 +909,6 @@ export const FocusTimerView: React.FC<FocusTimerViewProps> = ({
     if (!isOpen || !isActiveFocus || !isRunning) {
       lastInteractionMsRef.current = Date.now();
       setIdleSeconds(0);
-      setManualDimMode(false);
       return;
     }
     lastInteractionMsRef.current = Date.now();
@@ -907,7 +926,7 @@ export const FocusTimerView: React.FC<FocusTimerViewProps> = ({
       return;
     }
     if (effectiveDimStep >= 2) {
-      // Step 3 (>= 5 min idle) or manual dim: release WakeLock so OS screen timeout can lock naturally
+      // Step 3 (>= 5 min idle) or manual Lights-Off: release WakeLock so OS screen timeout can lock naturally
       void releaseWakeLock();
       return;
     }
@@ -936,7 +955,7 @@ export const FocusTimerView: React.FC<FocusTimerViewProps> = ({
     endTimeMsRef.current = null;
     setIsRunning(false);
     setIsPreviewingSound(false);
-    setManualDimMode(false);
+    setFocusLightMode((prev) => (prev === 'lightsOff' ? 'normal' : prev));
     setIdleSeconds(0);
     lastInteractionMsRef.current = Date.now();
     focusAmbientAudio.stop();
@@ -1121,7 +1140,7 @@ export const FocusTimerView: React.FC<FocusTimerViewProps> = ({
     setEarlyWakeConfirmOpen(false);
     setMotionWakeNotice(null);
     setActiveSoundPopoverOpen(false);
-    setManualDimMode(false);
+    setFocusLightMode((prev) => (!hasStarted ? 'normal' : prev === 'lightsOff' ? 'normal' : prev));
     setIdleSeconds(0);
     lastInteractionMsRef.current = Date.now();
 
@@ -1175,7 +1194,7 @@ export const FocusTimerView: React.FC<FocusTimerViewProps> = ({
       endTimeMsRef.current = null;
       setElapsedSeconds(0);
       setIdleSeconds(0);
-      setManualDimMode(false);
+      setFocusLightMode('normal');
       setPomodoroPhase('focus');
       setCompanionMood('idle');
       setMotionWakeNotice(null);
@@ -1198,7 +1217,7 @@ export const FocusTimerView: React.FC<FocusTimerViewProps> = ({
       sessionStartedIsoRef.current = null;
       setElapsedSeconds(0);
       setIdleSeconds(0);
-      setManualDimMode(false);
+      setFocusLightMode('normal');
       setCompanionMood('idle');
       setMotionWakeNotice(null);
       setSetupStep(1);
@@ -1224,7 +1243,7 @@ export const FocusTimerView: React.FC<FocusTimerViewProps> = ({
     endTimeMsRef.current = null;
     setElapsedSeconds(0);
     setIdleSeconds(0);
-    setManualDimMode(false);
+    setFocusLightMode('normal');
     setIsPreviewingSound(false);
     setMotionWakeNotice(null);
     focusAmbientAudio.stop();
@@ -1262,7 +1281,7 @@ export const FocusTimerView: React.FC<FocusTimerViewProps> = ({
     setPostNoteOpen(false);
     setMotionWakeNotice(null);
     setActiveSoundPopoverOpen(false);
-    setManualDimMode(false);
+    setFocusLightMode((prev) => (prev === 'lightsOff' ? 'normal' : prev));
     setIdleSeconds(0);
     lastInteractionMsRef.current = Date.now();
     setMode('pomodoro');
@@ -1782,6 +1801,7 @@ export const FocusTimerView: React.FC<FocusTimerViewProps> = ({
      and single top-right Sound Icon Popover.
      ========================================================================= */
   if (isActiveFocus) {
+    const isForcedDarkFocus = focusLightMode === 'dark';
     return (
       <div
         role="dialog"
@@ -1793,10 +1813,17 @@ export const FocusTimerView: React.FC<FocusTimerViewProps> = ({
             if (idleSeconds !== 0) setIdleSeconds(0);
           }
         }}
-        className="fixed inset-0 z-[48] h-[100dvh] overflow-hidden flex flex-col items-center justify-between bg-[#FAF8F4] dark:bg-[#121614] text-[#1A2620] dark:text-[#F0F4F1] transition-colors"
+        className={`fixed inset-0 z-[48] h-[100dvh] overflow-hidden flex flex-col items-center justify-between transition-colors duration-500 ${
+          isForcedDarkFocus ? 'dark ' : ''
+        }bg-[#FAF8F4] dark:bg-[#121614] text-[#1A2620] dark:text-[#F0F4F1]`}
       >
-        {/* Minimal Top Header — Back on Left, Subtle Context Center, Manual Dim (Moon) + Sound on Right */}
-        <header className="relative z-30 w-full max-w-xl px-4 pt-safe-header shrink-0">
+        {/* Minimal Top Header — Back on Left, Subtle Context Center, 3-Mode Light Icon + Sound on Right */}
+        <header
+          aria-hidden={isLightsOffActive}
+          className={`relative z-30 w-full max-w-xl px-4 pt-safe-header shrink-0 transition-opacity duration-500 ${
+            isLightsOffActive ? 'opacity-0 pointer-events-none' : 'opacity-100'
+          }`}
+        >
           <div className="h-14 flex items-center justify-between gap-2">
             <button
               type="button"
@@ -1812,22 +1839,53 @@ export const FocusTimerView: React.FC<FocusTimerViewProps> = ({
             </span>
 
             <div className="flex items-center gap-1 -mr-1 shrink-0">
-              {/* Manual Screen Dim Toggle (Moon Icon) */}
-              {isRunning && (
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setActiveSoundPopoverOpen(false);
-                    setManualDimMode(true);
-                  }}
-                  title={isEn ? 'Dim screen now' : 'หรี่แสงหน้าจอทันที'}
-                  aria-label={isEn ? 'Dim screen now' : 'หรี่แสงหน้าจอทันที'}
-                  className="min-w-[42px] min-h-[42px] rounded-xl border border-transparent text-[#5E6B63] dark:text-[#B5C4BB] hover:bg-black/5 dark:hover:bg-white/8 flex items-center justify-center transition-colors shrink-0"
-                >
+              {/* 3-Mode Screen Light Cycle Icon Button (Icon Only: shows next mode — Moon in normal, Power in dark, Sun in lightsOff) */}
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleCycleFocusLightMode();
+                }}
+                title={
+                  focusLightMode === 'normal'
+                    ? isEn
+                      ? 'Switch to Dark mode'
+                      : 'สลับเป็นโหมดมืด'
+                    : focusLightMode === 'dark'
+                    ? isEn
+                      ? 'Switch to Lights-off mode'
+                      : 'สลับเป็นโหมดปิดไฟ'
+                    : isEn
+                    ? 'Switch to Normal mode'
+                    : 'กลับสู่โหมดปกติ'
+                }
+                aria-label={
+                  focusLightMode === 'normal'
+                    ? isEn
+                      ? 'Switch to Dark mode'
+                      : 'สลับเป็นโหมดมืด'
+                    : focusLightMode === 'dark'
+                    ? isEn
+                      ? 'Switch to Lights-off mode'
+                      : 'สลับเป็นโหมดปิดไฟ'
+                    : isEn
+                    ? 'Switch to Normal mode'
+                    : 'กลับสู่โหมดปกติ'
+                }
+                className={`min-w-[42px] min-h-[42px] rounded-xl border flex items-center justify-center transition-colors shrink-0 ${
+                  focusLightMode === 'dark'
+                    ? 'bg-[#1E3B2E] border-emerald-400/45 text-amber-200'
+                    : 'bg-transparent border-transparent text-[#5E6B63] dark:text-[#B5C4BB] hover:bg-black/5 dark:hover:bg-white/8'
+                }`}
+              >
+                {focusLightMode === 'normal' ? (
                   <Moon className="w-5 h-5" />
-                </button>
-              )}
+                ) : focusLightMode === 'dark' ? (
+                  <Power className="w-5 h-5" />
+                ) : (
+                  <Sun className="w-5 h-5" />
+                )}
+              </button>
 
               {/* Sound Icon Trigger */}
               <button
@@ -1931,7 +1989,12 @@ export const FocusTimerView: React.FC<FocusTimerViewProps> = ({
         </header>
 
         {/* Serene Center Stage: Prominent Sleeping Cat (breathing + warm glow only) + Timer Ring */}
-        <main className="flex-1 min-h-0 w-full max-w-xl px-4 flex flex-col items-center justify-center gap-4 sm:gap-6">
+        <main
+          aria-hidden={isLightsOffActive}
+          className={`flex-1 min-h-0 w-full max-w-xl px-4 flex flex-col items-center justify-center gap-4 sm:gap-6 transition-opacity duration-500 ${
+            isLightsOffActive ? 'opacity-0 pointer-events-none' : 'opacity-100'
+          }`}
+        >
           <div className="relative flex flex-col items-center justify-center shrink-0">
             <div className="relative flex items-center justify-center">
               {/* Soft Warm Bedside Lamp Glow — synced 4s breathing with sleeping cat, pauses when paused or awake */}
@@ -2056,7 +2119,12 @@ export const FocusTimerView: React.FC<FocusTimerViewProps> = ({
         </main>
 
         {/* Compact Bottom Control Bar (Thumb Zone) */}
-        <footer className="w-full max-w-md px-5 pb-6 pb-safe shrink-0">
+        <footer
+          aria-hidden={isLightsOffActive}
+          className={`w-full max-w-md px-5 pb-6 pb-safe shrink-0 transition-opacity duration-500 ${
+            isLightsOffActive ? 'opacity-0 pointer-events-none' : 'opacity-100'
+          }`}
+        >
           <div className="flex items-center justify-center gap-3">
             {isRunning ? (
               <button
@@ -2105,47 +2173,67 @@ export const FocusTimerView: React.FC<FocusTimerViewProps> = ({
           </div>
         </footer>
 
-        {/* Progressive 3-Step Dimming Overlay:
-            Step 1 (< 2 min): opacity-0 (100% bright)
-            Step 2 (>= 2 min): smooth fade to bg-black/45
-            Step 3 (>= 5 min or manual Moon): bg-black/95 + wakeLock released
-            Single tap restores 100% brightness, resets idleTime = 0, and re-acquires wakeLock */}
+        {/* Auto-Dim Step 2 Soft Overlay (>= 2 min idle, < 5 min): smooth fade to bg-black/45 */}
         <div
-          role={effectiveDimStep > 0 ? 'button' : undefined}
-          tabIndex={effectiveDimStep > 0 ? 0 : -1}
-          aria-hidden={effectiveDimStep === 0}
+          role={isSoftAutoDimActive ? 'button' : undefined}
+          tabIndex={isSoftAutoDimActive ? 0 : -1}
+          aria-hidden={!isSoftAutoDimActive}
           aria-label={isEn ? 'Tap screen to restore brightness' : 'แตะหน้าจอเพื่อปลุกแสงสว่าง'}
           onClick={(e) => {
-            if (effectiveDimStep > 0) {
+            if (isSoftAutoDimActive) {
               e.preventDefault();
               e.stopPropagation();
               handleWakeScreenFromDim();
             }
           }}
           onKeyDown={(e) => {
-            if (effectiveDimStep > 0 && (e.key === 'Enter' || e.key === ' ')) {
+            if (isSoftAutoDimActive && (e.key === 'Enter' || e.key === ' ')) {
               e.preventDefault();
               handleWakeScreenFromDim();
             }
           }}
-          className={`fixed inset-0 z-40 flex flex-col items-center justify-end pb-12 pb-safe transition-[opacity,background-color] ${
-            effectiveDimStep === 2
-              ? 'bg-black/95 opacity-100 duration-1000 pointer-events-auto cursor-pointer'
-              : effectiveDimStep === 1
-              ? 'bg-black/45 opacity-100 duration-1000 pointer-events-auto cursor-pointer'
-              : 'bg-black/45 opacity-0 duration-300 pointer-events-none'
+          className={`fixed inset-0 z-40 bg-black/45 transition-opacity ${
+            isSoftAutoDimActive
+              ? 'opacity-100 duration-1000 pointer-events-auto cursor-pointer'
+              : 'opacity-0 duration-300 pointer-events-none'
+          }`}
+        />
+
+        {/* Lights-Off Mode / Auto-Dim Step 3 (>= 5 min idle or manual 'lightsOff'):
+            Pure solid bg-black hiding cat, ring, underlying clock & buttons completely,
+            showing ONLY ONE faint centered timer (text-white/40) + subtle tap-to-brighten prompt */}
+        <div
+          role={isLightsOffActive ? 'button' : undefined}
+          tabIndex={isLightsOffActive ? 0 : -1}
+          aria-hidden={!isLightsOffActive}
+          aria-label={isEn ? 'Tap screen to brighten' : 'แตะหน้าจอเพื่อสว่าง'}
+          onClick={(e) => {
+            if (isLightsOffActive) {
+              e.preventDefault();
+              e.stopPropagation();
+              handleWakeScreenFromDim();
+            }
+          }}
+          onKeyDown={(e) => {
+            if (isLightsOffActive && (e.key === 'Enter' || e.key === ' ')) {
+              e.preventDefault();
+              handleWakeScreenFromDim();
+            }
+          }}
+          className={`fixed inset-0 z-[45] bg-black flex flex-col items-center justify-center px-6 transition-opacity ${
+            isLightsOffActive
+              ? 'opacity-100 duration-1000 pointer-events-auto cursor-pointer'
+              : 'opacity-0 duration-300 pointer-events-none'
           }`}
         >
-          {effectiveDimStep === 2 && (
-            <div className="flex flex-col items-center gap-1.5 select-none pointer-events-none">
-              <span className="text-[28px] font-semibold tabular-nums tracking-tight text-white/25">
-                {formatClock(displaySeconds)}
-              </span>
-              <span className="text-[11px] font-medium text-white/30">
-                {isEn ? 'Tap screen to brighten' : 'แตะหน้าจอเพื่อให้สว่าง'}
-              </span>
+          <div className="flex flex-col items-center justify-center gap-3 select-none pointer-events-none">
+            <div className="text-[52px] sm:text-[60px] font-bold leading-none tracking-tight tabular-nums text-white/40">
+              {formatClock(displaySeconds)}
             </div>
-          )}
+            <span className="text-[11px] font-medium text-white/30">
+              {isEn ? 'Tap screen to brighten' : 'แตะหน้าจอเพื่อสว่าง'}
+            </span>
+          </div>
         </div>
 
         {renderModals()}
