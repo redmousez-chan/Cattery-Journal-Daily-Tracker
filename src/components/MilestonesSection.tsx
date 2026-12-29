@@ -303,6 +303,9 @@ export const MilestonesSection: React.FC<MilestonesSectionProps> = ({
           {onOpenRewardHistory && (
             <button
               type="button"
+              data-minimal-icon-only="true"
+              aria-label={isEn ? 'Coin & Treat History' : 'ประวัติเหรียญและขนมแมว'}
+              title={isEn ? 'Coin & Treat History' : 'ประวัติเหรียญและขนมแมว'}
               onClick={() => onOpenRewardHistory('all')}
               className="min-h-[36px] px-3 rounded-xl bg-[#F4F8F5] dark:bg-[#1A2B22] border border-[#CFE2D6] dark:border-[#2C4637] text-[#23593E] dark:text-[#86CEA6] text-xs font-medium inline-flex items-center justify-center gap-1.5 hover:bg-[#E7F3EC] dark:hover:bg-[#21362A] transition-colors self-start whitespace-nowrap"
             >

@@ -466,13 +466,34 @@ export function applyCoopGoalCheckIn(
       const pKey = getFamilyGoalPeriodKey(goal, todayStr);
       const prevPeriodVal = Number(goal.periodLogs?.[pKey] || 0);
       const nextPeriodVal = Number(Math.max(0, prevPeriodVal + safeDelta).toFixed(2));
+      const dailyPatch =
+        pKey !== todayStr
+          ? {
+              [todayStr]: Number(
+                Math.max(0, Number(goal.periodLogs?.[todayStr] || 0) + safeDelta).toFixed(2)
+              ),
+            }
+          : {};
       nextPeriodLogs = {
         ...(goal.periodLogs || {}),
+        ...dailyPatch,
         [pKey]: nextPeriodVal,
       };
       const prevMemberMap = goal.memberPeriodContributions?.[pKey] || {};
+      const prevDailyMemberMap =
+        pKey !== todayStr ? goal.memberPeriodContributions?.[todayStr] || {} : null;
       nextMemberPeriodContributions = {
         ...(goal.memberPeriodContributions || {}),
+        ...(pKey !== todayStr && prevDailyMemberMap
+          ? {
+              [todayStr]: {
+                ...prevDailyMemberMap,
+                [contributorUid]: Number(
+                  Math.max(0, (prevDailyMemberMap[contributorUid] || 0) + safeDelta).toFixed(2)
+                ),
+              },
+            }
+          : {}),
         [pKey]: {
           ...prevMemberMap,
           [contributorUid]: Number(Math.max(0, (prevMemberMap[contributorUid] || 0) + safeDelta).toFixed(2)),

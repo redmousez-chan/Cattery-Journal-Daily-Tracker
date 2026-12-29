@@ -43,6 +43,7 @@ import { DailyDiaryView } from './DailyDiaryView';
 import { AppointmentsView } from './AppointmentsView';
 import { SubEmotionPicker } from './SubEmotionPicker';
 import { UnifiedSwipeCard } from './UnifiedSwipeCard';
+import { MinimalPlannerBoard } from './MinimalPlannerBoard';
 import { PageTipBanner } from './PageTipBanner';
 import type { PageTipId } from '../utils/pageTips';
 import {
@@ -150,6 +151,7 @@ import type {
 
 interface PlannerViewProps {
   state: AppState;
+  minimalMode?: boolean;
   launchTarget?: PlannerLaunchTarget | null;
   onConsumeLaunchTarget?: () => void;
   directView?: DirectFeatureHeaderConfig | null;
@@ -402,6 +404,7 @@ const LongPressCard: React.FC<{
 
 export const PlannerView: React.FC<PlannerViewProps> = ({
   state,
+  minimalMode = false,
   launchTarget,
   onConsumeLaunchTarget,
   directView = null,
@@ -1819,13 +1822,17 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                       title={tab.label}
                       aria-pressed={tab.active}
                       className={`min-h-[42px] rounded-xl text-[13px] font-semibold flex items-center justify-center transition-all whitespace-nowrap ${
-                        tab.active
+                        minimalMode
+                          ? tab.active
+                            ? `flex-1 min-w-[44px] px-2 ${tab.activeClass}`
+                            : 'flex-1 min-w-[44px] px-2 text-[#4A5951] dark:text-[#B3C0B8] hover:text-[#1A2620] dark:hover:text-white hover:bg-black/[0.04] dark:hover:bg-white/[0.06]'
+                          : tab.active
                           ? `flex-1 min-w-0 px-3 gap-1.5 ${tab.activeClass}`
                           : 'min-w-[44px] sm:min-w-[48px] px-2.5 shrink-0 text-[#4A5951] dark:text-[#B3C0B8] hover:text-[#1A2620] dark:hover:text-white hover:bg-black/[0.04] dark:hover:bg-white/[0.06]'
                       }`}
                     >
                       {tab.icon}
-                      {tab.active && <span className="truncate">{tab.label}</span>}
+                      {tab.active && !minimalMode && <span className="truncate">{tab.label}</span>}
                     </button>
                   ))}
                 </div>
@@ -1921,6 +1928,9 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
               <div className="inline-flex items-center p-0.5 rounded-xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 shrink-0">
                 <button
                   type="button"
+                  data-minimal-icon-only="true"
+                  aria-label={isEn ? 'List view' : 'มุมมองรายการ'}
+                  title={isEn ? 'List view' : 'มุมมองรายการ'}
                   onClick={() => setDayDisplayMode('list')}
                   className={`min-h-[34px] px-2.5 sm:px-3 rounded-lg text-xs font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap ${
                     dayDisplayMode === 'list'
@@ -1933,6 +1943,9 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                 </button>
                 <button
                   type="button"
+                  data-minimal-icon-only="true"
+                  aria-label={isEn ? 'Journal Card view' : 'มุมมองหน้าไดอารี่'}
+                  title={isEn ? 'Journal Card view' : 'มุมมองหน้าไดอารี่'}
                   onClick={() => setDayDisplayMode('diary')}
                   className={`min-h-[34px] px-2.5 sm:px-3 rounded-lg text-xs font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap ${
                     dayDisplayMode === 'diary'
@@ -2814,6 +2827,31 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
             />
           ) : (
             <div className="space-y-4">
+              {minimalMode && !customizeMode && (
+                <MinimalPlannerBoard
+                  state={state}
+                  dateKey={selectedDate}
+                  onLogGoalProgress={(goalId, amount) =>
+                    onLogGoalProgress(goalId, amount, selectedDate)
+                  }
+                  onCompleteBuJoEntry={(id) => {
+                    const entry = state.bujoEntries.find((e) => e.id === id);
+                    const done = entry ? isEntryDoneOnDate(entry, selectedDate) : false;
+                    onUpdateBuJoStatus(id, done ? 'open' : 'done', undefined, selectedDate);
+                  }}
+                  onToggleTodoItem={onToggleTodoItem}
+                  onAddQuickTask={(input) =>
+                    onAddBuJoEntry({
+                      date: input.date,
+                      type: input.type,
+                      content: input.content,
+                      topic: input.topic,
+                      time: input.time,
+                    })
+                  }
+                />
+              )}
+
               {/* 1-Line Quick Capture Bar (Replaces bulky inline forms!) */}
               <div className="bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 rounded-3xl p-2.5 sm:p-3 flex flex-col sm:flex-row items-stretch sm:items-center gap-2 shadow-2xs">
                 <div className="flex items-center gap-2 flex-1 min-w-0">

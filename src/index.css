@@ -2646,3 +2646,121 @@ html.font-compact [role="dialog"] button[class*="min-h-[36px]"],
   min-height: 36px;
 }
 
+/* ============================================================================
+   OPT-IN MINIMAL MODE (html.minimal-mode / :root[data-minimal-mode="true"])
+   100% isolated from the default warm Cattery Journal experience.
+   - Hides long tip banners, peeking decorative cats, and secondary subtitles
+   - Converts UnifiedGoalCard into a crisp single-row Icon + Title + X/Y + '+' card
+   - Converts icon+text chrome buttons into Icon-First buttons (with tooltips/aria-label)
+   ============================================================================ */
+html.minimal-mode [data-minimal-hide="true"],
+:root[data-minimal-mode="true"] [data-minimal-hide="true"],
+html.minimal-mode [data-minimal-subtitle="true"],
+:root[data-minimal-mode="true"] [data-minimal-subtitle="true"] {
+  display: none !important;
+}
+
+/* Icon-First buttons strictly under Minimal Mode */
+html.minimal-mode [data-minimal-icon-only="true"],
+:root[data-minimal-mode="true"] [data-minimal-icon-only="true"] {
+  min-width: 36px;
+  min-height: 36px;
+  padding-inline: 0.5rem !important;
+  gap: 0 !important;
+  justify-content: center;
+}
+
+html.minimal-mode [data-minimal-icon-only="true"] > span,
+:root[data-minimal-mode="true"] [data-minimal-icon-only="true"] > span {
+  display: none !important;
+}
+
+/* Compact 2-Line Goal Cards in Minimal Mode (Line 1: Title, Line 2: X/Y (Z%) + right action button) */
+html.minimal-mode [data-minimal-goal-card="true"] [data-minimal-goal-row="true"],
+:root[data-minimal-mode="true"] [data-minimal-goal-card="true"] [data-minimal-goal-row="true"] {
+  padding-top: 0.6rem !important;
+  padding-bottom: 0.6rem !important;
+  padding-inline: 0.75rem !important;
+  gap: 0.625rem !important;
+}
+
+html.minimal-mode [data-minimal-goal-card="true"] [data-minimal-goal-body="true"],
+:root[data-minimal-mode="true"] [data-minimal-goal-card="true"] [data-minimal-goal-body="true"] {
+  order: 1;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: stretch !important;
+  justify-content: center !important;
+  gap: 0.15rem !important;
+  min-width: 0;
+}
+
+html.minimal-mode [data-minimal-goal-card="true"] [data-minimal-goal-body="true"] > :not([hidden]) ~ :not([hidden]),
+:root[data-minimal-mode="true"] [data-minimal-goal-card="true"] [data-minimal-goal-body="true"] > :not([hidden]) ~ :not([hidden]) {
+  margin-top: 0 !important;
+}
+
+html.minimal-mode [data-minimal-goal-card="true"] [data-minimal-goal-title-wrap="true"],
+:root[data-minimal-mode="true"] [data-minimal-goal-card="true"] [data-minimal-goal-title-wrap="true"] {
+  min-width: 0;
+  width: 100%;
+  flex: 0 1 auto;
+}
+
+html.minimal-mode [data-minimal-goal-card="true"] [data-minimal-goal-title="true"],
+:root[data-minimal-mode="true"] [data-minimal-goal-card="true"] [data-minimal-goal-title="true"] {
+  display: -webkit-box !important;
+  -webkit-box-orient: vertical !important;
+  -webkit-line-clamp: 2 !important;
+  font-size: 0.9rem !important;
+  line-height: 1.35 !important;
+  white-space: normal !important;
+  overflow: hidden !important;
+  overflow-wrap: break-word !important;
+}
+
+html.minimal-mode [data-minimal-goal-card="true"] [data-minimal-goal-progress-wrap="true"],
+:root[data-minimal-mode="true"] [data-minimal-goal-card="true"] [data-minimal-goal-progress-wrap="true"] {
+  min-width: 0;
+  width: 100%;
+}
+
+html.minimal-mode [data-minimal-goal-card="true"] [data-minimal-goal-counter="true"],
+:root[data-minimal-mode="true"] [data-minimal-goal-card="true"] [data-minimal-goal-counter="true"] {
+  font-size: 0.75rem !important;
+  line-height: 1.3 !important;
+  white-space: normal !important;
+  opacity: 0.88;
+}
+
+html.minimal-mode [data-minimal-goal-card="true"] [data-minimal-goal-plus="true"],
+:root[data-minimal-mode="true"] [data-minimal-goal-card="true"] [data-minimal-goal-plus="true"] {
+  order: 2;
+  width: 36px !important;
+  height: 36px !important;
+  min-width: 36px !important;
+  min-height: 36px !important;
+  border-radius: 0.75rem !important;
+}
+
+html.minimal-mode [data-minimal-goal-card="true"] [data-minimal-goal-trailing="true"],
+:root[data-minimal-mode="true"] [data-minimal-goal-card="true"] [data-minimal-goal-trailing="true"] {
+  order: 3;
+}
+
+/* Family Heatmap Member-Colored Cells & Legend Dots (Light + High-Contrast Dark Mode) */
+[data-family-hm-cell="true"] {
+  background: var(--hm-bg-light);
+}
+
+.dark [data-family-hm-cell="true"] {
+  background: var(--hm-bg-dark);
+}
+
+[data-family-member-dot="true"] {
+  background-color: var(--member-dot-light);
+}
+
+.dark [data-family-member-dot="true"] {
+  background-color: var(--member-dot-dark);
+}

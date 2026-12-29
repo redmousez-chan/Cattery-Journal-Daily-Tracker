@@ -28,6 +28,7 @@ export const PeekingEdgeCat: React.FC<PeekingEdgeCatProps> = ({
   return (
     <div
       aria-hidden="true"
+      data-minimal-hide="true"
       className={`${className} pointer-events-none select-none z-10 flex flex-col items-center`}
     >
       {/* Subtle peeking window so the lower body tucks cleanly behind the card top edge */}

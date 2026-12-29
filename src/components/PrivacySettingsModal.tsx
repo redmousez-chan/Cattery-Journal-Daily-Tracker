@@ -280,6 +280,8 @@ interface PrivacySettingsModalProps {
   onSetAccentTheme: (theme: AccentTheme) => void;
   themePreset?: AppThemePreset;
   onSetThemePreset?: (preset: AppThemePreset) => void;
+  minimalMode?: boolean;
+  onSetMinimalMode?: (enabled: boolean) => void;
   onToggleDashboardWidget: (id: DashboardWidgetId) => void;
   onMoveDashboardWidget: (id: DashboardWidgetId, direction: 'up' | 'down') => void;
   onResetDashboardConfig: () => void;
@@ -461,6 +463,8 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
   onSetAccentTheme,
   themePreset = 'classic',
   onSetThemePreset,
+  minimalMode = false,
+  onSetMinimalMode,
   onToggleDashboardWidget,
   onMoveDashboardWidget,
   onResetDashboardConfig,
@@ -3575,6 +3579,51 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                       })}
                     </div>
                   </div>
+
+                  {onSetMinimalMode && (
+                    <>
+                      <hr className="border-black/8 dark:border-white/10" />
+
+                      {/* Opt-in Minimal Mode (Planner-style airy UI, default false) */}
+                      <div className="rounded-2xl border border-black/10 dark:border-white/12 bg-[#FAF8F4] dark:bg-white/5 p-3.5 space-y-2.5">
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="min-w-0 space-y-1">
+                            <div className="text-sm font-semibold break-words flex flex-wrap items-center gap-1.5">
+                              <span>{isEn ? 'Minimal Mode' : 'โหมดมินิมอล (Minimal Mode)'}</span>
+                              {minimalMode && (
+                                <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-[#2F6B4F]/12 text-[#2F6B4F] dark:bg-[#7AC49D]/18 dark:text-[#7AC49D]">
+                                  {isEn ? 'Active' : 'เปิดใช้งาน'}
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] leading-relaxed break-words">
+                              {isEn
+                                ? 'Clean Planner layout with Top 3 Priorities, time-grouped tasks, compact 1-line goals, and icon-first buttons. Turn off anytime for the warm Cattery look.'
+                                : 'หน้าตาโล่งเป็นระเบียบแบบแพลนเนอร์ แสดง 3 สิ่งสำคัญวันนี้ จัดกลุ่มตามช่วงเวลา การ์ดเป้าหมายแถวเดียว และซ่อนข้อความแนะนำยาวๆ (ปิดเมื่อไหร่ก็กลับสู่โหมดอบอุ่นเดิมได้ทันที)'}
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            role="switch"
+                            aria-checked={Boolean(minimalMode)}
+                            aria-label={isEn ? 'Toggle Minimal Mode' : 'เปิดหรือปิดโหมดมินิมอล'}
+                            onClick={() => onSetMinimalMode(!minimalMode)}
+                            className={`relative shrink-0 mt-0.5 inline-flex h-7 w-12 items-center rounded-full transition-colors ${
+                              minimalMode
+                                ? 'bg-[#2F6B4F]'
+                                : 'bg-black/15 dark:bg-white/20'
+                            }`}
+                          >
+                            <span
+                              className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${
+                                minimalMode ? 'translate-x-6' : 'translate-x-1'
+                              }`}
+                            />
+                          </button>
+                        </div>
+                      </div>
+                    </>
+                  )}
 
                   <hr className="border-black/8 dark:border-white/10" />
 

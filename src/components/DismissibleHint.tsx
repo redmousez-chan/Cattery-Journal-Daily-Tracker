@@ -69,6 +69,7 @@ export const DismissibleHint: React.FC<DismissibleHintProps> = ({
 
   return (
     <div
+      data-minimal-hide="true"
       data-no-elderly-wrap="true"
       className={`flex items-center justify-between gap-2 min-w-0 text-[11px] leading-tight ${textClassName} ${className}`}
     >

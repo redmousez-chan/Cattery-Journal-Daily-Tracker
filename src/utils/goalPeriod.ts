@@ -720,6 +720,210 @@ export function getGoalTodayDisplayProgress(
   };
 }
 
+/**
+ * Canonical goal unit display (trims whitespace and falls back to 'ครั้ง').
+ */
+export function getGoalDisplayUnit(goal: Pick<Goal, 'unit'> | { unit?: string }): string {
+  return (goal.unit || '').trim() || 'ครั้ง';
+}
+
+/**
+ * Canonical period frequency suffix appended to progress readouts for weekly & monthly goals
+ * so users never mistake weekly/monthly targets for daily targets.
+ * - 'week'  -> "(สัปดาห์นี้)" / "(This week)"
+ * - 'month' -> "(เดือนนี้)" / "(This month)"
+ * - 'day' / 'cumulative' -> ""
+ */
+export function formatGoalPeriodSuffix(periodKind: GoalPeriodKind, isEn = false): string {
+  if (periodKind === 'week') return isEn ? '(This week)' : '(สัปดาห์นี้)';
+  if (periodKind === 'month') return isEn ? '(This month)' : '(เดือนนี้)';
+  return '';
+}
+
+export interface GoalProgressFormatOptions {
+  /** Override logged value (e.g. optimistic post-log toast preview). */
+  overrideLogged?: number;
+  /** Include unit string after numbers (default: true). */
+  includeUnit?: boolean;
+  /** Include "(75%)" percentage suffix (default: false). */
+  includePercent?: boolean;
+  /** Use spaced slash "3 / 4" instead of compact "3/4" (default: false). */
+  spacedSlash?: boolean;
+  /** Force showing period suffix even when includeUnit is false (default: true). */
+  includePeriodSuffix?: boolean;
+}
+
+/**
+ * Low-level shared formatter used across ALL 7 goal surfaces in the app:
+ * e.g. "3/4 ครั้ง (สัปดาห์นี้)", "1,500/3,000 บาท (เดือนนี้)", "4/8 แก้ว".
+ */
+export function formatGoalProgressWithPeriod(params: {
+  logged: number;
+  target: number;
+  unit?: string;
+  periodKind: GoalPeriodKind;
+  isEn?: boolean;
+  includeUnit?: boolean;
+  includePercent?: boolean;
+  spacedSlash?: boolean;
+  includePeriodSuffix?: boolean;
+}): string {
+  const isEn = Boolean(params.isEn);
+  const locale = isEn ? 'en-US' : 'th-TH';
+  const safeLogged = Math.max(0, Number(params.logged) || 0);
+  const safeTarget = Math.max(1, Number(params.target) || 1);
+  const slash = params.spacedSlash ? ' / ' : '/';
+  const unit = (params.unit || '').trim() || 'ครั้ง';
+  const includeUnit = params.includeUnit !== false;
+  const includePeriodSuffix = params.includePeriodSuffix !== false;
+
+  const numberPart = `${safeLogged.toLocaleString(locale)}${slash}${safeTarget.toLocaleString(locale)}`;
+  const unitPart = includeUnit ? ` ${unit}` : '';
+  const suffix = includePeriodSuffix ? formatGoalPeriodSuffix(params.periodKind, isEn) : '';
+  const suffixPart = suffix ? ` ${suffix}` : '';
+  const pct = Math.min(100, Math.max(0, Math.round((safeLogged / safeTarget) * 100)));
+  const pctPart = params.includePercent ? ` (${pct}%)` : '';
+
+  return `${numberPart}${unitPart}${suffixPart}${pctPart}`;
+}
+
+/**
+ * Single Source of Truth for personal goal period progress text across:
+ * 1. Home (Deck, Minimal Goals, Toast/Banner)
+ * 2. Goals List View
+ * 3. Goals Overview Grid / Heatmap
+ * 4. Quick Update Modal
+ * 5. Goal Detail Modal
+ * 6. Cat Sanctuary / Cat Profile
+ * 7. Reports / HistoryInsightsModal
+ */
+export function formatPersonalGoalProgressLabel(
+  goal: Goal,
+  dailyLogs: Record<string, DailyTrackerLog>,
+  referenceDateKey: string,
+  isEn = false,
+  options?: GoalProgressFormatOptions
+): string {
+  const todayDisplay = getGoalTodayDisplayProgress(goal, dailyLogs, referenceDateKey);
+  const logged = options?.overrideLogged ?? todayDisplay.logged;
+  return formatGoalProgressWithPeriod({
+    logged,
+    target: todayDisplay.target,
+    unit: getGoalDisplayUnit(goal),
+    periodKind: todayDisplay.isCumulative ? 'day' : todayDisplay.periodStatus.periodKind,
+    isEn,
+    includeUnit: options?.includeUnit,
+    includePercent: options?.includePercent,
+    spacedSlash: options?.spacedSlash,
+    includePeriodSuffix: options?.includePeriodSuffix,
+  });
+}
+
+/**
+ * Single Source of Truth for Family Shared Goal period progress text.
+ */
+export function formatFamilyGoalProgressLabel(
+  goal: FamilySharedGoal,
+  referenceDateKey: string,
+  isEn = false,
+  options?: GoalProgressFormatOptions
+): string {
+  const status = getFamilyGoalPeriodStatus(goal, referenceDateKey);
+  const isCumulative = status.trackingMode === 'cumulative';
+  const todayRaw = Math.max(0, Number(goal.periodLogs?.[referenceDateKey]) || 0);
+  const fallbackDailyTarget = Math.max(
+    1,
+    goal.dailyStepHint && goal.dailyStepHint > 0
+      ? goal.dailyStepHint
+      : Math.round(Math.max(1, Number(goal.targetTotal) || 1) / 30)
+  );
+  const logged = options?.overrideLogged ?? (isCumulative ? todayRaw : status.periodLogged);
+  const target = isCumulative ? fallbackDailyTarget : status.periodTarget;
+  return formatGoalProgressWithPeriod({
+    logged,
+    target,
+    unit: getGoalDisplayUnit(goal),
+    periodKind: isCumulative ? 'day' : status.periodKind,
+    isEn,
+    includeUnit: options?.includeUnit,
+    includePercent: options?.includePercent,
+    spacedSlash: options?.spacedSlash,
+    includePeriodSuffix: options?.includePeriodSuffix,
+  });
+}
+
+export interface GoalQuickActionDisplay {
+  /** True when target === 1 (single-session check goal -> display ✓ instead of +1). */
+  isSingleCheckTarget: boolean;
+  /** True when circular quick-action button should render a Checkmark (✓) icon instead of "+step". */
+  showCheckIcon: boolean;
+  /** Compact text label for numeric step buttons (e.g. "+1", "+500") or "✓" for single-check goals. */
+  stepLabel: string;
+  /** Human-readable primary button label for wide action buttons (e.g. Quick Update / Goal Detail). */
+  wideButtonLabel: string;
+  /** Accessible aria-label / tooltip text. */
+  ariaActionLabel: string;
+}
+
+/**
+ * Single Source of Truth for ✓ vs +1 / +step quick-action buttons across all views.
+ * Rule: Any goal whose effective target === 1 shows a ✓ check button instead of "+1".
+ */
+export function getGoalQuickActionDisplay(
+  params: {
+    target: number;
+    step: number;
+    isDone?: boolean;
+    isLockedDoneToday?: boolean;
+    unit?: string;
+    goalTitle?: string;
+  },
+  isEn = false
+): GoalQuickActionDisplay {
+  const locale = isEn ? 'en-US' : 'th-TH';
+  const safeTarget = Math.max(1, Number(params.target) || 1);
+  const safeStep = Math.max(1, Number(params.step) || 1);
+  const isSingleCheckTarget = safeTarget <= 1;
+  const isCompleted = Boolean(params.isLockedDoneToday || params.isDone);
+  const showCheckIcon = isCompleted || isSingleCheckTarget;
+  const unit = (params.unit || '').trim() || 'ครั้ง';
+  const formattedStep = `+${safeStep.toLocaleString(locale)}`;
+  const stepLabel = isSingleCheckTarget ? '✓' : formattedStep;
+
+  let wideButtonLabel: string;
+  if (params.isLockedDoneToday || (isSingleCheckTarget && isCompleted)) {
+    wideButtonLabel = isEn ? 'Done today ✓' : 'ทำแล้ว ✓';
+  } else if (isSingleCheckTarget) {
+    wideButtonLabel = isEn ? 'Mark Done ✓' : 'ทำครบแล้ว ✓';
+  } else {
+    wideButtonLabel = `${formattedStep} ${unit}`;
+  }
+
+  const titleSuffix = params.goalTitle ? ` ${params.goalTitle}` : '';
+  let ariaActionLabel: string;
+  if (params.isLockedDoneToday) {
+    ariaActionLabel = isEn
+      ? `Completed today:${titleSuffix}`
+      : `บันทึกวันนี้แล้ว:${titleSuffix}`;
+  } else if (isSingleCheckTarget) {
+    ariaActionLabel = isEn
+      ? `Mark complete:${titleSuffix}`
+      : `ติ๊กทำสำเร็จ:${titleSuffix}`;
+  } else {
+    ariaActionLabel = isEn
+      ? `Log ${formattedStep} ${unit} for${titleSuffix}`
+      : `บันทึก ${formattedStep} ${unit} สำหรับ${titleSuffix}`;
+  }
+
+  return {
+    isSingleCheckTarget,
+    showCheckIcon,
+    stepLabel,
+    wideButtonLabel,
+    ariaActionLabel: ariaActionLabel.trim(),
+  };
+}
+
 export function getFamilyGoalSwipeIncrement(
   goal: FamilySharedGoal,
   status: FamilyGoalPeriodStatus
@@ -929,4 +1133,162 @@ export function formatGoalReminderSummary(goal: Goal, isEn: boolean): string {
   }
 
   return isEn ? 'Smart reminder' : 'เตือนอัตโนมัติ';
+}
+
+export interface GoalPrioritySortKey {
+  /** 0 = incomplete (top), 1 = completed (bottom) */
+  statusRank: number;
+  /** 0 = daily, 1 = multi-day/custom weekly, 2 = weekly once, 3 = monthly */
+  frequencyRank: number;
+  /** 0 = multi-step (target > 1), 1 = single-check (target === 1) */
+  multiStepRank: number;
+}
+
+function compareGoalPriorityKeys(a: GoalPrioritySortKey, b: GoalPrioritySortKey): number {
+  if (a.statusRank !== b.statusRank) return a.statusRank - b.statusRank;
+  if (a.frequencyRank !== b.frequencyRank) return a.frequencyRank - b.frequencyRank;
+  if (a.multiStepRank !== b.multiStepRank) return a.multiStepRank - b.multiStepRank;
+  return 0;
+}
+
+export function getPersonalGoalPriorityKey(
+  goal: Goal,
+  dailyLogs: Record<string, DailyTrackerLog>,
+  referenceDateKey: string
+): GoalPrioritySortKey {
+  const todayDisplay = getGoalTodayDisplayProgress(goal, dailyLogs, referenceDateKey);
+  const statusRank = todayDisplay.isDone ? 1 : 0;
+
+  let frequencyRank = 0;
+  if (resolveGoalTrackingMode(goal) === 'periodic') {
+    if (goal.frequency === 'monthly') {
+      frequencyRank = 3;
+    } else if (goal.frequency === 'weekly_once') {
+      frequencyRank = 2;
+    } else if (goal.frequency === 'custom_weekly') {
+      const days = Math.max(1, Number(goal.daysPerWeek) || 1);
+      frequencyRank = days <= 1 && todayDisplay.target <= 1 ? 2 : 1;
+    } else {
+      frequencyRank = 0;
+    }
+  }
+
+  const multiStepRank = todayDisplay.target > 1 ? 0 : 1;
+  return { statusRank, frequencyRank, multiStepRank };
+}
+
+export function getFamilyGoalPriorityKey(
+  goal: FamilySharedGoal,
+  referenceDateKey: string,
+  locallyDoneFamilyGoalIds?: string[]
+): GoalPrioritySortKey {
+  const famStatus = getFamilyGoalPeriodStatus(goal, referenceDateKey);
+  const isLocallyDone = Boolean(
+    locallyDoneFamilyGoalIds?.includes(`${goal.id}:${famStatus.periodKey}`)
+  );
+  const statusRank = famStatus.isComplete || isLocallyDone ? 1 : 0;
+
+  let frequencyRank = 0;
+  if (famStatus.trackingMode === 'periodic') {
+    if (goal.frequency === 'monthly') {
+      frequencyRank = 3;
+    } else if (goal.frequency === 'weekly') {
+      frequencyRank = famStatus.periodTarget > 1 ? 1 : 2;
+    } else {
+      frequencyRank = 0;
+    }
+  }
+
+  const effectiveTarget =
+    famStatus.trackingMode === 'cumulative'
+      ? Math.max(
+          1,
+          goal.dailyStepHint && goal.dailyStepHint > 0
+            ? goal.dailyStepHint
+            : Math.round(Math.max(1, Number(goal.targetTotal) || 1) / 30)
+        )
+      : famStatus.periodTarget;
+  const multiStepRank = effectiveTarget > 1 ? 0 : 1;
+
+  return { statusRank, frequencyRank, multiStepRank };
+}
+
+/**
+ * Single Source of Truth for sorting personal goals across Home (DashboardView)
+ * and Goals (GoalsView List & Overview Grid):
+ * 1. Status: Incomplete -> Completed (completed always sink to the bottom)
+ * 2. Frequency: Daily -> Every other day / Custom weekly -> Weekly -> Monthly
+ * 3. Target per cycle: Multi-step (target > 1) -> Single-check (target === 1)
+ */
+export function sortGoalsByPriority(
+  goals: Goal[],
+  dailyLogs: Record<string, DailyTrackerLog>,
+  referenceDateKey: string
+): Goal[] {
+  return goals
+    .map((goal, index) => ({
+      goal,
+      index,
+      key: getPersonalGoalPriorityKey(goal, dailyLogs, referenceDateKey),
+    }))
+    .sort((a, b) => {
+      const diff = compareGoalPriorityKeys(a.key, b.key);
+      if (diff !== 0) return diff;
+      const dateDiff = (a.goal.createdAt || '').localeCompare(b.goal.createdAt || '');
+      if (dateDiff !== 0) return dateDiff;
+      return a.index - b.index;
+    })
+    .map((entry) => entry.goal);
+}
+
+/**
+ * Single Source of Truth for sorting Family Shared Goals with the exact same 3-tier priority rules.
+ */
+export function sortFamilyGoalsByPriority(
+  goals: FamilySharedGoal[],
+  referenceDateKey: string,
+  locallyDoneFamilyGoalIds?: string[]
+): FamilySharedGoal[] {
+  return goals
+    .map((goal, index) => ({
+      goal,
+      index,
+      key: getFamilyGoalPriorityKey(goal, referenceDateKey, locallyDoneFamilyGoalIds),
+    }))
+    .sort((a, b) => {
+      const diff = compareGoalPriorityKeys(a.key, b.key);
+      if (diff !== 0) return diff;
+      return a.index - b.index;
+    })
+    .map((entry) => entry.goal);
+}
+
+/**
+ * Unified sorter for mixed Personal + Family goal lists (used on Home Today's Goals).
+ */
+export function sortMixedTodayGoalsByPriority<
+  T extends
+    | { kind: 'personal'; goal: Goal }
+    | { kind: 'family'; familyGoal: FamilySharedGoal }
+>(
+  items: T[],
+  dailyLogs: Record<string, DailyTrackerLog>,
+  referenceDateKey: string,
+  locallyDoneFamilyGoalIds?: string[]
+): T[] {
+  return items
+    .map((item, index) => ({
+      item,
+      index,
+      key:
+        item.kind === 'personal'
+          ? getPersonalGoalPriorityKey(item.goal, dailyLogs, referenceDateKey)
+          : getFamilyGoalPriorityKey(item.familyGoal, referenceDateKey, locallyDoneFamilyGoalIds),
+    }))
+    .sort((a, b) => {
+      const diff = compareGoalPriorityKeys(a.key, b.key);
+      if (diff !== 0) return diff;
+      return a.index - b.index;
+    })
+    .map((entry) => entry.item);
 }

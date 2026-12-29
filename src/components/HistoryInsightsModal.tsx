@@ -46,7 +46,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import type { AppState, BuJoEntry, Goal } from '../types/journal';
+import type { AppState, BuJoEntry, FamilyRoom, FamilySharedGoal, Goal } from '../types/journal';
 import { DIMENSION_MAP, formatLocalDateKey, getFinanceCategoryLabel, getTagLabel } from '../data/dimensions';
 import { getLogicalTodayDate, getLogicalTodayKey } from '../utils/logicalDate';
 import type { NativeHealthConnectSyncResult } from '../services/healthConnectService';
@@ -57,10 +57,24 @@ import {
   isHealthConnectMetricCompatibleWithUnit,
 } from '../services/weatherAndHealth';
 import {
+  formatFamilyGoalProgressLabel,
   formatGoalFrequencyTarget,
+  formatPersonalGoalProgressLabel,
+  getFamilyGoalPeriodStatus,
+  getGoalDisplayUnit,
   getGoalTargetSpec,
   isActivePersonalGoal,
+  sortFamilyGoalsByPriority,
+  sortGoalsByPriority,
 } from '../utils/goalPeriod';
+import { buildGoalHeatmapDays, resolveGoalAccentColor } from '../utils/goalAppearance';
+import {
+  buildFamilyGoalHeatmapDays,
+  buildFamilyHeatmapCellBackground,
+  formatFamilyHeatmapCellTooltip,
+} from '../utils/familyMemberColors';
+import { GoalHeatmapGrid } from './GoalHeatmapGrid';
+import { FamilyStackedProgressBar } from './FamilyStackedProgressBar';
 import {
   formatHealthSourceLabel,
   getEffectiveDailyHealthMetrics,
@@ -87,6 +101,7 @@ interface HistoryInsightsModalProps {
   isOpen: boolean;
   onClose: () => void;
   state: AppState;
+  familyRoom?: FamilyRoom | null;
   initialTopic?: InsightsTopicId;
   initialCategory?: InsightsSourceGroup;
   initialGoalId?: string;
@@ -356,6 +371,7 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
   isOpen,
   onClose,
   state,
+  familyRoom = null,
   initialTopic,
   initialCategory,
   initialGoalId,
@@ -394,13 +410,40 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
   }, [state.bujoEntries]);
 
   const orderedGoals = useMemo<Goal[]>(() => {
-    return [...state.goals].sort((a, b) => {
-      if (Boolean(a.trackingEnded) !== Boolean(b.trackingEnded)) {
-        return a.trackingEnded ? 1 : -1;
-      }
-      return a.title.localeCompare(b.title);
-    });
-  }, [state.goals]);
+    const active = sortGoalsByPriority(
+      state.goals.filter((g) => !g.trackingEnded),
+      state.dailyLogs,
+      todayKey
+    );
+    const ended = [...state.goals.filter((g) => Boolean(g.trackingEnded))].sort((a, b) =>
+      a.title.localeCompare(b.title)
+    );
+    return [...active, ...ended];
+  }, [state.goals, state.dailyLogs, todayKey]);
+
+  const orderedFamilyGoals = useMemo<FamilySharedGoal[]>(() => {
+    return sortFamilyGoalsByPriority(familyRoom?.sharedGoals || [], todayKey);
+  }, [familyRoom?.sharedGoals, todayKey]);
+
+  const allGoalPickerItems = useMemo(
+    () => [
+      ...orderedGoals.map((goal) => ({
+        key: goal.id,
+        kind: 'personal' as const,
+        title: goal.title,
+        dimension: goal.dimension,
+        goal,
+      })),
+      ...orderedFamilyGoals.map((familyGoal) => ({
+        key: `family:${familyGoal.id}`,
+        kind: 'family' as const,
+        title: familyGoal.title,
+        dimension: familyGoal.dimension,
+        familyGoal,
+      })),
+    ],
+    [orderedGoals, orderedFamilyGoals]
+  );
 
   const [pinnedSelection, setPinnedSelection] = useState<PinnedSelection | null>(() =>
     loadPinnedSelection()
@@ -411,11 +454,11 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
     if (initialTopic) return 'presets';
     const saved = loadPinnedSelection();
     if (saved) return saved.group;
-    return allRecordedTags.length > 0 ? 'tags' : orderedGoals.length > 0 ? 'goals' : 'presets';
+    return allRecordedTags.length > 0 ? 'tags' : allGoalPickerItems.length > 0 ? 'goals' : 'presets';
   });
   const [selectedTag, setSelectedTag] = useState<string>(() => allRecordedTags[0]?.tag || '');
   const [selectedGoalId, setSelectedGoalId] = useState<string>(
-    () => initialGoalId || orderedGoals[0]?.id || ''
+    () => initialGoalId || allGoalPickerItems[0]?.key || ''
   );
   const [activePreset, setActivePreset] = useState<InsightsTopicId>(
     () => initialTopic || 'activity'
@@ -423,6 +466,7 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
   const [displayMode, setDisplayMode] = useState<InsightsDisplayMode>(
     () => initialViewMode || 'report'
   );
+  const [goalHeatmapRange, setGoalHeatmapRange] = useState<14 | 28>(14);
   const [chartStyle, setChartStyle] = useState<'bar' | 'line'>('bar');
   const [topicSearch, setTopicSearch] = useState('');
 
@@ -523,12 +567,12 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
   useEffect(() => {
     if (
       sourceGroup === 'goals' &&
-      orderedGoals.length > 0 &&
-      !orderedGoals.some((g) => g.id === selectedGoalId)
+      allGoalPickerItems.length > 0 &&
+      !allGoalPickerItems.some((item) => item.key === selectedGoalId)
     ) {
-      setSelectedGoalId(orderedGoals[0].id);
+      setSelectedGoalId(allGoalPickerItems[0].key);
     }
-  }, [sourceGroup, orderedGoals, selectedGoalId]);
+  }, [sourceGroup, allGoalPickerItems, selectedGoalId]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -591,14 +635,20 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
 
   const filteredGoalList = useMemo(() => {
     const q = topicSearch.trim().toLowerCase();
-    if (!q) return orderedGoals;
-    return orderedGoals.filter((g) => g.title.toLowerCase().includes(q));
-  }, [orderedGoals, topicSearch]);
+    if (!q) return allGoalPickerItems;
+    return allGoalPickerItems.filter((item) => item.title.toLowerCase().includes(q));
+  }, [allGoalPickerItems, topicSearch]);
 
   const selectedGoal = useMemo(
     () => orderedGoals.find((g) => g.id === selectedGoalId) || null,
     [orderedGoals, selectedGoalId]
   );
+
+  const selectedFamilyGoal = useMemo(() => {
+    if (!selectedGoalId.startsWith('family:')) return null;
+    const rawId = selectedGoalId.slice('family:'.length);
+    return orderedFamilyGoals.find((fg) => fg.id === rawId) || null;
+  }, [orderedFamilyGoals, selectedGoalId]);
 
   // ============================================================================
   // DYNAMIC TAG DATA (Supports Report + Chart + Calendar View)
@@ -771,6 +821,8 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
         isDailyPeriodic: true,
         targetPerDay: 1,
         targetSummaryText: '',
+        currentPeriodProgressText: '',
+        unitLabel: 'ครั้ง',
         activeDaysInRange: dateKeys.length,
         allDaysMap: new Map<string, number>(),
         rowsInRange: [] as Array<{ date: string; amount: number; metTarget: boolean }>,
@@ -791,6 +843,13 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
     const isDailyPeriodic = targetSpec.periodKind === 'day';
     const targetPerDay = isDailyPeriodic ? Math.max(1, targetSpec.targetAmount) : 1;
     const targetSummaryText = formatGoalFrequencyTarget(selectedGoal, isEn, { prefix: 'none' });
+    const currentPeriodProgressText = formatPersonalGoalProgressLabel(
+      selectedGoal,
+      state.dailyLogs,
+      todayKey,
+      isEn
+    );
+    const unitLabel = getGoalDisplayUnit(selectedGoal);
 
     const allDaysMap = new Map<string, number>();
     Object.entries(state.dailyLogs).forEach(([dk, log]) => {
@@ -859,6 +918,8 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
       isDailyPeriodic,
       targetPerDay,
       targetSummaryText,
+      currentPeriodProgressText,
+      unitLabel,
       activeDaysInRange,
       allDaysMap,
       rowsInRange,
@@ -869,6 +930,125 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
       chartSeries,
     };
   }, [selectedGoal, state.dailyLogs, startKey, endKey, dateKeys, todayKey, isEn]);
+
+  const familyGoalAnalytics = useMemo(() => {
+    if (!selectedFamilyGoal) return null;
+    const famStatus = getFamilyGoalPeriodStatus(selectedFamilyGoal, todayKey);
+    const isDailyPeriodic =
+      selectedFamilyGoal.trackingMode === 'periodic' && selectedFamilyGoal.frequency === 'daily';
+    const targetPerDay = isDailyPeriodic
+      ? Math.max(1, Number(selectedFamilyGoal.periodTarget ?? selectedFamilyGoal.dailyStepHint) || 1)
+      : Math.max(1, Number(selectedFamilyGoal.dailyStepHint) || 1);
+    const unitLabel = getGoalDisplayUnit(selectedFamilyGoal);
+    const currentPeriodProgressText = formatFamilyGoalProgressLabel(
+      selectedFamilyGoal,
+      todayKey,
+      isEn
+    );
+    const targetSummaryText = isEn ? famStatus.frequencyBadgeEn : famStatus.frequencyBadgeTh;
+    const heatmap = buildFamilyGoalHeatmapDays(
+      selectedFamilyGoal,
+      familyRoom,
+      todayKey,
+      goalHeatmapRange,
+      { isEn, dailyLogs: state.dailyLogs }
+    );
+    const heatmap28 =
+      goalHeatmapRange === 28
+        ? heatmap
+        : buildFamilyGoalHeatmapDays(selectedFamilyGoal, familyRoom, todayKey, 28, {
+            isEn,
+            dailyLogs: state.dailyLogs,
+          });
+
+    // Map all logged daily entries (from periodLogs + memberPeriodContributions)
+    const allDaysMap = new Map<string, number>();
+    const isoRe = /^\d{4}-\d{2}-\d{2}$/;
+    Object.entries(selectedFamilyGoal.periodLogs || {}).forEach(([k, val]) => {
+      if (isoRe.test(k) && Number(val) > 0) {
+        allDaysMap.set(k, Number(val));
+      }
+    });
+    Object.entries(selectedFamilyGoal.memberPeriodContributions || {}).forEach(([k, memberMap]) => {
+      if (!isoRe.test(k) || !memberMap) return;
+      const sum = Object.values(memberMap).reduce((acc, v) => acc + (Number(v) || 0), 0);
+      if (sum > (allDaysMap.get(k) || 0)) {
+        allDaysMap.set(k, sum);
+      }
+    });
+    heatmap28.days.forEach((cell) => {
+      if (cell.logged > (allDaysMap.get(cell.dateKey) || 0)) {
+        allDaysMap.set(cell.dateKey, cell.logged);
+      }
+    });
+
+    const cellByDate = new Map(heatmap28.days.map((c) => [c.dateKey, c]));
+
+    const startDateKey = (selectedFamilyGoal.createdAt || '').slice(0, 10) || null;
+    const endDateKey = (selectedFamilyGoal.targetDate || '').slice(0, 10) || null;
+    const activeDaysInRange = dateKeys.filter((dk) => {
+      if ((allDaysMap.get(dk) || 0) > 0) return true;
+      if (startDateKey && dk < startDateKey) return false;
+      if (endDateKey && dk > endDateKey) return false;
+      return true;
+    }).length;
+
+    const rowsInRange = Array.from(allDaysMap.entries())
+      .filter(([dk]) => dk >= startKey && dk <= endKey)
+      .map(([date, amount]) => ({
+        date,
+        amount,
+        metTarget: isDailyPeriodic ? amount >= targetPerDay : amount > 0,
+        contributors: cellByDate.get(date)?.contributors || [],
+      }))
+      .sort((a, b) => b.date.localeCompare(a.date));
+
+    const totalLogged = rowsInRange.reduce((s, r) => s + r.amount, 0);
+    const loggedDaysCount = rowsInRange.length;
+    const hitDaysCount = rowsInRange.filter((r) => r.metTarget).length;
+    const avgPerLoggedDay =
+      loggedDaysCount > 0 ? Math.round((totalLogged / loggedDaysCount) * 10) / 10 : 0;
+
+    const chartDateKeys =
+      dateKeys.length > 62 ? rowsInRange.map((r) => r.date).sort() : dateKeys;
+    const chartSeries = chartDateKeys.map((dk) => {
+      const amount = allDaysMap.get(dk) || 0;
+      return {
+        date: dk,
+        axisLabel: formatAxisDate(dk, isEn),
+        amount,
+        metTarget: isDailyPeriodic ? amount >= targetPerDay && amount > 0 : amount > 0,
+      };
+    });
+
+    return {
+      isDailyPeriodic,
+      targetPerDay,
+      unitLabel,
+      currentPeriodProgressText,
+      targetSummaryText,
+      heatmap,
+      cellByDate,
+      allDaysMap,
+      activeDaysInRange,
+      rowsInRange,
+      totalLogged,
+      loggedDaysCount,
+      hitDaysCount,
+      avgPerLoggedDay,
+      chartSeries,
+    };
+  }, [
+    selectedFamilyGoal,
+    familyRoom,
+    state.dailyLogs,
+    todayKey,
+    goalHeatmapRange,
+    startKey,
+    endKey,
+    dateKeys,
+    isEn,
+  ]);
 
   // ============================================================================
   // PRESET HEALTH & FINANCE DATA (BP, Diet, Steps, Sleep, Finance, All)
@@ -1320,6 +1500,7 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
   const getCurrentTopicLabel = (): string => {
     if (sourceGroup === 'tags') return selectedTag ? getTagLabel(selectedTag, state.language) : (isEn ? 'Tag' : 'แท็ก');
     if (sourceGroup === 'goals') {
+      if (selectedFamilyGoal) return `🏠 ${selectedFamilyGoal.title}`;
       const g = (state.goals || []).find((x) => x.id === selectedGoalId);
       return g?.title || (isEn ? 'Goal' : 'เป้าหมาย');
     }
@@ -1857,29 +2038,36 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
                     {isEn ? 'No goals created yet.' : 'ยังไม่มีเป้าหมายที่สร้างไว้'}
                   </span>
                 ) : (
-                  filteredGoalList.map((goal) => {
-                    const active = selectedGoalId === goal.id;
-                    const dimMeta = DIMENSION_MAP[goal.dimension];
+                  filteredGoalList.map((item) => {
+                    const active = selectedGoalId === item.key;
+                    const isFamily = item.kind === 'family';
+                    const dimMeta = DIMENSION_MAP[item.dimension];
                     return (
                       <button
-                        key={goal.id}
+                        key={item.key}
                         type="button"
-                        data-insights-goal-pill={goal.id}
+                        data-insights-goal-pill={item.key}
                         onClick={() => {
-                          setSelectedGoalId(goal.id);
+                          setSelectedGoalId(item.key);
                           setSelectedCalendarDate(null);
                         }}
                         className={`min-h-[34px] px-3 rounded-xl text-[11px] sm:text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 border transition-colors ${
                           active
-                            ? 'bg-[#2F6B4F] text-white border-[#2F6B4F] shadow-2xs'
+                            ? isFamily
+                              ? 'bg-[#D27D2C] text-white border-[#D27D2C] shadow-2xs'
+                              : 'bg-[#2F6B4F] text-white border-[#2F6B4F] shadow-2xs'
                             : 'bg-[#FAF8F4] dark:bg-white/5 border-black/8 dark:border-white/10 text-[#324039] dark:text-[#C5D1CA] hover:border-[#2F6B4F]/40'
                         }`}
                       >
-                        <span
-                          className="w-2 h-2 rounded-full shrink-0"
-                          style={{ backgroundColor: active ? '#FFFFFF' : dimMeta?.accentHex || '#2F6B4F' }}
-                        />
-                        <span>{goal.title}</span>
+                        {isFamily ? (
+                          <span aria-hidden="true">🏠</span>
+                        ) : (
+                          <span
+                            className="w-2 h-2 rounded-full shrink-0"
+                            style={{ backgroundColor: active ? '#FFFFFF' : dimMeta?.accentHex || '#2F6B4F' }}
+                          />
+                        )}
+                        <span>{item.title}</span>
                       </button>
                     );
                   })
@@ -2451,7 +2639,346 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
               B. DYNAMIC GOAL INSIGHTS (3 Switchable Display Modes)
           ================================================================ */}
           {sourceGroup === 'goals' && (
-            !selectedGoal ? (
+            selectedFamilyGoal && familyGoalAnalytics ? (
+              <div className="space-y-4">
+                {/* Family Summary KPI Strip */}
+                <div
+                  data-senior-kpi-list="true"
+                  className="grid grid-cols-2 sm:grid-cols-4 gap-2.5"
+                >
+                  <div className="rounded-2xl bg-white dark:bg-[#17211C] border border-amber-500/20 p-3.5">
+                    <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
+                      {isEn ? 'Days Completed' : 'วันที่ทำครบเป้า'}
+                    </div>
+                    <div className="mt-1 text-lg font-mono-num font-bold tabular-nums text-[#D27D2C] dark:text-[#F2B472]">
+                      {familyGoalAnalytics.hitDaysCount}/{familyGoalAnalytics.activeDaysInRange}
+                    </div>
+                  </div>
+                  <div className="rounded-2xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 p-3.5">
+                    <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
+                      {isEn ? 'Active Days' : 'วันที่ลงมือทำ'}
+                    </div>
+                    <div className="mt-1 text-lg font-mono-num font-bold tabular-nums">
+                      {familyGoalAnalytics.loggedDaysCount}{' '}
+                      <span className="text-xs font-normal text-[#5E6B63]">
+                        {isEn ? 'days' : 'วัน'}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="rounded-2xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 p-3.5">
+                    <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
+                      {isEn ? 'Total in Range' : 'ยอดสะสมช่วงนี้'}
+                    </div>
+                    <div className="mt-1 text-base sm:text-lg font-mono-num font-bold tabular-nums break-words">
+                      <span className="whitespace-nowrap">
+                        {familyGoalAnalytics.totalLogged.toLocaleString(locale)}{' '}
+                        <span className="text-xs font-normal text-[#5E6B63]">
+                          {familyGoalAnalytics.unitLabel}
+                        </span>
+                      </span>
+                    </div>
+                  </div>
+                  <div className="rounded-2xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 p-3.5">
+                    <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
+                      {isEn ? 'Avg / Active Day' : 'เฉลี่ยต่อวันที่ทำ'}
+                    </div>
+                    <div className="mt-1 text-base sm:text-lg font-mono-num font-bold tabular-nums break-words">
+                      <span className="whitespace-nowrap">
+                        {familyGoalAnalytics.avgPerLoggedDay > 0
+                          ? `${familyGoalAnalytics.avgPerLoggedDay.toLocaleString(locale)} ${familyGoalAnalytics.unitLabel}`
+                          : '—'}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Shared Member-Colored 14/28-Day Family Heatmap */}
+                <section className="rounded-2xl bg-white dark:bg-[#17211C] border border-amber-500/22 p-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="text-xs sm:text-sm font-bold flex items-center gap-1.5 flex-wrap">
+                        <span>🏠 {selectedFamilyGoal.title}</span>
+                        <span className="text-[11px] font-mono-num font-semibold text-[#D27D2C] dark:text-[#F2B472]">
+                          {familyGoalAnalytics.heatmap.doneDays}/{familyGoalAnalytics.heatmap.activeDays}{' '}
+                          {isEn ? 'd' : 'วัน'}
+                        </span>
+                      </div>
+                      <div className="text-[11px] font-mono-num text-[#5E6B63] dark:text-[#98A69D]">
+                        {familyGoalAnalytics.currentPeriodProgressText} · {familyGoalAnalytics.targetSummaryText}
+                      </div>
+                    </div>
+                    <div
+                      role="group"
+                      className="inline-flex items-center p-0.5 rounded-xl bg-[#FAF8F4] dark:bg-white/5 border border-black/10 dark:border-white/12 shrink-0"
+                    >
+                      {([14, 28] as const).map((days) => (
+                        <button
+                          key={days}
+                          type="button"
+                          onClick={() => setGoalHeatmapRange(days)}
+                          aria-pressed={goalHeatmapRange === days}
+                          className={`min-h-[26px] px-2.5 rounded-lg text-[11px] font-mono-num font-semibold whitespace-nowrap transition-colors ${
+                            goalHeatmapRange === days
+                              ? 'bg-[#D27D2C] text-white'
+                              : 'text-[#5E6B63] dark:text-[#98A69D]'
+                          }`}
+                        >
+                          {days} {isEn ? 'd' : 'วัน'}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <GoalHeatmapGrid
+                    variant="family"
+                    heatmap={familyGoalAnalytics.heatmap}
+                    unit={familyGoalAnalytics.unitLabel}
+                    rangeDays={goalHeatmapRange}
+                    language={state.language}
+                    showFooter
+                    showMemberLegend
+                  />
+                  {familyRoom && (
+                    <div className="pt-2 border-t border-black/6 dark:border-white/8">
+                      <FamilyStackedProgressBar
+                        goal={selectedFamilyGoal}
+                        familyRoom={familyRoom}
+                        isEn={isEn}
+                        heightClass="h-2"
+                        showLegend
+                      />
+                    </div>
+                  )}
+                </section>
+
+                {/* Family Report Mode */}
+                {displayMode === 'report' && (
+                  <section className="rounded-2xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 overflow-hidden">
+                    <div className="px-4 py-3 border-b border-black/8 dark:border-white/10 flex flex-wrap items-center justify-between gap-2">
+                      <h3 className="text-xs sm:text-sm font-bold leading-snug break-words">
+                        🏠 {selectedFamilyGoal.title}
+                      </h3>
+                      <span className="text-[11px] font-mono-num text-[#5E6B63] dark:text-[#98A69D]">
+                        {familyGoalAnalytics.currentPeriodProgressText}
+                      </span>
+                    </div>
+                    {familyGoalAnalytics.rowsInRange.length === 0 ? (
+                      <div className="p-8 text-center text-xs text-[#5E6B63] dark:text-[#98A69D]">
+                        {isEn
+                          ? 'No family progress logged in this date range.'
+                          : 'ยังไม่มีการบันทึกความคืบหน้าครอบครัวในช่วงเวลาที่เลือก'}
+                      </div>
+                    ) : (
+                      <div className="divide-y divide-black/6 dark:divide-white/8">
+                        {familyGoalAnalytics.rowsInRange.map((row) => (
+                          <div
+                            key={row.date}
+                            className="px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs"
+                          >
+                            <div className="flex flex-wrap items-center gap-2 min-w-0">
+                              <span className="font-mono-num text-[#5E6B63] dark:text-[#98A69D]">
+                                {formatShortDate(row.date, isEn)}
+                              </span>
+                              {row.contributors.map((c) => (
+                                <span
+                                  key={c.uid}
+                                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-black/[0.04] dark:bg-white/[0.06] text-[11px]"
+                                >
+                                  <span
+                                    data-family-member-dot="true"
+                                    className="w-2 h-2 rounded-full shrink-0"
+                                    style={
+                                      {
+                                        '--member-dot-light': c.colorHex,
+                                        '--member-dot-dark': c.darkColorHex,
+                                      } as React.CSSProperties
+                                    }
+                                  />
+                                  <span>{c.name}</span>
+                                </span>
+                              ))}
+                            </div>
+                            <span className="font-mono-num font-bold tabular-nums">
+                              {row.amount.toLocaleString(locale)} {familyGoalAnalytics.unitLabel}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </section>
+                )}
+
+                {/* Family Chart Mode */}
+                {displayMode === 'chart' && (
+                  <section className="rounded-2xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 p-4 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <h3 className="text-xs sm:text-sm font-bold">🏠 {selectedFamilyGoal.title}</h3>
+                        <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] font-mono-num">
+                          {familyGoalAnalytics.currentPeriodProgressText} · {familyGoalAnalytics.targetSummaryText}
+                        </p>
+                      </div>
+                    </div>
+                    {familyGoalAnalytics.loggedDaysCount === 0 ? (
+                      <div className="py-10 text-center text-xs text-[#5E6B63] dark:text-[#98A69D]">
+                        {isEn
+                          ? 'No family progress logged in this range yet.'
+                          : 'ยังไม่มีข้อมูลความคืบหน้าครอบครัวในช่วงเวลานี้'}
+                      </div>
+                    ) : (
+                      <div className="h-56 w-full">
+                        <ResponsiveContainer width="100%" height="100%">
+                          <BarChart
+                            data={familyGoalAnalytics.chartSeries}
+                            margin={{ top: 10, right: 8, left: -14, bottom: 0 }}
+                          >
+                            <CartesianGrid strokeDasharray="3 3" stroke="rgba(128,128,128,0.16)" />
+                            <XAxis dataKey="axisLabel" tick={{ fontSize: 11 }} />
+                            <YAxis tick={{ fontSize: 11 }} />
+                            <Tooltip
+                              contentStyle={{ borderRadius: '12px', fontSize: '12px' }}
+                              formatter={(value) => [
+                                `${Number(value ?? 0).toLocaleString(locale)} ${familyGoalAnalytics.unitLabel}`,
+                                selectedFamilyGoal.title,
+                              ]}
+                            />
+                            <Bar dataKey="amount" radius={[6, 6, 0, 0]}>
+                              {familyGoalAnalytics.chartSeries.map((entry) => (
+                                <Cell
+                                  key={entry.date}
+                                  fill={entry.metTarget ? '#D27D2C' : '#E6C6A3'}
+                                />
+                              ))}
+                            </Bar>
+                          </BarChart>
+                        </ResponsiveContainer>
+                      </div>
+                    )}
+                  </section>
+                )}
+
+                {/* Family Calendar Mode (Member-Colored Cells) */}
+                {displayMode === 'calendar' && (
+                  <section className="rounded-2xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 p-4 space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        onClick={() => shiftMonth(-1)}
+                        aria-label={isEn ? 'Previous month' : 'เดือนก่อนหน้า'}
+                        className="min-h-[36px] min-w-[36px] rounded-xl border border-black/10 dark:border-white/12 flex items-center justify-center hover:border-[#D27D2C]"
+                      >
+                        <ChevronLeft className="w-4 h-4" />
+                      </button>
+                      <div className="text-center">
+                        <div className="text-sm font-bold">{monthHeading}</div>
+                        <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] truncate max-w-[200px]">
+                          🏠 {selectedFamilyGoal.title}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => shiftMonth(1)}
+                        aria-label={isEn ? 'Next month' : 'เดือนถัดไป'}
+                        className="min-h-[36px] min-w-[36px] rounded-xl border border-black/10 dark:border-white/12 flex items-center justify-center hover:border-[#D27D2C]"
+                      >
+                        <ChevronRight className="w-4 h-4" />
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-7 gap-1 text-center text-[11px] font-semibold text-[#5E6B63] dark:text-[#98A69D]">
+                      {weekdayLabels.map((wd) => (
+                        <div key={wd} className="py-1">
+                          {wd}
+                        </div>
+                      ))}
+                    </div>
+
+                    <div className="grid grid-cols-7 gap-1.5">
+                      {calendarGridCells.map((cell, idx) => {
+                        if (!cell.dateKey) {
+                          return <div key={`empty-fg-${idx}`} className="aspect-square" />;
+                        }
+                        const amt = familyGoalAnalytics.allDaysMap.get(cell.dateKey) || 0;
+                        const hmCell = familyGoalAnalytics.cellByDate.get(cell.dateKey);
+                        const hasMemberColor = Boolean(
+                          amt > 0 && hmCell && hmCell.contributors.length > 0
+                        );
+                        const lightBg = hasMemberColor
+                          ? buildFamilyHeatmapCellBackground(hmCell!.contributors, {
+                              isPartial: false,
+                              isDark: false,
+                            })
+                          : undefined;
+                        const darkBg = hasMemberColor
+                          ? buildFamilyHeatmapCellBackground(hmCell!.contributors, {
+                              isPartial: false,
+                              isDark: true,
+                            })
+                          : undefined;
+                        const isSelected = selectedCalendarDate === cell.dateKey;
+                        const tip = hmCell
+                          ? formatFamilyHeatmapCellTooltip(
+                              hmCell,
+                              familyGoalAnalytics.unitLabel,
+                              isEn
+                            )
+                          : cell.dateKey;
+                        return (
+                          <button
+                            key={cell.dateKey}
+                            type="button"
+                            title={tip}
+                            data-family-hm-cell={hasMemberColor ? 'true' : undefined}
+                            onClick={() =>
+                              setSelectedCalendarDate((prev) =>
+                                prev === cell.dateKey ? null : cell.dateKey
+                              )
+                            }
+                            style={
+                              hasMemberColor && lightBg && darkBg
+                                ? ({
+                                    '--hm-bg-light': lightBg,
+                                    '--hm-bg-dark': darkBg,
+                                  } as React.CSSProperties)
+                                : undefined
+                            }
+                            className={`min-h-[46px] rounded-xl border flex flex-col items-center justify-center gap-0.5 transition-all ${
+                              hasMemberColor
+                                ? 'text-white border-transparent'
+                                : amt > 0
+                                ? 'bg-[#D27D2C] text-white border-[#D27D2C]'
+                                : 'bg-[#FAF8F4] dark:bg-white/4 text-[#5E6B63] dark:text-[#8E9C94] border-black/6 dark:border-white/8'
+                            } ${isSelected ? 'ring-2 ring-offset-1 ring-amber-500' : ''}`}
+                          >
+                            <span className="text-xs font-mono-num font-bold leading-none">
+                              {cell.dayNum}
+                            </span>
+                            {amt > 0 ? <Check className="w-3 h-3" /> : <span className="h-3" />}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {selectedCalendarDate && (
+                      <div className="pt-2 border-t border-black/8 dark:border-white/10 flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <span className="font-semibold text-[#D27D2C] dark:text-[#F2B472]">
+                          {formatShortDate(selectedCalendarDate, isEn)}
+                        </span>
+                        <span className="font-mono-num font-bold">
+                          {(familyGoalAnalytics.allDaysMap.get(selectedCalendarDate) || 0).toLocaleString(locale)}{' '}
+                          {familyGoalAnalytics.unitLabel}
+                          {familyGoalAnalytics.cellByDate.get(selectedCalendarDate)?.contributors.length
+                            ? ` · ${familyGoalAnalytics.cellByDate
+                                .get(selectedCalendarDate)!
+                                .contributors.map((c) => c.name)
+                                .join(', ')}`
+                            : ''}
+                        </span>
+                      </div>
+                    )}
+                  </section>
+                )}
+              </div>
+            ) : !selectedGoal ? (
               <div className="rounded-2xl bg-white dark:bg-[#17211C] border border-dashed border-black/15 dark:border-white/15 p-8 text-center text-xs text-[#5E6B63] dark:text-[#98A69D]">
                 {isEn ? 'Select a goal above to inspect its history.' : 'เลือกเป้าหมายด้านบนเพื่อดูสถิติย้อนหลัง'}
               </div>
@@ -2506,6 +3033,59 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
                   </div>
                 </div>
 
+                {/* Shared 14/28-Day Routine Heatmap for Personal Goal */}
+                {(() => {
+                  const personalHm = buildGoalHeatmapDays(
+                    selectedGoal,
+                    state.dailyLogs,
+                    todayKey,
+                    goalHeatmapRange
+                  );
+                  const accentHex = resolveGoalAccentColor(selectedGoal);
+                  return (
+                    <section className="rounded-2xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 p-4 space-y-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="text-xs font-bold text-[#1A2620] dark:text-[#EDF2EE]">
+                            {isEn ? 'Routine Heatmap' : 'ตารางความสม่ำเสมอ'} ·{' '}
+                            <span className="font-mono-num text-[#2F6B4F] dark:text-[#7AC49D]">
+                              {personalHm.doneDays}/{personalHm.activeDays} {isEn ? 'd' : 'วัน'}
+                            </span>
+                          </div>
+                        </div>
+                        <div
+                          role="group"
+                          className="inline-flex items-center p-0.5 rounded-xl bg-[#FAF8F4] dark:bg-white/5 border border-black/10 dark:border-white/12 shrink-0"
+                        >
+                          {([14, 28] as const).map((days) => (
+                            <button
+                              key={days}
+                              type="button"
+                              onClick={() => setGoalHeatmapRange(days)}
+                              aria-pressed={goalHeatmapRange === days}
+                              className={`min-h-[26px] px-2.5 rounded-lg text-[11px] font-mono-num font-semibold whitespace-nowrap transition-colors ${
+                                goalHeatmapRange === days
+                                  ? 'bg-[var(--accent)] text-white'
+                                  : 'text-[#5E6B63] dark:text-[#98A69D]'
+                              }`}
+                            >
+                              {days} {isEn ? 'd' : 'วัน'}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                      <GoalHeatmapGrid
+                        variant="personal"
+                        heatmap={personalHm}
+                        accentHex={accentHex}
+                        rangeDays={goalHeatmapRange}
+                        language={state.language}
+                        showFooter
+                      />
+                    </section>
+                  );
+                })()}
+
                 {/* MODE 1: Structured Report for Goal */}
                 {displayMode === 'report' && (
                   <section className="rounded-2xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 overflow-hidden">
@@ -2513,8 +3093,9 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
                       <h3 className="text-xs sm:text-sm font-bold leading-snug break-words">
                         {selectedGoal.title}
                       </h3>
-                      <span className="text-[11px] font-mono-num text-[#5E6B63] dark:text-[#98A69D] whitespace-nowrap shrink-0">
-                        {isEn ? 'Target:' : 'เป้า:'} {goalAnalytics.targetSummaryText}
+                      <span className="text-[11px] font-mono-num text-[#5E6B63] dark:text-[#98A69D] break-words">
+                        {goalAnalytics.currentPeriodProgressText} · {isEn ? 'Target:' : 'เป้า:'}{' '}
+                        {goalAnalytics.targetSummaryText}
                       </span>
                     </div>
                     {goalAnalytics.rowsInRange.length === 0 ? (
@@ -2567,7 +3148,8 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
                       <div>
                         <h3 className="text-xs sm:text-sm font-bold">{selectedGoal.title}</h3>
                         <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] font-mono-num">
-                          {isEn ? 'Target:' : 'เป้าหมาย:'} {goalAnalytics.targetSummaryText}
+                          {goalAnalytics.currentPeriodProgressText} · {isEn ? 'Target:' : 'เป้าหมาย:'}{' '}
+                          {goalAnalytics.targetSummaryText}
                         </p>
                       </div>
                       <div className="inline-flex items-center gap-1 p-0.5 rounded-lg bg-[#F2EFE8] dark:bg-white/6">
@@ -2802,12 +3384,22 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
                           {formatShortDate(selectedCalendarDate, isEn)}
                         </span>
                         <span className="font-mono-num font-bold">
-                          {(goalAnalytics.allDaysMap.get(selectedCalendarDate) || 0).toLocaleString(
-                            locale
-                          )}
                           {goalAnalytics.isDailyPeriodic
-                            ? ` / ${goalAnalytics.targetPerDay.toLocaleString(locale)} ${selectedGoal.unit}`
-                            : ` ${selectedGoal.unit} (${goalAnalytics.targetSummaryText})`}
+                            ? formatPersonalGoalProgressLabel(
+                                selectedGoal,
+                                state.dailyLogs,
+                                selectedCalendarDate,
+                                isEn,
+                                { spacedSlash: true }
+                              )
+                            : `${(
+                                goalAnalytics.allDaysMap.get(selectedCalendarDate) || 0
+                              ).toLocaleString(locale)} ${goalAnalytics.unitLabel} · ${formatPersonalGoalProgressLabel(
+                                selectedGoal,
+                                state.dailyLogs,
+                                selectedCalendarDate,
+                                isEn
+                              )}`}
                         </span>
                       </div>
                     )}

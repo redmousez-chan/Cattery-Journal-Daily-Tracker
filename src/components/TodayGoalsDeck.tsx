@@ -10,6 +10,11 @@ import type {
   FamilySharedGoal,
   Goal,
 } from '../types/journal';
+import {
+  formatGoalProgressWithPeriod,
+  getGoalQuickActionDisplay,
+  type GoalPeriodKind,
+} from '../utils/goalPeriod';
 
 export interface TodayGoalDeckItem {
   key: string;
@@ -33,6 +38,7 @@ export interface TodayGoalDeckItem {
   catLocked?: boolean;
   dimensionEmoji: string;
   periodLabel: string;
+  periodKind?: GoalPeriodKind;
   rawGoal?: Goal;
   rawFamilyGoal?: FamilySharedGoal;
 }
@@ -361,7 +367,24 @@ export const TodayGoalsDeck: React.FC<TodayGoalsDeckProps> = ({
   const peekOpacity = 0.68 + peekProgress * 0.32;
   const peekShiftX = (1 - peekProgress) * 6;
 
-  const stepLabel = `+${activeItem.stepAmount.toLocaleString(locale)}`;
+  const quickAction = getGoalQuickActionDisplay(
+    {
+      target: activeItem.target,
+      step: activeItem.stepAmount,
+      isDone: isCompleting,
+      unit: activeItem.unit,
+      goalTitle: activeItem.title,
+    },
+    isEn
+  );
+  const progressReadout = formatGoalProgressWithPeriod({
+    logged: activeItem.logged,
+    target: activeItem.target,
+    unit: activeItem.unit,
+    periodKind: activeItem.periodKind || 'day',
+    isEn,
+  });
+  const stepLabel = quickAction.stepLabel;
   const stepFontClass =
     stepLabel.length >= 5
       ? 'text-[12px]'
@@ -526,8 +549,7 @@ export const TodayGoalsDeck: React.FC<TodayGoalsDeckProps> = ({
               className="min-w-0 flex-1 text-left cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--accent)] rounded-lg"
             >
               <div className="text-[15px] sm:text-[16px] font-mono-num tabular-nums font-bold text-[#46564E] dark:text-[#B0C0B6] leading-snug break-words">
-                {activeItem.logged.toLocaleString(locale)}/
-                {activeItem.target.toLocaleString(locale)} {activeItem.unit}
+                {progressReadout}
               </div>
             </button>
 
@@ -536,11 +558,7 @@ export const TodayGoalsDeck: React.FC<TodayGoalsDeckProps> = ({
               type="button"
               data-no-swipe="true"
               onClick={() => handleTapQuickLog(activeItem)}
-              aria-label={
-                isEn
-                  ? `Log ${stepLabel} for ${activeItem.title}`
-                  : `บันทึก ${stepLabel} สำหรับ ${activeItem.title}`
-              }
+              aria-label={quickAction.ariaActionLabel}
               className={`min-w-12 h-12 sm:min-w-13 sm:h-13 px-2.5 rounded-full shrink-0 whitespace-nowrap flex items-center justify-center font-bold tabular-nums shadow-xs transition-all duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] ${
                 isCompleting
                   ? 'bg-emerald-600 text-white scale-110 ring-4 ring-emerald-500/25'
@@ -549,7 +567,7 @@ export const TodayGoalsDeck: React.FC<TodayGoalsDeckProps> = ({
                   : 'bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white active:scale-95'
               } ${stepFontClass}`}
             >
-              {isCompleting ? (
+              {quickAction.showCheckIcon ? (
                 <Check className="w-6 h-6" strokeWidth={3} />
               ) : (
                 <span>{stepLabel}</span>

@@ -54,6 +54,11 @@ import {
   saveStoredThemePreset,
   type AppThemePreset,
 } from './utils/themePreset';
+import {
+  applyMinimalModeToDocument,
+  readStoredMinimalMode,
+  saveStoredMinimalMode,
+} from './utils/minimalMode';
 import { getT } from './data/i18n';
 import {
   applyNativePlatformClasses,
@@ -470,6 +475,18 @@ export default function App() {
     setThemePreset(nextPreset);
     saveStoredThemePreset(nextPreset);
     applyThemePresetToDocument(nextPreset);
+  }, []);
+
+  const [minimalMode, setMinimalMode] = useState<boolean>(() => readStoredMinimalMode());
+
+  useEffect(() => {
+    applyMinimalModeToDocument(minimalMode);
+  }, [minimalMode]);
+
+  const handleSetMinimalMode = useCallback((enabled: boolean) => {
+    setMinimalMode(enabled);
+    saveStoredMinimalMode(enabled);
+    applyMinimalModeToDocument(enabled);
   }, []);
   const hasBiometricLock = Boolean(
     state?.privacy?.biometricEnabled && state?.privacy?.biometricCredentialId
@@ -5664,6 +5681,7 @@ export default function App() {
           <ErrorBoundary variant="section" language={state.language} sectionLabel={isEn ? 'Home' : 'หน้าหลัก'}>
           <DashboardView
             state={state}
+            minimalMode={minimalMode}
             isDemoMode={isDemoMode}
             customizeMode={customizeMode}
             onExitCustomizeMode={() => setCustomizeMode(false)}
@@ -5674,6 +5692,7 @@ export default function App() {
             onOpenTimeAssistant={openTimeAssistant}
             onAddBuJoEntry={handleAddBuJoEntryWithReminder}
             onCompleteTask={(id) => updateBuJoStatus(id, 'done')}
+            onToggleTodoItem={toggleTodoItem}
             onRescheduleTask={(id, targetDate, reminderTime) =>
               rescheduleBuJoEntry(id, targetDate, reminderTime)
             }
@@ -5874,6 +5893,7 @@ export default function App() {
           <ErrorBoundary variant="section" language={state.language} sectionLabel={isEn ? 'Journal & Planner' : 'สมุดบันทึกและแพลนเนอร์'}>
           <PlannerView
             state={state}
+            minimalMode={minimalMode}
             customizeMode={customizeMode}
             onExitCustomizeMode={() => setCustomizeMode(false)}
             onToggleSection={togglePlannerSection}
@@ -7716,6 +7736,8 @@ export default function App() {
         onSetAccentTheme={setAccentTheme}
         themePreset={themePreset}
         onSetThemePreset={handleSetThemePreset}
+        minimalMode={minimalMode}
+        onSetMinimalMode={handleSetMinimalMode}
         onToggleDashboardWidget={toggleDashboardWidget}
         onMoveDashboardWidget={moveDashboardWidget}
         onResetDashboardConfig={resetDashboardConfig}
@@ -7834,6 +7856,7 @@ export default function App() {
         isOpen={historyInsightsOpen}
         onClose={() => setHistoryInsightsOpen(false)}
         state={state}
+        familyRoom={activeFamilyRoom}
         initialTopic={historyInsightsTopic}
         initialCategory={historyInsightsCategory}
         initialGoalId={historyInsightsGoalId}

@@ -41,7 +41,6 @@ import {
   getGentleSisterCheckinFeedback,
   getGoalProgressPercent,
   resolveValidLinkedGoalForCat,
-  sortGoalsByPriorityAndDimension,
 } from '../data/dimensions';
 import { getLogicalTodayKey } from '../utils/logicalDate';
 import { previewGoalFoodAward } from '../hooks/useJournalStore';
@@ -74,6 +73,8 @@ import {
   isActivePersonalGoal,
   isFamilyGoalSnoozedForToday,
   isGoalSnoozedForToday,
+  sortFamilyGoalsByPriority,
+  sortGoalsByPriority,
 } from '../utils/goalPeriod';
 import { UnifiedGoalCard } from './UnifiedGoalCard';
 import { GoalOverviewGridCard } from './GoalOverviewGridCard';
@@ -266,6 +267,7 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
     }
   });
   const [overviewDetailGoalId, setOverviewDetailGoalId] = useState<string | null>(null);
+  const [overviewDetailFamilyGoalId, setOverviewDetailFamilyGoalId] = useState<string | null>(null);
   const [horizonFilter, setHorizonFilter] = useState<GoalHorizon | 'all'>('all');
   const [dimensionFilter, setDimensionFilter] = useState<LifeDimension | 'all'>('all');
   const [openFilterMenu, setOpenFilterMenu] = useState<'horizon' | 'dimension' | null>(null);
@@ -390,12 +392,12 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
   );
 
   const filteredGoals = useMemo(() => {
-    return sortGoalsByPriorityAndDimension(activeGoals).filter((g) => {
+    return sortGoalsByPriority(activeGoals, dailyLogs, todayKey).filter((g) => {
       if (horizonFilter !== 'all' && g.horizon !== horizonFilter) return false;
       if (dimensionFilter !== 'all' && g.dimension !== dimensionFilter) return false;
       return true;
     });
-  }, [activeGoals, horizonFilter, dimensionFilter]);
+  }, [activeGoals, dailyLogs, todayKey, horizonFilter, dimensionFilter]);
 
   const handleLogWithFeedback = (goal: Goal, amount: number) => {
     if (!Number.isFinite(amount) || amount === 0) return;
@@ -706,7 +708,16 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
             </button>
 
             {DIMENSIONS.map((d) => {
-              const count = activeGoals.filter((g) => g.dimension === d.id).length;
+              const personalDimCount = activeGoals.filter((g) => g.dimension === d.id).length;
+              const familyDimCount = (familyRoom?.sharedGoals || []).filter(
+                (fg) => fg.dimension === d.id
+              ).length;
+              const count =
+                scopeView === 'family'
+                  ? familyDimCount
+                  : scopeView === 'all'
+                  ? personalDimCount + familyDimCount
+                  : personalDimCount;
               const active = dimensionFilter === d.id;
               return (
                 <button
@@ -764,6 +775,9 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
         type="button"
         data-elderly-compact="true"
         data-senior-keep-size="true"
+        data-minimal-icon-only="true"
+        aria-label={isEn ? 'List view' : 'มุมมองรายการ'}
+        title={isEn ? 'List view' : 'มุมมองรายการ'}
         onClick={() => handleSetGoalsViewMode('list')}
         aria-pressed={goalsViewMode === 'list'}
         className={`min-h-[32px] px-2.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap transition-colors cursor-pointer ${
@@ -779,6 +793,9 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
         type="button"
         data-elderly-compact="true"
         data-senior-keep-size="true"
+        data-minimal-icon-only="true"
+        aria-label={isEn ? 'Overview Grid view' : 'มุมมองภาพรวม'}
+        title={isEn ? 'Overview Grid view' : 'มุมมองภาพรวม'}
         onClick={() => handleSetGoalsViewMode('overview')}
         aria-pressed={goalsViewMode === 'overview'}
         className={`min-h-[32px] px-2.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap transition-colors cursor-pointer ${
@@ -790,6 +807,59 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
         <LayoutGrid className="w-3.5 h-3.5 shrink-0" />
         <span data-senior-keep-size="true">{isEn ? 'Overview' : 'ภาพรวม'}</span>
       </button>
+    </div>
+  );
+
+  const renderHeatmapLegendBar = () => (
+    <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
+        <span className="inline-flex items-center gap-1">
+          <span className="w-2.5 h-2.5 rounded-[3px] bg-[var(--accent)] inline-block" />
+          <span>{isEn ? 'Done' : 'ทำสำเร็จ'}</span>
+        </span>
+        <span className="inline-flex items-center gap-1">
+          <span className="w-2.5 h-2.5 rounded-[3px] bg-[#DFF2E6] dark:bg-[#1E3B2B] inline-flex items-center justify-center">
+            <span className="w-1 h-1 rounded-full bg-[#3A8F66] dark:bg-[#7AC49D]" />
+          </span>
+          <span>{isEn ? 'Rest Day' : 'วันพักใจ'}</span>
+        </span>
+        <span className="inline-flex items-center gap-1">
+          <span className="w-2.5 h-2.5 rounded-[3px] bg-black/[0.11] dark:bg-white/[0.15] inline-block" />
+          <span>{isEn ? 'Not yet' : 'ยังไม่ทำ'}</span>
+        </span>
+        <span className="inline-flex items-center gap-1">
+          <span className="w-2.5 h-2.5 rounded-[3px] bg-stone-200/35 dark:bg-white/[0.04] border border-dashed border-black/20 dark:border-white/20 opacity-60 inline-block" />
+          <span>{isEn ? 'Out of range' : 'นอกช่วงเวลา'}</span>
+        </span>
+      </div>
+
+      <div
+        role="group"
+        data-no-elderly-wrap="true"
+        aria-label={isEn ? 'Heatmap time range' : 'ช่วงเวลาย้อนหลัง'}
+        className="inline-flex items-center p-0.5 rounded-xl bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/12 shrink-0"
+      >
+        {([14, 28] as const).map((days) => {
+          const active = heatmapRange === days;
+          return (
+            <button
+              key={days}
+              type="button"
+              data-elderly-compact="true"
+              data-senior-keep-size="true"
+              onClick={() => handleSetHeatmapRange(days)}
+              aria-pressed={active}
+              className={`min-h-[28px] px-2.5 rounded-lg text-[11px] font-mono-num font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+                active
+                  ? 'bg-[var(--accent)] text-white shadow-2xs'
+                  : 'text-[#5E6B63] dark:text-[#98A69D] hover:text-[#1A2620] dark:hover:text-white'
+              }`}
+            >
+              {days} {isEn ? 'days' : 'วัน'}
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 
@@ -883,58 +953,6 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
               </div>
             ) : goalsViewMode === 'overview' ? (
               <div className="space-y-3">
-                {/* Heatmap Range Switcher (14d / 28d) + Gentle Legend */}
-                <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
-                    <span className="inline-flex items-center gap-1">
-                      <span className="w-2.5 h-2.5 rounded-[3px] bg-[var(--accent)] inline-block" />
-                      <span>{isEn ? 'Done' : 'ทำสำเร็จ'}</span>
-                    </span>
-                    <span className="inline-flex items-center gap-1">
-                      <span className="w-2.5 h-2.5 rounded-[3px] bg-[#DFF2E6] dark:bg-[#1E3B2B] inline-flex items-center justify-center">
-                        <span className="w-1 h-1 rounded-full bg-[#3A8F66] dark:bg-[#7AC49D]" />
-                      </span>
-                      <span>{isEn ? 'Rest Day' : 'วันพักใจ'}</span>
-                    </span>
-                    <span className="inline-flex items-center gap-1">
-                      <span className="w-2.5 h-2.5 rounded-[3px] bg-black/[0.11] dark:bg-white/[0.15] inline-block" />
-                      <span>{isEn ? 'Not yet' : 'ยังไม่ทำ'}</span>
-                    </span>
-                    <span className="inline-flex items-center gap-1">
-                      <span className="w-2.5 h-2.5 rounded-[3px] bg-stone-200/35 dark:bg-white/[0.04] border border-dashed border-black/20 dark:border-white/20 opacity-60 inline-block" />
-                      <span>{isEn ? 'Out of range' : 'นอกช่วงเวลา'}</span>
-                    </span>
-                  </div>
-
-                  <div
-                    role="group"
-                    data-no-elderly-wrap="true"
-                    aria-label={isEn ? 'Heatmap time range' : 'ช่วงเวลาย้อนหลัง'}
-                    className="inline-flex items-center p-0.5 rounded-xl bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/12 shrink-0"
-                  >
-                    {([14, 28] as const).map((days) => {
-                      const active = heatmapRange === days;
-                      return (
-                        <button
-                          key={days}
-                          type="button"
-                          data-elderly-compact="true"
-                          data-senior-keep-size="true"
-                          onClick={() => handleSetHeatmapRange(days)}
-                          aria-pressed={active}
-                          className={`min-h-[28px] px-2.5 rounded-lg text-[11px] font-mono-num font-semibold whitespace-nowrap transition-colors cursor-pointer ${
-                            active
-                              ? 'bg-[var(--accent)] text-white shadow-2xs'
-                              : 'text-[#5E6B63] dark:text-[#98A69D] hover:text-[#1A2620] dark:hover:text-white'
-                          }`}
-                        >
-                          {days} {isEn ? 'days' : 'วัน'}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
                 {/* Routine at a Glance Grid */}
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
                   {filteredGoals.map((goal) => {
@@ -1203,7 +1221,10 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                     : `คลังเป้าหมายที่สิ้นสุดการติดตาม (${filteredEndedGoals.length})`}
                 </span>
               </h2>
-              <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] break-words">
+              <p
+                data-minimal-subtitle="true"
+                className="text-xs text-[#5E6B63] dark:text-[#98A69D] break-words"
+              >
                 {isEn
                   ? 'Goals that finished tracking in this category. Renew anytime or dismiss permanently.'
                   : 'เป้าหมายที่จบการติดตามแล้วในหมวดนี้ สามารถกดต่ออายุเพื่อกลับมาทำต่อ หรือปิดทิ้งไม่ให้แสดงอีกได้'}
@@ -1547,6 +1568,39 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
         </div>
       )}
 
+      {/* Unified Top Control Bar: Filters + List/Overview Switcher + Shared 14/28d Heatmap Bar */}
+      {(scopeView === 'family' || subTab === 'goals') && (() => {
+        const visibleSections = effectiveSections.filter(
+          (s) => s.visible || (s.id === 'activeGoals' && Boolean(highlightedGoalId))
+        );
+        const showHorizon =
+          scopeView !== 'family' && visibleSections.some((s) => s.id === 'horizonFilter');
+        const showDimension =
+          scopeView === 'family' || visibleSections.some((s) => s.id === 'dimensionFilter');
+        const hasAnyGoalForOverview =
+          (scopeView !== 'family' && filteredGoals.length > 0) ||
+          (scopeView !== 'personal' && (familyRoom?.sharedGoals?.length || 0) > 0);
+
+        return (
+          <div className="space-y-2.5">
+            <div
+              data-senior-filter-row="true"
+              data-senior-filter-wrap="true"
+              className="flex flex-wrap items-center justify-between gap-2"
+            >
+              {(showHorizon || showDimension) && (
+                <div data-no-elderly-wrap="true" className="flex items-center gap-2 shrink-0">
+                  {showHorizon && renderHorizonDropdown()}
+                  {showDimension && renderDimensionDropdown()}
+                </div>
+              )}
+              {renderViewModeSwitcher()}
+            </div>
+            {goalsViewMode === 'overview' && hasAnyGoalForOverview && renderHeatmapLegendBar()}
+          </div>
+        );
+      })()}
+
       {(scopeView === 'family' || scopeView === 'all') && (
         <section className="space-y-3">
           {!familyRoom ? (
@@ -1651,18 +1705,15 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                   return false;
                 };
 
-                const completedFamilyCards = familyRoom.sharedGoals.filter((fg) =>
-                  isFamilyGoalDone(fg)
-                );
-                const snoozedFamilyCards = familyRoom.sharedGoals.filter(
-                  (fg) =>
-                    !isFamilyGoalDone(fg) &&
-                    isFamilyGoalSnoozedForToday(fg, dailyLogs, todayKey, state?.snoozedGoalsUntil)
-                );
-                const activeFamilyCards = familyRoom.sharedGoals.filter(
-                  (fg) =>
-                    !isFamilyGoalDone(fg) &&
-                    !isFamilyGoalSnoozedForToday(fg, dailyLogs, todayKey, state?.snoozedGoalsUntil)
+                const filteredFamilyGoals = familyRoom.sharedGoals.filter((fg) => {
+                  if (dimensionFilter !== 'all' && fg.dimension !== dimensionFilter) return false;
+                  return true;
+                });
+
+                const sortedFamilyGoals = sortFamilyGoalsByPriority(
+                  filteredFamilyGoals,
+                  todayKey,
+                  locallyDoneFamilyGoalIds
                 );
 
                 const handleLogCoopCard = (
@@ -1678,6 +1729,70 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                   }
                   void onLogFamilyGoalProgress?.(fg.id, delta);
                 };
+
+                if (sortedFamilyGoals.length === 0) {
+                  return scopeView === 'family' ? (
+                    <div className="bg-[#FFFDF9] dark:bg-[#1E1A17] border border-dashed border-amber-400/35 rounded-3xl p-6 text-center space-y-2">
+                      <div className="text-sm font-semibold text-[#4A3525] dark:text-[#F4ECE4]">
+                        {isEn
+                          ? 'No shared goals in this dimension'
+                          : 'ยังไม่มีเป้าหมายครอบครัวในมิติที่เลือก'}
+                      </div>
+                    </div>
+                  ) : null;
+                }
+
+                // Shared Overview Grid / 14-28d Member-Colored Heatmap for Family Goals
+                if (goalsViewMode === 'overview') {
+                  return (
+                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+                      {sortedFamilyGoals.map((fg) => {
+                        const isSnoozedToday = isFamilyGoalSnoozedForToday(
+                          fg,
+                          dailyLogs,
+                          todayKey,
+                          state?.snoozedGoalsUntil
+                        );
+                        return (
+                          <GoalOverviewGridCard
+                            key={fg.id}
+                            variant="family"
+                            familyGoal={fg}
+                            familyRoom={familyRoom}
+                            dailyLogs={dailyLogs}
+                            todayKey={todayKey}
+                            rangeDays={heatmapRange}
+                            language={language}
+                            isSnoozed={isSnoozedToday}
+                            isDoneOverride={isFamilyGoalDone(fg)}
+                            onSelectFamilyGoal={(selected) =>
+                              setOverviewDetailFamilyGoalId(selected.id)
+                            }
+                            onQuickLogFamily={
+                              onLogFamilyGoalProgress
+                                ? (selected, delta) => handleLogCoopCard(selected, delta)
+                                : undefined
+                            }
+                          />
+                        );
+                      })}
+                    </div>
+                  );
+                }
+
+                const completedFamilyCards = sortedFamilyGoals.filter((fg) =>
+                  isFamilyGoalDone(fg)
+                );
+                const snoozedFamilyCards = sortedFamilyGoals.filter(
+                  (fg) =>
+                    !isFamilyGoalDone(fg) &&
+                    isFamilyGoalSnoozedForToday(fg, dailyLogs, todayKey, state?.snoozedGoalsUntil)
+                );
+                const activeFamilyCards = sortedFamilyGoals.filter(
+                  (fg) =>
+                    !isFamilyGoalDone(fg) &&
+                    !isFamilyGoalSnoozedForToday(fg, dailyLogs, todayKey, state?.snoozedGoalsUntil)
+                );
 
                 const renderFamilyGoalCard = (
                   fg: FamilyRoom['sharedGoals'][number],
@@ -1736,6 +1851,7 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                             }
                           : undefined
                       }
+                      onOpenDetailSheet={() => setOverviewDetailFamilyGoalId(fg.id)}
                       onActionToast={onActionToast}
                     />
                   );
@@ -1849,47 +1965,15 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
           )}
           {subTab === 'goals' && (() => {
             const visibleSections = effectiveSections.filter(
-              (s) => s.visible || (s.id === 'activeGoals' && Boolean(highlightedGoalId))
+              (s) =>
+                s.id !== 'horizonFilter' &&
+                s.id !== 'dimensionFilter' &&
+                (s.visible || (s.id === 'activeGoals' && Boolean(highlightedGoalId)))
             );
-            const hasHorizon = visibleSections.some((s) => s.id === 'horizonFilter');
-            const hasDimension = visibleSections.some((s) => s.id === 'dimensionFilter');
-            let renderedCombinedFilterRow = false;
 
             return (
               <div className="space-y-4 pb-24">
-                {visibleSections.map((s) => {
-                  if (
-                    hasHorizon &&
-                    hasDimension &&
-                    (s.id === 'horizonFilter' || s.id === 'dimensionFilter')
-                  ) {
-                    if (renderedCombinedFilterRow) return null;
-                    renderedCombinedFilterRow = true;
-                    return (
-                      <div
-                        key="combinedFilterRow"
-                        data-senior-filter-row="true"
-                        data-senior-filter-wrap="true"
-                        className="flex flex-wrap items-center justify-between gap-2"
-                      >
-                        <div data-no-elderly-wrap="true" className="flex items-center gap-2 shrink-0">
-                          {renderHorizonDropdown()}
-                          {renderDimensionDropdown()}
-                        </div>
-                        {renderViewModeSwitcher()}
-                      </div>
-                    );
-                  }
-                  if (!hasHorizon && !hasDimension && s.id === 'activeGoals') {
-                    return (
-                      <React.Fragment key="activeGoalsWithSwitcher">
-                        <div className="flex justify-end">{renderViewModeSwitcher()}</div>
-                        {renderSection(s.id)}
-                      </React.Fragment>
-                    );
-                  }
-                  return renderSection(s.id);
-                })}
+                {visibleSections.map((s) => renderSection(s.id))}
               </div>
             );
           })()}
@@ -1922,8 +2006,44 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
         </>
       )}
 
-      {/* In-place Goal Detail & Check-in Modal (opened when tapping a card in Overview Grid View) */}
-      {overviewDetailGoalId && (() => {
+      {/* In-place Goal Detail & Check-in Modal (opened when tapping a Personal or Family card) */}
+      {(overviewDetailGoalId || overviewDetailFamilyGoalId) && (() => {
+        if (overviewDetailFamilyGoalId && familyRoom) {
+          const selectedFamilyGoal =
+            familyRoom.sharedGoals.find((fg) => fg.id === overviewDetailFamilyGoalId) || null;
+          if (!selectedFamilyGoal) return null;
+          return (
+            <GoalDetailModal
+              goal={null}
+              familyGoal={selectedFamilyGoal}
+              familyRoom={familyRoom}
+              dailyLogs={dailyLogs}
+              todayKey={todayKey}
+              todayLogged={0}
+              language={language}
+              onLogGoalProgress={onLogGoalProgress}
+              onLogFamilyProgress={
+                onLogFamilyGoalProgress
+                  ? async (goalId, delta) => {
+                      const famStatus = getFamilyGoalPeriodStatus(selectedFamilyGoal, todayKey);
+                      if (famStatus.periodLogged + delta >= famStatus.periodTarget) {
+                        const doneToken = `${goalId}:${famStatus.periodKey}`;
+                        setLocallyDoneFamilyGoalIds((prev) =>
+                          prev.includes(doneToken) ? prev : [...prev, doneToken]
+                        );
+                      }
+                      await onLogFamilyGoalProgress(goalId, delta);
+                    }
+                  : undefined
+              }
+              onEditGoal={onEditGoal}
+              onNavigateGoals={() => setOverviewDetailFamilyGoalId(null)}
+              onActionToast={onActionToast}
+              onClose={() => setOverviewDetailFamilyGoalId(null)}
+            />
+          );
+        }
+
         const selectedGoal = goals.find((g) => g.id === overviewDetailGoalId) || null;
         if (!selectedGoal) return null;
         const linkedCat =

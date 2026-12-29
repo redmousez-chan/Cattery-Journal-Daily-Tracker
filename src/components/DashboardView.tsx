@@ -64,7 +64,6 @@ import {
   normalizeDashboardWidgets,
   normalizeTimePeriodSchedule,
   resolveValidLinkedGoalForCat,
-  sortGoalsByPriorityAndDimension,
 } from '../data/dimensions';
 import { isGoogleCalendarEventHidden } from '../services/googleWorkspace';
 import { SATURDAY_SISTER_CARDS } from '../data/tarotDeckData';
@@ -110,14 +109,20 @@ import { SubEmotionPicker } from './SubEmotionPicker';
 import { detectCurrentTimePeriod, type TimePeriod } from './TimeAssistantModal';
 import type { ProPaywallReason } from '../services/proEntitlement';
 import {
+  formatFamilyGoalProgressLabel,
+  formatPersonalGoalProgressLabel,
   getFamilyGoalPeriodStatus,
+  getGoalDisplayUnit,
   getGoalPeriodStatus,
+  getGoalQuickActionDisplay,
   getGoalTodayDisplayProgress,
   getSmartGoalStep,
   isActiveFamilyGoalForToday,
   isActivePersonalGoal,
   isFamilyGoalSnoozedForToday,
   isGoalSnoozedForToday,
+  sortGoalsByPriority,
+  sortMixedTodayGoalsByPriority,
 } from '../utils/goalPeriod';
 import {
   FAMILY_PARK_TREAT_COST,
@@ -132,6 +137,8 @@ import {
 import { buildHomeSisterTeaser } from '../utils/sisterMessageEngine';
 import { HomeGoalQuickModal, type HomeGoalModalTarget } from './HomeGoalQuickModal';
 import { TodayGoalsDeck, type TodayGoalDeckItem } from './TodayGoalsDeck';
+import { MinimalPlannerBoard } from './MinimalPlannerBoard';
+import { resolveGoalAccentColor, resolveGoalIcon } from '../utils/goalAppearance';
 import { FamilyCareCompactCard } from './FamilyMemberStatusWidgets';
 import { FamilyStackedProgressBar } from './FamilyStackedProgressBar';
 import { normalizeAppFontSize } from './FirstTimeFontSizeModal';
@@ -197,6 +204,7 @@ export interface PlannerLaunchTarget {
 
 interface DashboardViewProps {
   state: AppState;
+  minimalMode?: boolean;
   customizeMode: boolean;
   onExitCustomizeMode: () => void;
   availableMilestoneCoins?: number;
@@ -209,6 +217,7 @@ interface DashboardViewProps {
   ) => void;
   onAddBuJoEntry: (entry: Omit<BuJoEntry, 'id' | 'createdAt' | 'status'>) => void;
   onCompleteTask: (id: string) => void;
+  onToggleTodoItem?: (id: string) => void;
   onRescheduleTask: (id: string, targetDate: string, reminderTime?: string) => void;
   onAwardTaskXp: (xpAmount?: number) => void;
   onLogGoalProgress: (goalId: string, amount: number) => void;
@@ -427,12 +436,15 @@ function parseClockTimeToMinutes(raw?: string | null): number | null {
 
 export const DashboardView: React.FC<DashboardViewProps> = ({
   state,
+  minimalMode = false,
   customizeMode,
   onExitCustomizeMode,
   heroCelebrateTick = 0,
   onWelcomeAllCatsBack,
   onOpenTimeAssistant,
   onAddBuJoEntry,
+  onCompleteTask,
+  onToggleTodoItem,
   onLogGoalProgress,
   onSnoozeGoalToday,
   onUnsnoozeGoalToday,
@@ -718,8 +730,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
   // Active goals & currently owned present companion cats
   const activeGoals = useMemo(
-    () => sortGoalsByPriorityAndDimension(state.goals.filter((g) => isActivePersonalGoal(g))),
-    [state.goals]
+    () =>
+      sortGoalsByPriority(
+        state.goals.filter((g) => isActivePersonalGoal(g)),
+        state.dailyLogs,
+        todayKey
+      ),
+    [state.goals, state.dailyLogs, todayKey]
   );
 
   const activeCats = useMemo(
@@ -749,26 +766,21 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   // Periodic goals (e.g. 3x/week) remain active at 1/3 and 2/3, then move to Completed immediately at 3/3.
   const completedHabitsList = useMemo(
     () =>
-      activeGoals.filter((g) => getGoalPeriodStatus(g, state.dailyLogs, todayKey).isComplete),
+      activeGoals.filter((g) => getGoalTodayDisplayProgress(g, state.dailyLogs, todayKey).isDone),
     [activeGoals, state.dailyLogs, todayKey]
   );
 
-  const pendingHabitsList = useMemo(() => {
-    const focusDims = todayLog.focusDimensions || [];
-    return activeGoals
-      .filter((g) => {
-        const status = getGoalPeriodStatus(g, state.dailyLogs, todayKey);
+  const pendingHabitsList = useMemo(
+    () =>
+      activeGoals.filter((g) => {
+        const isDone = getGoalTodayDisplayProgress(g, state.dailyLogs, todayKey).isDone;
         return (
-          !status.isComplete &&
+          !isDone &&
           !isGoalSnoozedForToday(g, state.dailyLogs, todayKey, state.snoozedGoalsUntil)
         );
-      })
-      .sort((a, b) => {
-        const aFocused = focusDims.includes(a.dimension) ? 0 : 1;
-        const bFocused = focusDims.includes(b.dimension) ? 0 : 1;
-        return aFocused - bFocused;
-      });
-  }, [activeGoals, state.dailyLogs, state.snoozedGoalsUntil, todayKey, todayLog.focusDimensions]);
+      }),
+    [activeGoals, state.dailyLogs, state.snoozedGoalsUntil, todayKey]
+  );
 
   const completedGoalsToday = completedHabitsList.length;
 
@@ -912,12 +924,16 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     const nextLogged = Number(Math.max(0, prevLogged + amount).toFixed(2));
     const periodLabel = isEn ? prevDisplay.labelEn : prevDisplay.labelTh;
 
+    const unitLabel = getGoalDisplayUnit(goal);
+
     // Negative adjustment (undo / fixing over-entry): subtract directly with ZERO fish/food rewards
     if (amount < 0) {
       if (prevToday <= 0 && goal.currentProgress <= 0) return;
       onLogGoalProgress(goal.id, amount);
-      const adjustedText = `${amount.toLocaleString(locale)} ${goal.unit}`;
-      const totalText = `${nextLogged.toLocaleString(locale)}/${target.toLocaleString(locale)} ${goal.unit}`;
+      const adjustedText = `${amount.toLocaleString(locale)} ${unitLabel}`;
+      const totalText = formatPersonalGoalProgressLabel(goal, state.dailyLogs, todayKey, isEn, {
+        overrideLogged: nextLogged,
+      });
       onActionToast?.(
         isEn
           ? `Adjusted "${goal.title}" (${adjustedText})`
@@ -973,8 +989,15 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         : `ครบเป้าหมายรอบนี้แล้ว! ${catDisplayNameTh}ภูมิใจในตัวคุณมาก`;
     }
 
-    const loggedText = `+${amount.toLocaleString(locale)} ${goal.unit}`;
-    const totalText = `${nextLogged.toLocaleString(locale)}/${target.toLocaleString(locale)} ${goal.unit}`;
+    const loggedText =
+      target <= 1 && nextLogged >= target
+        ? isEn
+          ? 'Done ✓'
+          : 'ทำครบแล้ว ✓'
+        : `+${amount.toLocaleString(locale)} ${unitLabel}`;
+    const totalText = formatPersonalGoalProgressLabel(goal, state.dailyLogs, todayKey, isEn, {
+      overrideLogged: nextLogged,
+    });
     const confirmId = heartSeq;
 
     if (!unlockedCat) {
@@ -1002,8 +1025,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
       onActionToast?.(
         isEn
-          ? `Saved ${goal.title} (${loggedText})`
-          : `บันทึก "${goal.title}" (${loggedText}) แล้ว`,
+          ? `Saved ${goal.title} · ${totalText}`
+          : `บันทึก "${goal.title}" · ${totalText}`,
         catRewardText
       );
     }
@@ -1716,6 +1739,33 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         </div>
       )}
 
+      {minimalMode && !isRestDayToday && !customizeMode && (
+        <MinimalPlannerBoard
+          state={state}
+          dateKey={todayKey}
+          onLogGoalProgress={(goalId, amount) => {
+            const targetGoal = state.goals.find((g) => g.id === goalId);
+            if (targetGoal) {
+              handleLogHabitAmount(targetGoal, amount);
+            } else {
+              onLogGoalProgress(goalId, amount);
+            }
+          }}
+          onSelectGoal={(goal) => setHomeGoalModalTarget({ kind: 'personal', goalId: goal.id })}
+          onCompleteBuJoEntry={(id) => onCompleteTask(id)}
+          onToggleTodoItem={onToggleTodoItem}
+          onAddQuickTask={(input) =>
+            onAddBuJoEntry({
+              date: input.date,
+              type: input.type,
+              content: input.content,
+              topic: input.topic,
+              time: input.time,
+            })
+          }
+        />
+      )}
+
       {(!isRestDayToday || customizeMode || showGoalsDuringRest) &&
         orderedWidgets
           .filter((widget) =>
@@ -1940,6 +1990,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             idx,
             widget.visible,
             <section
+              data-minimal-hide={customizeMode ? undefined : 'true'}
               className={`relative overflow-visible rounded-3xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 p-4 sm:p-5 space-y-3.5 shadow-2xs ${
                 !customizeMode ? 'mt-2' : ''
               }`}
@@ -2383,7 +2434,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             widget.id,
             idx,
             widget.visible,
-            <section className="rounded-3xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 p-4 sm:p-5 space-y-3 shadow-2xs">
+            <section
+              data-minimal-hide={customizeMode ? undefined : 'true'}
+              className="rounded-3xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 p-4 sm:p-5 space-y-3 shadow-2xs"
+            >
               <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-2">
                 <button
                   type="button"
@@ -2513,69 +2567,108 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             return false;
           };
 
-          const completedFamilyGoals = allFamilyGoals.filter((g) =>
-            isFamilyGoalDoneForToday(g)
-          );
-          const pendingFamilyGoals = allFamilyGoals.filter(
-            (g) =>
-              !isFamilyGoalDoneForToday(g) &&
+          // Single source of truth for goals actually shown in Today's Goals (Personal + Family).
+          // Excludes snoozed-and-incomplete goals so the header denominator (X/Y) ALWAYS matches
+          // the exact rendered goals in both Normal Mode and Minimal Mode.
+          const visibleTodayPersonalGoals = activeGoals.filter((g) => {
+            const isDone = getGoalTodayDisplayProgress(g, state.dailyLogs, todayKey).isDone;
+            return (
+              isDone ||
+              !isGoalSnoozedForToday(g, state.dailyLogs, todayKey, state.snoozedGoalsUntil)
+            );
+          });
+          const visibleTodayFamilyGoals = allFamilyGoals.filter((g) => {
+            const isDone = isFamilyGoalDoneForToday(g);
+            return (
+              isDone ||
               !isFamilyGoalSnoozedForToday(g, state.dailyLogs, todayKey, state.snoozedGoalsUntil)
+            );
+          });
+
+          const sortedTodayEntries = sortMixedTodayGoalsByPriority(
+            [
+              ...visibleTodayPersonalGoals.map((goal) => ({
+                kind: 'personal' as const,
+                goal,
+              })),
+              ...visibleTodayFamilyGoals.map((familyGoal) => ({
+                kind: 'family' as const,
+                familyGoal,
+              })),
+            ],
+            state.dailyLogs,
+            todayKey,
+            locallyDoneFamilyGoalIds
           );
-          const totalGoalsCount = activeGoals.length + allFamilyGoals.length;
-          const totalCompletedCount = completedHabitsList.length + completedFamilyGoals.length;
+
+          const totalGoalsCount = sortedTodayEntries.length;
+          const totalCompletedCount = sortedTodayEntries.filter((entry) =>
+            entry.kind === 'personal'
+              ? getGoalTodayDisplayProgress(entry.goal, state.dailyLogs, todayKey).isDone
+              : isFamilyGoalDoneForToday(entry.familyGoal)
+          ).length;
           const progressPercent =
             totalGoalsCount > 0
               ? Math.min(100, Math.round((totalCompletedCount / totalGoalsCount) * 100))
               : 0;
           const hasAnyGoals = totalGoalsCount > 0;
 
-          const deckItems: TodayGoalDeckItem[] = [
-            ...pendingHabitsList.map((goal): TodayGoalDeckItem => {
-              const todayDisp = getGoalTodayDisplayProgress(goal, state.dailyLogs, todayKey);
-              const stepAmt = getOneTapHabitStep(goal, todayDisp.target);
-              const linkedCat =
-                state.cats.find(
-                  (c) => !c.archivedRetired && !c.inHallOfFame && c.goalId === goal.id
-                ) || state.cats.find((c) => c.goalId === goal.id);
-              const dimMeta = DIMENSION_MAP[goal.dimension];
-              const trimmedTitle = goal.title.trim();
-              const trimmedAction = (goal.actionPlanTitle || '').trim();
-              const catProfile = resolveCatDisplayProfile({
-                cat: linkedCat,
-                fallbackGoal: goal,
-                goals: state.goals,
-                allCats: state.cats,
-                isEn,
-              });
-              const isCatLocked = linkedCat
-                ? catProfile.locked
-                : (goal.currentProgress || 0) <= 0 && todayDisp.logged <= 0;
-              return {
-                key: `personal:${goal.id}`,
-                kind: 'personal',
-                id: goal.id,
-                title: trimmedTitle || trimmedAction,
-                subtitle: undefined,
-                unit: goal.unit,
-                logged: todayDisp.logged,
-                target: todayDisp.target,
-                stepAmount: stepAmt,
-                isCompleteAfterOneStep: todayDisp.logged + stepAmt >= todayDisp.target,
-                catCoat: catProfile.coat || dimMeta?.defaultCatCoat,
-                catStage: isCatLocked ? 1 : catProfile.stage,
-                catProgressPercent: isCatLocked ? undefined : catProfile.progressPercent,
-                catSecretId: catProfile.secretId,
-                catBodyScore: catProfile.bodyScore,
-                catFullness: catProfile.fullness,
-                catThin: catProfile.thin,
-                catName: linkedCat?.name,
-                catLocked: isCatLocked,
-                dimensionEmoji: '🎯',
-                periodLabel: isEn ? todayDisp.labelEn : todayDisp.labelTh,
-                rawGoal: goal,
-              };
-            }),
-            ...pendingFamilyGoals.map((fg): TodayGoalDeckItem => {
+          const deckItems: TodayGoalDeckItem[] = sortedTodayEntries
+            .filter((entry) =>
+              entry.kind === 'personal'
+                ? !getGoalTodayDisplayProgress(entry.goal, state.dailyLogs, todayKey).isDone
+                : !isFamilyGoalDoneForToday(entry.familyGoal)
+            )
+            .map((entry): TodayGoalDeckItem => {
+              if (entry.kind === 'personal') {
+                const goal = entry.goal;
+                const todayDisp = getGoalTodayDisplayProgress(goal, state.dailyLogs, todayKey);
+                const stepAmt = getOneTapHabitStep(goal, todayDisp.target);
+                const linkedCat =
+                  state.cats.find(
+                    (c) => !c.archivedRetired && !c.inHallOfFame && c.goalId === goal.id
+                  ) || state.cats.find((c) => c.goalId === goal.id);
+                const dimMeta = DIMENSION_MAP[goal.dimension];
+                const trimmedTitle = goal.title.trim();
+                const trimmedAction = (goal.actionPlanTitle || '').trim();
+                const catProfile = resolveCatDisplayProfile({
+                  cat: linkedCat,
+                  fallbackGoal: goal,
+                  goals: state.goals,
+                  allCats: state.cats,
+                  isEn,
+                });
+                const isCatLocked = linkedCat
+                  ? catProfile.locked
+                  : (goal.currentProgress || 0) <= 0 && todayDisp.logged <= 0;
+                return {
+                  key: `personal:${goal.id}`,
+                  kind: 'personal',
+                  id: goal.id,
+                  title: trimmedTitle || trimmedAction,
+                  subtitle: undefined,
+                  unit: goal.unit,
+                  logged: todayDisp.logged,
+                  target: todayDisp.target,
+                  stepAmount: stepAmt,
+                  isCompleteAfterOneStep: todayDisp.logged + stepAmt >= todayDisp.target,
+                  catCoat: catProfile.coat || dimMeta?.defaultCatCoat,
+                  catStage: isCatLocked ? 1 : catProfile.stage,
+                  catProgressPercent: isCatLocked ? undefined : catProfile.progressPercent,
+                  catSecretId: catProfile.secretId,
+                  catBodyScore: catProfile.bodyScore,
+                  catFullness: catProfile.fullness,
+                  catThin: catProfile.thin,
+                  catName: linkedCat?.name,
+                  catLocked: isCatLocked,
+                  dimensionEmoji: '🎯',
+                  periodLabel: isEn ? todayDisp.labelEn : todayDisp.labelTh,
+                  periodKind: todayDisp.isCumulative ? 'day' : todayDisp.periodStatus.periodKind,
+                  rawGoal: goal,
+                };
+              }
+
+              const fg = entry.familyGoal;
               const famStatus = getFamilyGoalPeriodStatus(fg, todayKey);
               const stepAmt = fg.dailyStepHint && fg.dailyStepHint > 0 ? fg.dailyStepHint : 1;
               const dimMeta = DIMENSION_MAP[fg.dimension];
@@ -2607,10 +2700,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 catLocked: isCatLocked,
                 dimensionEmoji: '🏠',
                 periodLabel: isEn ? 'Shared Goal' : 'เป้าหมายครอบครัว',
+                periodKind: famStatus.trackingMode === 'cumulative' ? 'day' : famStatus.periodKind,
                 rawFamilyGoal: fg,
               };
-            }),
-          ];
+            });
 
           return renderCardWrapper(
             widget.id,
@@ -2652,7 +2745,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                           ? "Today's Goals"
                           : 'เป้าหมายวันนี้'}
                       </h2>
-                      <div className="text-[14px] font-semibold text-[var(--accent)] dark:text-[var(--accent-dark-text)] leading-snug">
+                      <div
+                        data-minimal-subtitle="true"
+                        className="text-[14px] font-semibold text-[var(--accent)] dark:text-[var(--accent-dark-text)] leading-snug"
+                      >
                         {isEn ? 'View all ›' : 'ดูทั้งหมด ›'}
                       </div>
                     </div>
@@ -2680,7 +2776,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   <div className="flex items-center gap-2 min-w-0 flex-1">
                     <span aria-hidden="true" className="text-base shrink-0">❤️</span>
                     <span className="font-semibold text-[#1A2620] dark:text-[#EDF2EE] break-words">
-                      {habitConfirm.goalTitle} ({habitConfirm.loggedText})
+                      {habitConfirm.goalTitle} · {habitConfirm.totalText}
                     </span>
                   </div>
                   <button
@@ -2704,6 +2800,187 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   <Plus className="w-4 h-4 shrink-0" />
                   <span>{isEn ? 'Create your first daily goal' : 'สร้างเป้าหมายแรกของคุณ'}</span>
                 </button>
+              ) : minimalMode ? (
+                <div className="space-y-1.5">
+                  {deckItems.length === 0 && (
+                    <div className="rounded-2xl bg-[#EEF7F1] dark:bg-[#13221A] border border-[var(--accent-border)] px-3.5 py-2.5 flex items-center gap-2">
+                      <CheckCircle2 className="w-4 h-4 text-[var(--accent)] dark:text-[var(--accent-dark-text)] shrink-0" />
+                      <span className="text-sm font-semibold text-[#1A1A1A] dark:text-[#EDF2EE] break-words">
+                        {isEn
+                          ? 'All goals done for today! 💛'
+                          : 'ทำเป้าหมายวันนี้ครบเรียบร้อยแล้ว เก่งมากค่ะ 💛'}
+                      </span>
+                    </div>
+                  )}
+                  {sortedTodayEntries.map((entry) => {
+                    if (entry.kind === 'personal') {
+                      const goal = entry.goal;
+                      const todayDisp = getGoalTodayDisplayProgress(goal, state.dailyLogs, todayKey);
+                      const stepAmt = getOneTapHabitStep(goal, todayDisp.target);
+                      const isDone = todayDisp.isDone;
+                      const goalIcon = resolveGoalIcon(goal);
+                      const accentHex = resolveGoalAccentColor(goal);
+                      const progressText = formatPersonalGoalProgressLabel(
+                        goal,
+                        state.dailyLogs,
+                        todayKey,
+                        isEn,
+                        { includeUnit: false }
+                      );
+                      const quickAction = getGoalQuickActionDisplay(
+                        {
+                          target: todayDisp.target,
+                          step: stepAmt,
+                          isDone,
+                          unit: goal.unit,
+                          goalTitle: goal.title,
+                        },
+                        isEn
+                      );
+                      return (
+                        <div
+                          key={`personal:${goal.id}`}
+                          className="flex items-center gap-2.5 px-2.5 py-2 rounded-2xl bg-[#FAF8F4] dark:bg-[#111915] border border-black/6 dark:border-white/8"
+                        >
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setHomeGoalModalTarget({ kind: 'personal', goalId: goal.id })
+                            }
+                            className="flex items-center gap-2.5 min-w-0 flex-1 text-left"
+                          >
+                            <span
+                              className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0 text-base leading-none"
+                              style={{ backgroundColor: `${accentHex}1A`, color: accentHex }}
+                              aria-hidden="true"
+                            >
+                              {goalIcon}
+                            </span>
+                            <span className="min-w-0 flex-1 flex flex-col gap-0.5">
+                              <span
+                                className={`text-sm font-semibold leading-snug line-clamp-2 break-words ${
+                                  isDone
+                                    ? 'line-through text-[#829086] dark:text-[#78877D]'
+                                    : 'text-[#1A2620] dark:text-[#EDF2EE]'
+                                }`}
+                              >
+                                {goal.title}
+                              </span>
+                              <span className="text-xs font-mono-num tabular-nums font-semibold leading-tight text-[#5E6B63] dark:text-[#98A69D]">
+                                {progressText}
+                              </span>
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleLogHabitAmount(goal, stepAmt)}
+                            aria-label={quickAction.ariaActionLabel}
+                            title={quickAction.wideButtonLabel}
+                            className={`min-w-9 h-9 px-1.5 rounded-xl flex items-center justify-center shrink-0 font-mono-num text-[11px] font-bold transition-all active:scale-95 ${
+                              isDone
+                                ? 'bg-[#2F6B4F]/15 text-[#2F6B4F] dark:text-[#7AC49D]'
+                                : 'bg-[var(--accent)] text-white hover:opacity-95'
+                            }`}
+                          >
+                            {quickAction.showCheckIcon ? (
+                              <Check className="w-4 h-4 stroke-[2.5]" />
+                            ) : (
+                              <span>{quickAction.stepLabel}</span>
+                            )}
+                          </button>
+                        </div>
+                      );
+                    }
+
+                    const fg = entry.familyGoal;
+                    const famStatus = getFamilyGoalPeriodStatus(fg, todayKey);
+                    const isDone = isFamilyGoalDoneForToday(fg);
+                    const stepAmt = fg.dailyStepHint && fg.dailyStepHint > 0 ? fg.dailyStepHint : 1;
+                    const effectiveTarget =
+                      famStatus.trackingMode === 'cumulative'
+                        ? Math.max(
+                            1,
+                            fg.dailyStepHint && fg.dailyStepHint > 0
+                              ? fg.dailyStepHint
+                              : Math.round(Math.max(1, Number(fg.targetTotal) || 1) / 30)
+                          )
+                        : famStatus.periodTarget;
+                    const progressText = formatFamilyGoalProgressLabel(fg, todayKey, isEn, {
+                      includeUnit: false,
+                    });
+                    const quickAction = getGoalQuickActionDisplay(
+                      {
+                        target: effectiveTarget,
+                        step: stepAmt,
+                        isDone,
+                        unit: fg.unit,
+                        goalTitle: fg.title,
+                      },
+                      isEn
+                    );
+                    return (
+                      <div
+                        key={`family:${fg.id}`}
+                        className="flex items-center gap-2.5 px-2.5 py-2 rounded-2xl bg-[#FAF8F4] dark:bg-[#111915] border border-amber-500/20 dark:border-amber-400/15"
+                      >
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setHomeGoalModalTarget({ kind: 'family', goalId: fg.id })
+                          }
+                          className="flex items-center gap-2.5 min-w-0 flex-1 text-left"
+                        >
+                          <span
+                            className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0 text-base leading-none bg-amber-500/15 text-[#B45309] dark:text-[#F5B971]"
+                            aria-hidden="true"
+                          >
+                            🏠
+                          </span>
+                          <span className="min-w-0 flex-1 flex flex-col gap-0.5">
+                            <span
+                              className={`text-sm font-semibold leading-snug line-clamp-2 break-words ${
+                                isDone
+                                  ? 'line-through text-[#829086] dark:text-[#78877D]'
+                                  : 'text-[#1A2620] dark:text-[#EDF2EE]'
+                              }`}
+                            >
+                              {fg.title}
+                            </span>
+                            <span className="text-xs font-mono-num tabular-nums font-semibold leading-tight text-[#5E6B63] dark:text-[#98A69D]">
+                              {progressText} · {isEn ? 'Family' : 'ครอบครัว'}
+                            </span>
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (!onLogFamilyGoalProgress) return;
+                            if (famStatus.periodLogged + stepAmt >= famStatus.periodTarget) {
+                              const doneKey = `${fg.id}:${famStatus.periodKey}`;
+                              setLocallyDoneFamilyGoalIds((prev) =>
+                                prev.includes(doneKey) ? prev : [...prev, doneKey]
+                              );
+                            }
+                            void onLogFamilyGoalProgress(fg.id, stepAmt);
+                          }}
+                          aria-label={quickAction.ariaActionLabel}
+                          title={quickAction.wideButtonLabel}
+                          className={`min-w-9 h-9 px-1.5 rounded-xl flex items-center justify-center shrink-0 font-mono-num text-[11px] font-bold transition-all active:scale-95 ${
+                            isDone
+                              ? 'bg-[#2F6B4F]/15 text-[#2F6B4F] dark:text-[#7AC49D]'
+                              : 'bg-[#D27D2C] text-white hover:opacity-95'
+                          }`}
+                        >
+                          {quickAction.showCheckIcon ? (
+                            <Check className="w-4 h-4 stroke-[2.5]" />
+                          ) : (
+                            <span>{quickAction.stepLabel}</span>
+                          )}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
               ) : deckItems.length === 0 ? (
                 <div className="rounded-2xl bg-[#EEF7F1] dark:bg-[#13221A] border border-[var(--accent-border)] px-4 py-3.5 flex items-center gap-2.5">
                   <CheckCircle2 className="w-5 h-5 text-[var(--accent)] dark:text-[var(--accent-dark-text)] shrink-0" />
@@ -2967,6 +3244,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       </div>
                       <button
                         type="button"
+                        data-minimal-icon-only="true"
+                        aria-label={isEn ? 'Open Cat House' : 'เข้าบ้านแมว'}
+                        title={isEn ? 'Open Cat House' : 'เข้าบ้านแมว'}
                         onClick={() => onNavigateTab('garden')}
                         className="min-h-[40px] px-2.5 sm:px-3 rounded-xl text-[14px] sm:text-[15px] font-semibold text-[var(--accent)] dark:text-[var(--accent-dark-text)] inline-flex items-center gap-1 hover:bg-[var(--accent-soft)] whitespace-nowrap shrink-0 transition-colors cursor-pointer"
                       >

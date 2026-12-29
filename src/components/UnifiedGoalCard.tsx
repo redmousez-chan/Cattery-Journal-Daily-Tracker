@@ -40,12 +40,17 @@ import {
 } from '../services/weatherAndHealth';
 import { isDemoHealthSourceLabel } from '../utils/journalMetrics';
 import {
+  formatFamilyGoalProgressLabel,
+  formatPersonalGoalProgressLabel,
   getFamilyGoalPeriodStatus,
   getFamilyGoalSwipeIncrement,
+  getGoalDisplayUnit,
+  getGoalQuickActionDisplay,
   getGoalSwipeIncrement,
   getGoalTodayDisplayProgress,
   getSmartGoalStep,
   isDailySingleCheckDoneToday,
+  type GoalPeriodKind,
 } from '../utils/goalPeriod';
 import {
   getFamilyGoalCatCareKey,
@@ -280,7 +285,7 @@ export const UnifiedGoalCard: React.FC<UnifiedGoalCardProps> = (props) => {
         isFamily: false,
         id: goal.id,
         title: goal.title,
-        unit: goal.unit,
+        unit: getGoalDisplayUnit(goal),
         miniStepText: goal.miniHabitLabel || goal.actionPlanTitle || '',
         dimensionLabel: isEn ? dimMeta.labelEn : dimMeta.labelTh,
         accent,
@@ -295,6 +300,8 @@ export const UnifiedGoalCard: React.FC<UnifiedGoalCardProps> = (props) => {
         quickStep,
         swipeDelta: swipeInfo.delta,
         periodLabel,
+        periodKind: (todayDisplay.isCumulative ? 'day' : periodStatus.periodKind) as GoalPeriodKind,
+        periodProgressLabel: formatPersonalGoalProgressLabel(goal, dailyLogs, todayKey, isEn),
         catId: cat?.id,
         catName: isCatLocked
           ? isEn
@@ -373,7 +380,7 @@ export const UnifiedGoalCard: React.FC<UnifiedGoalCardProps> = (props) => {
       isFamily: true,
       id: familyGoal.id,
       title: familyGoal.title,
-      unit: familyGoal.unit,
+      unit: getGoalDisplayUnit(familyGoal),
       miniStepText: familyGoal.dailyStepHint
         ? isEn
           ? `Suggested step: +${familyGoal.dailyStepHint.toLocaleString(numLocale)} ${familyGoal.unit}`
@@ -399,6 +406,8 @@ export const UnifiedGoalCard: React.FC<UnifiedGoalCardProps> = (props) => {
       quickStep,
       swipeDelta: swipeInfo.delta,
       periodLabel,
+      periodKind: (isCumulative ? 'day' : famStatus.periodKind) as GoalPeriodKind,
+      periodProgressLabel: formatFamilyGoalProgressLabel(familyGoal, todayKey, isEn),
       catId: undefined,
       catName: isCatLocked
         ? isEn
@@ -530,21 +539,37 @@ export const UnifiedGoalCard: React.FC<UnifiedGoalCardProps> = (props) => {
     }
   };
 
-  // Context-aware collapsed readout
-  const collapsedBarPct = mode === 'dashboard' ? derived.dashPct : derived.totalPct;
-  const collapsedDone = mode === 'dashboard' ? derived.dashDone : derived.isOverall100;
+  // Context-aware collapsed readout (always includes weekly/monthly period suffix via shared helper)
+  const isWeeklyOrMonthly = derived.periodKind === 'week' || derived.periodKind === 'month';
+  const collapsedBarPct =
+    mode === 'dashboard' || isWeeklyOrMonthly ? derived.dashPct : derived.totalPct;
+  const collapsedDone =
+    mode === 'dashboard' || isWeeklyOrMonthly ? derived.dashDone : derived.isOverall100;
 
   const collapsedProgressLabel =
     mode === 'dashboard'
-      ? `${derived.dashLogged.toLocaleString(numLocale)}/${derived.dashTarget.toLocaleString(
-          numLocale
-        )} ${derived.unit}`
+      ? derived.periodProgressLabel
+      : isWeeklyOrMonthly
+      ? derived.totalTarget === derived.dashTarget
+        ? `${derived.periodProgressLabel} (${derived.totalPct}%)`
+        : `${derived.periodProgressLabel} · ${isEn ? 'Total' : 'สะสม'} ${derived.totalPct}%`
       : `${derived.totalLogged.toLocaleString(numLocale)} / ${derived.totalTarget.toLocaleString(
           numLocale
         )} ${derived.unit} (${derived.totalPct}%)`;
 
-  const isSimpleSingleCheck = !derived.dashDone && derived.dashTarget <= 1 && derived.quickStep === 1;
-  const quickBtnLabel = `+${derived.quickStep.toLocaleString(numLocale)}`;
+  const quickAction = getGoalQuickActionDisplay(
+    {
+      target: derived.dashTarget,
+      step: derived.quickStep,
+      isDone: derived.dashDone,
+      isLockedDoneToday,
+      unit: derived.unit,
+      goalTitle: derived.title,
+    },
+    isEn
+  );
+  const isSimpleSingleCheck = !derived.dashDone && quickAction.isSingleCheckTarget;
+  const quickBtnLabel = quickAction.stepLabel;
 
   const personalAccentHex =
     props.variant === 'personal' ? resolveGoalAccentColor(props.goal) : null;
@@ -568,6 +593,7 @@ export const UnifiedGoalCard: React.FC<UnifiedGoalCardProps> = (props) => {
   const cardContent = (
     <div
       data-goal-pastel-card={props.variant === 'personal' && !isSnoozed ? 'true' : undefined}
+      data-minimal-goal-card="true"
       style={personalColorVars as React.CSSProperties | undefined}
       className={`rounded-2xl transition-all duration-200 ${cardSurfaceClass} ${highlightRing}`}
     >
@@ -594,6 +620,7 @@ export const UnifiedGoalCard: React.FC<UnifiedGoalCardProps> = (props) => {
           }
         }}
         data-elderly-goal-row="true"
+        data-minimal-goal-row="true"
         data-no-elderly-wrap="true"
         className={`w-full ${
           mode === 'dashboard'
@@ -605,23 +632,13 @@ export const UnifiedGoalCard: React.FC<UnifiedGoalCardProps> = (props) => {
         <button
           type="button"
           data-elderly-goal-plus="true"
+          data-minimal-goal-plus="true"
           data-elderly-compact="true"
           data-senior-keep-size="true"
           disabled={busy || isLockedDoneToday}
           onClick={handleQuickButtonClick}
-          aria-label={
-            isLockedDoneToday
-              ? isEn
-                ? `Completed today: ${derived.title}`
-                : `บันทึกวันนี้แล้ว: ${derived.title}`
-              : derived.dashDone
-              ? isEn
-                ? `Add more to ${derived.title}`
-                : `บันทึกเพิ่มให้ ${derived.title}`
-              : isEn
-              ? `Log ${quickBtnLabel} for ${derived.title}`
-              : `บันทึกด่วน ${quickBtnLabel} สำหรับ ${derived.title}`
-          }
+          aria-label={quickAction.ariaActionLabel}
+          title={quickAction.wideButtonLabel}
           className={`w-11 h-11 rounded-full flex items-center justify-center shrink-0 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2F6B4F] ${
             isLockedDoneToday
               ? 'bg-[#2F6B4F] text-white shadow-xs cursor-default'
@@ -661,31 +678,48 @@ export const UnifiedGoalCard: React.FC<UnifiedGoalCardProps> = (props) => {
         </button>
 
         {/* Middle: Compact Tag + Goal Title + Context Progress & Slim Bar */}
-        <div data-elderly-goal-body="true" className="flex-1 min-w-0 overflow-hidden space-y-1.5">
-          <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
+        <div
+          data-elderly-goal-body="true"
+          data-minimal-goal-body="true"
+          className="flex-1 min-w-0 overflow-hidden space-y-1.5"
+        >
+          <div data-minimal-goal-title-wrap="true" className="flex items-center gap-1.5 min-w-0 flex-wrap">
             {derived.isFamily && (
-              <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md text-[10px] font-semibold bg-amber-500/15 text-[#9C5410] dark:text-[#F2C078] shrink-0 whitespace-nowrap">
+              <span
+                data-minimal-hide="true"
+                className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md text-[10px] font-semibold bg-amber-500/15 text-[#9C5410] dark:text-[#F2C078] shrink-0 whitespace-nowrap"
+              >
                 <span>🏠</span>
                 <span>{isEn ? 'Family' : 'ครอบครัว'}</span>
               </span>
             )}
             {mode === 'dashboard' && props.variant === 'personal' && props.isFocusedDimension && !derived.dashDone && !isSnoozed && (
-              <span className="inline-flex items-center px-1.5 py-0.5 rounded-md text-[10px] font-semibold bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0 whitespace-nowrap">
+              <span
+                data-minimal-hide="true"
+                className="inline-flex items-center px-1.5 py-0.5 rounded-md text-[10px] font-semibold bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0 whitespace-nowrap"
+              >
                 ★ {isEn ? 'Focus' : 'โฟกัสวันนี้'}
               </span>
             )}
             {isLockedDoneToday && !isSnoozed && (
-              <span className="inline-flex items-center px-1.5 py-0.5 rounded-md text-[10px] font-semibold bg-[#2F6B4F]/15 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0 whitespace-nowrap">
+              <span
+                data-minimal-hide="true"
+                className="inline-flex items-center px-1.5 py-0.5 rounded-md text-[10px] font-semibold bg-[#2F6B4F]/15 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0 whitespace-nowrap"
+              >
                 {isEn ? 'Completed today ✓' : 'บันทึกวันนี้แล้ว ✓'}
               </span>
             )}
             {isSnoozed && (
-              <span className="inline-flex items-center px-1.5 py-0.5 rounded-md text-[10px] font-medium bg-black/8 dark:bg-white/10 text-[#5E6B63] dark:text-[#98A69D] shrink-0 whitespace-nowrap">
+              <span
+                data-minimal-hide="true"
+                className="inline-flex items-center px-1.5 py-0.5 rounded-md text-[10px] font-medium bg-black/8 dark:bg-white/10 text-[#5E6B63] dark:text-[#98A69D] shrink-0 whitespace-nowrap"
+              >
                 {isEn ? 'Tomorrow' : 'เลื่อนไปพรุ่งนี้'}
               </span>
             )}
             <span
               data-elderly-title="true"
+              data-minimal-goal-title="true"
               className={`${
                 mode === 'dashboard'
                   ? 'text-[16px] sm:text-[17px] font-bold leading-snug'
@@ -696,9 +730,9 @@ export const UnifiedGoalCard: React.FC<UnifiedGoalCardProps> = (props) => {
                   : 'text-[#1A1A1A] dark:text-[#EDF2EE]'
               }`}
             >
-              {personalIcon && (
+              {(personalIcon || derived.isFamily) && (
                 <span className="mr-1.5 inline-block" aria-hidden="true">
-                  {personalIcon}
+                  {derived.isFamily ? '🏠' : personalIcon}
                 </span>
               )}
               {derived.title}
@@ -706,36 +740,39 @@ export const UnifiedGoalCard: React.FC<UnifiedGoalCardProps> = (props) => {
           </div>
 
           {/* Progress Slim Bar + Compact Numbers (never collides with enlarged cat frame) */}
-          <div className="space-y-1 min-w-0">
-            {props.variant === 'family' ? (
-              <FamilyStackedProgressBar
-                goal={props.familyGoal}
-                familyRoom={props.familyRoom}
-                isEn={isEn}
-                heightClass={mode === 'dashboard' ? 'h-2' : 'h-1.5'}
-                periodKey={familyBarPeriodOpts?.periodKey}
-                periodLogged={familyBarPeriodOpts?.periodLogged}
-                periodTarget={familyBarPeriodOpts?.periodTarget}
-              />
-            ) : (
-              <div
-                className={`w-full ${
-                  mode === 'dashboard' ? 'h-2' : 'h-1.5'
-                } rounded-full bg-black/8 dark:bg-white/10 overflow-hidden`}
-              >
-                <div
-                  style={{
-                    width: `${collapsedBarPct}%`,
-                    ...(personalAccentHex ? { backgroundColor: personalAccentHex } : {}),
-                  }}
-                  className={`h-full rounded-full transition-all duration-300 ${
-                    collapsedDone ? 'bg-[#2F6B4F] dark:bg-[#7AC49D]' : derived.accent.bar
-                  }`}
+          <div data-minimal-goal-progress-wrap="true" className="space-y-1 min-w-0">
+            <div data-minimal-hide="true">
+              {props.variant === 'family' ? (
+                <FamilyStackedProgressBar
+                  goal={props.familyGoal}
+                  familyRoom={props.familyRoom}
+                  isEn={isEn}
+                  heightClass={mode === 'dashboard' ? 'h-2' : 'h-1.5'}
+                  periodKey={familyBarPeriodOpts?.periodKey}
+                  periodLogged={familyBarPeriodOpts?.periodLogged}
+                  periodTarget={familyBarPeriodOpts?.periodTarget}
                 />
-              </div>
-            )}
+              ) : (
+                <div
+                  className={`w-full ${
+                    mode === 'dashboard' ? 'h-2' : 'h-1.5'
+                  } rounded-full bg-black/8 dark:bg-white/10 overflow-hidden`}
+                >
+                  <div
+                    style={{
+                      width: `${collapsedBarPct}%`,
+                      ...(personalAccentHex ? { backgroundColor: personalAccentHex } : {}),
+                    }}
+                    className={`h-full rounded-full transition-all duration-300 ${
+                      collapsedDone ? 'bg-[#2F6B4F] dark:bg-[#7AC49D]' : derived.accent.bar
+                    }`}
+                  />
+                </div>
+              )}
+            </div>
             <div
               data-goal-progress-label="true"
+              data-minimal-goal-counter="true"
               data-senior-keep-size="true"
               className={`text-xs sm:text-[13px] font-mono-num font-semibold leading-snug break-words min-w-0 ${
                 collapsedDone
@@ -748,7 +785,7 @@ export const UnifiedGoalCard: React.FC<UnifiedGoalCardProps> = (props) => {
           </div>
 
           {derived.isHealthSynced && (
-            <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+            <div data-minimal-hide="true" className="flex flex-wrap items-center gap-1.5 pt-0.5">
               <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-emerald-500/12 text-[#2F6B4F] dark:text-[#7AC49D] text-[10px] font-semibold">
                 <Activity className="w-2.5 h-2.5 shrink-0" />
                 <span>{isEn ? 'Synced from Health Connect' : 'ซิงก์จาก Health Connect'}</span>
@@ -763,10 +800,15 @@ export const UnifiedGoalCard: React.FC<UnifiedGoalCardProps> = (props) => {
         </div>
 
         {/* Right: Enlarged Goal Companion Cat Frame (tap -> view cat) + Chevron */}
-        <div data-no-elderly-wrap="true" className="flex items-center gap-1 shrink-0">
+        <div
+          data-no-elderly-wrap="true"
+          data-minimal-goal-trailing="true"
+          className="flex items-center gap-1 shrink-0"
+        >
           <button
             type="button"
             data-elderly-compact="true"
+            data-minimal-hide="true"
             onClick={handleCatTap}
             title={
               isEn

@@ -1,4 +1,15 @@
-import type { FamilyMemberProfile, FamilyRoom, FamilySharedGoal } from '../types/journal';
+import type {
+  DailyTrackerLog,
+  FamilyMemberProfile,
+  FamilyRoom,
+  FamilySharedGoal,
+} from '../types/journal';
+import { formatCalendarDateKey } from './logicalDate';
+import {
+  hexToRgba,
+  lightenHexForDarkMode,
+  type HeatmapCellStatus,
+} from './goalAppearance';
 
 export interface FamilyMemberColorPreset {
   id: string;
@@ -256,4 +267,364 @@ export function buildFamilyGoalStackedProgress(
   });
 
   return { filledPct, segments };
+}
+
+export interface FamilyHeatmapMemberContribution {
+  uid: string;
+  name: string;
+  avatar: string;
+  amount: number;
+  colorHex: string;
+  darkColorHex: string;
+}
+
+export interface FamilyHeatmapDayCell {
+  dateKey: string;
+  logged: number;
+  target: number;
+  status: HeatmapCellStatus;
+  isToday: boolean;
+  contributors: FamilyHeatmapMemberContribution[];
+}
+
+export interface FamilyHeatmapLegendItem {
+  uid: string;
+  name: string;
+  avatar: string;
+  colorHex: string;
+  darkColorHex: string;
+  hasContributed: boolean;
+}
+
+export interface FamilyGoalHeatmapSummary {
+  days: FamilyHeatmapDayCell[];
+  doneDays: number;
+  restDays: number;
+  activeDays: number;
+  totalDays: number;
+  legendMembers: FamilyHeatmapLegendItem[];
+}
+
+const ISO_DATE_PREFIX_RE = /^(\d{4}-\d{2}-\d{2})/;
+
+function extractIsoDateKey(raw?: string | null): string | null {
+  if (!raw || typeof raw !== 'string') return null;
+  const match = raw.trim().match(ISO_DATE_PREFIX_RE);
+  return match ? match[1] : null;
+}
+
+/**
+ * Brightens a member hex color gently so it stays vibrant & high-contrast on dark backgrounds (#17211C / #111915).
+ */
+export function getFamilyMemberDarkColor(hex: string): string {
+  return lightenHexForDarkMode(hex, 0.24);
+}
+
+/**
+ * Generates CSS background value for a Family Heatmap cell based on the members who logged on that day:
+ * - 1 member: solid member color (translucent when partial)
+ * - 2+ members: crisp diagonal split gradient showing each member's color simultaneously
+ */
+export function buildFamilyHeatmapCellBackground(
+  contributors: FamilyHeatmapMemberContribution[],
+  options?: { isPartial?: boolean; isDark?: boolean }
+): string | undefined {
+  if (!contributors || contributors.length === 0) return undefined;
+  const isPartial = Boolean(options?.isPartial);
+  const isDark = Boolean(options?.isDark);
+  const palette = contributors.slice(0, 4).map((c) => {
+    const base = isDark ? c.darkColorHex : c.colorHex;
+    return isPartial ? hexToRgba(base, isDark ? 0.62 : 0.48) : base;
+  });
+
+  if (palette.length === 1) {
+    return palette[0];
+  }
+
+  const step = 100 / palette.length;
+  const stops = palette.map((color, idx) => {
+    const start = (idx * step).toFixed(1);
+    const end = ((idx + 1) * step).toFixed(1);
+    return `${color} ${start}% ${end}%`;
+  });
+  return `linear-gradient(135deg, ${stops.join(', ')})`;
+}
+
+/**
+ * Shared accessible tooltip & aria-label formatter for a Family Heatmap cell.
+ */
+export function formatFamilyHeatmapCellTooltip(
+  cell: FamilyHeatmapDayCell,
+  unit: string,
+  isEn = false
+): string {
+  const safeUnit = (unit || '').trim() || (isEn ? 'times' : 'ครั้ง');
+  const locale = isEn ? 'en-US' : 'th-TH';
+  const contributorList =
+    cell.contributors.length > 0
+      ? cell.contributors
+          .map((c) => `${c.name} (${c.amount.toLocaleString(locale)} ${safeUnit})`)
+          .join(', ')
+      : '';
+
+  if (cell.status === 'done') {
+    const base = isEn
+      ? `${cell.dateKey}: Completed (${cell.logged.toLocaleString(locale)}/${cell.target.toLocaleString(locale)} ${safeUnit})`
+      : `${cell.dateKey}: ทำสำเร็จ (${cell.logged.toLocaleString(locale)}/${cell.target.toLocaleString(locale)} ${safeUnit})`;
+    return contributorList ? `${base} · ${contributorList}` : base;
+  }
+  if (cell.status === 'partial') {
+    const base = isEn
+      ? `${cell.dateKey}: In progress (${cell.logged.toLocaleString(locale)}/${cell.target.toLocaleString(locale)} ${safeUnit})`
+      : `${cell.dateKey}: ทำไปบางส่วน (${cell.logged.toLocaleString(locale)}/${cell.target.toLocaleString(locale)} ${safeUnit})`;
+    return contributorList ? `${base} · ${contributorList}` : base;
+  }
+  if (cell.status === 'rest') {
+    return isEn ? `${cell.dateKey}: Rest Day` : `${cell.dateKey}: วันพักใจ`;
+  }
+  if (cell.status === 'before_start') {
+    return isEn ? `${cell.dateKey}: Goal not started yet` : `${cell.dateKey}: ยังไม่เริ่มเป้าหมาย`;
+  }
+  if (cell.status === 'after_end') {
+    return isEn ? `${cell.dateKey}: Goal period ended` : `${cell.dateKey}: หมดระยะเวลาแล้ว`;
+  }
+  return isEn ? `${cell.dateKey}: Not logged` : `${cell.dateKey}: ยังไม่ทำ`;
+}
+
+/**
+ * Single Source of Truth for building a 14-day or 28-day member-colored Heatmap
+ * for a Family Shared Goal across Goals Overview, Goal Detail Modal, and Reports.
+ */
+export function buildFamilyGoalHeatmapDays(
+  goal: FamilySharedGoal,
+  familyRoom: FamilyRoom | null | undefined,
+  todayKey: string,
+  rangeDays: 14 | 28,
+  options?: {
+    isEn?: boolean;
+    dailyLogs?: Record<string, DailyTrackerLog>;
+  }
+): FamilyGoalHeatmapSummary {
+  const isEn = Boolean(options?.isEn);
+  const dailyLogs = options?.dailyLogs;
+
+  const parts = todayKey.split('-').map(Number);
+  const baseDate =
+    parts.length === 3 && parts.every((n) => Number.isFinite(n))
+      ? new Date(parts[0], parts[1] - 1, parts[2], 12, 0, 0)
+      : new Date();
+
+  const isDailyPeriodic = goal.trackingMode === 'periodic' && goal.frequency === 'daily';
+  const dayTarget = Math.max(
+    1,
+    isDailyPeriodic
+      ? Number(goal.periodTarget ?? goal.dailyStepHint) || 1
+      : Number(goal.dailyStepHint) || 1
+  );
+
+  const rawStartKey = extractIsoDateKey(goal.createdAt);
+  const startDateKey = rawStartKey && rawStartKey > todayKey ? todayKey : rawStartKey;
+  const targetDateKey = extractIsoDateKey(goal.targetDate);
+  const completedDateKey = goal.completed ? extractIsoDateKey(goal.completedAt) : null;
+  const endDateKey =
+    completedDateKey && targetDateKey
+      ? completedDateKey < targetDateKey
+        ? completedDateKey
+        : targetDateKey
+      : completedDateKey || targetDateKey;
+
+  const resolveMemberMeta = (uid: string) => {
+    const member = familyRoom?.members?.[uid];
+    const overallInfo = goal.contributions?.[uid];
+    const infoName =
+      overallInfo && typeof overallInfo === 'object' && 'displayName' in overallInfo
+        ? String((overallInfo as { displayName?: string }).displayName || '')
+        : '';
+    const colorHex = getFamilyMemberColor(uid, familyRoom);
+    return {
+      uid,
+      name: member?.displayName || infoName || (isEn ? 'Member' : 'สมาชิก'),
+      avatar: member?.avatarEmoji || '🐱',
+      colorHex,
+      darkColorHex: getFamilyMemberDarkColor(colorHex),
+    };
+  };
+
+  // Pre-index contributors by their lastUpdatedAt ISO date for graceful fallback on legacy weekly/monthly logs
+  const lastUpdatedByDate = new Map<string, Array<{ uid: string; amount: number }>>();
+  for (const [uid, rawInfo] of Object.entries(goal.contributions || {})) {
+    const amt = extractContributionAmount(rawInfo);
+    if (amt <= 0) continue;
+    const updatedKey =
+      rawInfo && typeof rawInfo === 'object' && 'lastUpdatedAt' in rawInfo
+        ? extractIsoDateKey((rawInfo as { lastUpdatedAt?: string }).lastUpdatedAt)
+        : null;
+    if (updatedKey) {
+      const list = lastUpdatedByDate.get(updatedKey) || [];
+      list.push({ uid, amount: amt });
+      lastUpdatedByDate.set(updatedKey, list);
+    }
+  }
+
+  const days: FamilyHeatmapDayCell[] = [];
+  const contributedUids = new Set<string>();
+  let doneDays = 0;
+  let restDays = 0;
+  let activeDays = 0;
+
+  for (let offset = rangeDays - 1; offset >= 0; offset -= 1) {
+    const d = new Date(baseDate.getTime());
+    d.setDate(d.getDate() - offset);
+    const dateKey = formatCalendarDateKey(d);
+    const isRest = Boolean(dailyLogs?.[dateKey]?.restDay);
+
+    const exactMemberMap = goal.memberPeriodContributions?.[dateKey];
+    const contributors: FamilyHeatmapMemberContribution[] = [];
+
+    if (exactMemberMap && Object.keys(exactMemberMap).length > 0) {
+      for (const [uid, rawAmt] of Object.entries(exactMemberMap)) {
+        const amt = extractContributionAmount(rawAmt);
+        if (amt <= 0) continue;
+        const meta = resolveMemberMeta(uid);
+        contributors.push({ ...meta, amount: amt });
+        contributedUids.add(uid);
+      }
+    }
+
+    let logged = contributors.reduce((sum, item) => sum + item.amount, 0);
+    const directPeriodLog = Number(goal.periodLogs?.[dateKey] || 0);
+    if (directPeriodLog > logged) {
+      logged = directPeriodLog;
+    }
+
+    // Fallback 1: direct daily periodLogs exists without member map
+    if (logged > 0 && contributors.length === 0) {
+      const matched = lastUpdatedByDate.get(dateKey);
+      if (matched && matched.length > 0) {
+        for (const m of matched) {
+          const meta = resolveMemberMeta(m.uid);
+          contributors.push({ ...meta, amount: logged / matched.length });
+          contributedUids.add(m.uid);
+        }
+      } else {
+        const fallbackUid =
+          Object.keys(goal.contributions || {})[0] ||
+          goal.createdByUid ||
+          familyRoom?.ownerId ||
+          'family';
+        const meta = resolveMemberMeta(fallbackUid);
+        contributors.push({ ...meta, amount: logged });
+        contributedUids.add(fallbackUid);
+      }
+    }
+
+    // Fallback 2: pre-existing weekly/monthly goal logged on dateKey before daily mirror was enabled
+    if (logged <= 0 && contributors.length === 0) {
+      const matched = lastUpdatedByDate.get(dateKey);
+      if (matched && matched.length > 0) {
+        for (const m of matched) {
+          const meta = resolveMemberMeta(m.uid);
+          const inferredAmt = Math.max(1, Math.min(m.amount, dayTarget));
+          contributors.push({ ...meta, amount: inferredAmt });
+          contributedUids.add(m.uid);
+          logged += inferredAmt;
+        }
+      }
+    }
+
+    contributors.sort((a, b) => b.amount - a.amount || a.uid.localeCompare(b.uid));
+
+    const isBeforeStart = Boolean(startDateKey && dateKey < startDateKey);
+    const isAfterEnd = Boolean(endDateKey && dateKey > endDateKey);
+
+    let status: HeatmapCellStatus = 'empty';
+    if (isDailyPeriodic) {
+      if (logged >= dayTarget) {
+        status = 'done';
+        doneDays += 1;
+        activeDays += 1;
+      } else if (logged > 0) {
+        status = 'partial';
+        activeDays += 1;
+      } else if (isBeforeStart) {
+        status = 'before_start';
+      } else if (isAfterEnd) {
+        status = 'after_end';
+      } else if (isRest) {
+        status = 'rest';
+        restDays += 1;
+        activeDays += 1;
+      } else {
+        status = 'empty';
+        activeDays += 1;
+      }
+    } else {
+      if (logged > 0) {
+        status = 'done';
+        doneDays += 1;
+        activeDays += 1;
+      } else if (isBeforeStart) {
+        status = 'before_start';
+      } else if (isAfterEnd) {
+        status = 'after_end';
+      } else if (isRest) {
+        status = 'rest';
+        restDays += 1;
+        activeDays += 1;
+      } else {
+        status = 'empty';
+        activeDays += 1;
+      }
+    }
+
+    days.push({
+      dateKey,
+      logged,
+      target: dayTarget,
+      status,
+      isToday: dateKey === todayKey,
+      contributors,
+    });
+  }
+
+  // Build ordered Member Legend (active contributors in this goal + all room members)
+  const allLegendUids = Array.from(
+    new Set([
+      ...Array.from(contributedUids),
+      ...Object.keys(goal.contributions || {}).filter(
+        (uid) => extractContributionAmount(goal.contributions[uid]) > 0
+      ),
+      ...(familyRoom?.ownerId ? [familyRoom.ownerId] : []),
+      ...(Array.isArray(familyRoom?.memberIds) ? familyRoom.memberIds : []),
+      ...Object.keys(familyRoom?.members || {}),
+    ])
+  ).filter(Boolean);
+
+  const legendMembers: FamilyHeatmapLegendItem[] = allLegendUids
+    .filter((uid) => {
+      const m = familyRoom?.members?.[uid];
+      return !m || m.status !== 'pending';
+    })
+    .map((uid) => {
+      const meta = resolveMemberMeta(uid);
+      const hasContributed =
+        contributedUids.has(uid) || extractContributionAmount(goal.contributions?.[uid]) > 0;
+      return {
+        ...meta,
+        hasContributed,
+      };
+    })
+    .sort((a, b) => {
+      if (a.hasContributed !== b.hasContributed) return a.hasContributed ? -1 : 1;
+      return a.name.localeCompare(b.name);
+    });
+
+  return {
+    days,
+    doneDays,
+    restDays,
+    activeDays,
+    totalDays: rangeDays,
+    legendMembers,
+  };
 }

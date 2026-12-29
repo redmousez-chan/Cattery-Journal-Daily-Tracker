@@ -107,6 +107,7 @@ export const PageTipBanner: React.FC<PageTipBannerProps> = ({
 
   return (
     <div
+      data-minimal-hide="true"
       className={`relative overflow-hidden rounded-3xl ${className}`}
       style={{ touchAction: 'pan-y' }}
       onPointerDown={(e) => {

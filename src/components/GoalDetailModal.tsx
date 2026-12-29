@@ -4,6 +4,7 @@ import {
   ArrowUp,
   Bell,
   BellOff,
+  Check,
   Fish,
   Minus,
   Pencil,
@@ -21,24 +22,43 @@ import {
 } from '../data/dimensions';
 import { resolveCatDisplayProfile } from '../utils/catDisplay';
 import { getLogicalTodayKey } from '../utils/logicalDate';
-import type { AppLanguage, CompanionCat, DailyTrackerLog, Goal } from '../types/journal';
+import type {
+  AppLanguage,
+  CompanionCat,
+  DailyTrackerLog,
+  FamilyRoom,
+  FamilySharedGoal,
+  Goal,
+} from '../types/journal';
 import {
+  formatFamilyGoalProgressLabel,
   formatGoalFrequencyLabel,
   formatGoalFrequencyTarget,
   formatGoalReminderSummary,
+  formatPersonalGoalProgressLabel,
+  getFamilyGoalPeriodStatus,
+  getGoalDisplayUnit,
+  getGoalQuickActionDisplay,
   getGoalTargetSpec,
   getGoalTodayDisplayProgress,
+  getSmartGoalStep,
   isDailySingleCheckGoal,
 } from '../utils/goalPeriod';
 import { UnifiedCatAvatar } from './UnifiedCatAvatar';
+import { FamilyStackedProgressBar } from './FamilyStackedProgressBar';
+import { GoalHeatmapGrid } from './GoalHeatmapGrid';
 import {
+  buildGoalHeatmapDays,
   hexToRgba,
   resolveGoalAccentColor,
   resolveGoalIcon,
 } from '../utils/goalAppearance';
+import { buildFamilyGoalHeatmapDays } from '../utils/familyMemberColors';
 
 interface GoalDetailModalProps {
   goal: Goal | null;
+  familyGoal?: FamilySharedGoal | null;
+  familyRoom?: FamilyRoom | null;
   cat?: CompanionCat;
   goals?: Goal[];
   cats?: CompanionCat[];
@@ -47,6 +67,7 @@ interface GoalDetailModalProps {
   todayLogged: number;
   language?: AppLanguage;
   onLogGoalProgress: (goalId: string, amount: number) => void;
+  onLogFamilyProgress?: (goalId: string, delta: number) => void | Promise<void>;
   onScaleGoalTarget?: (goalId: string, mode: 'up' | 'down' | 'mini_today') => void;
   onEditGoal: (goal: Goal) => void;
   onShareGoal?: (goal: Goal, cat: CompanionCat) => void;
@@ -58,6 +79,8 @@ interface GoalDetailModalProps {
 
 export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({
   goal,
+  familyGoal = null,
+  familyRoom = null,
   cat,
   goals,
   cats,
@@ -66,6 +89,7 @@ export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({
   todayLogged,
   language = 'th',
   onLogGoalProgress,
+  onLogFamilyProgress,
   onScaleGoalTarget,
   onEditGoal,
   onShareGoal,
@@ -76,12 +100,290 @@ export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({
 }) => {
   const [customAmount, setCustomAmount] = useState('');
   const [feedback, setFeedback] = useState('');
+  const [heatmapRange, setHeatmapRange] = useState<14 | 28>(14);
 
-  if (!goal) return null;
+  if (!goal && !familyGoal) return null;
 
   const isEn = language === 'en';
   const locale = isEn ? 'en-US' : 'th-TH';
   const todayKey = todayKeyProp || getLogicalTodayKey();
+
+  // Family Shared Goal Detail View (using the exact same shared helpers & member-colored Heatmap)
+  if (!goal && familyGoal) {
+    const famStatus = getFamilyGoalPeriodStatus(familyGoal, todayKey);
+    const isCumulative = famStatus.trackingMode === 'cumulative';
+    const dim = DIMENSION_MAP[familyGoal.dimension];
+    const unitLabel = getGoalDisplayUnit(familyGoal);
+    const totalPct = Math.min(
+      100,
+      Math.round((Math.max(0, familyGoal.currentTotal || 0) / Math.max(1, familyGoal.targetTotal || 1)) * 100)
+    );
+    const effectiveTarget = isCumulative
+      ? Math.max(
+          1,
+          familyGoal.dailyStepHint && familyGoal.dailyStepHint > 0
+            ? familyGoal.dailyStepHint
+            : Math.round(Math.max(1, Number(familyGoal.targetTotal) || 1) / 30)
+        )
+      : famStatus.periodTarget;
+    const quickStep =
+      familyGoal.dailyStepHint && familyGoal.dailyStepHint > 0
+        ? familyGoal.dailyStepHint
+        : getSmartGoalStep(unitLabel, effectiveTarget);
+    const quickAction = getGoalQuickActionDisplay(
+      {
+        target: effectiveTarget,
+        step: quickStep,
+        isDone: famStatus.isComplete,
+        unit: unitLabel,
+        goalTitle: familyGoal.title,
+      },
+      isEn
+    );
+    const periodProgressReadout = formatFamilyGoalProgressLabel(familyGoal, todayKey, isEn, {
+      spacedSlash: true,
+      includePercent: true,
+    });
+    const familyHeatmap = buildFamilyGoalHeatmapDays(
+      familyGoal,
+      familyRoom,
+      todayKey,
+      heatmapRange,
+      { isEn, dailyLogs }
+    );
+
+    const handleFamilyLog = (delta: number) => {
+      if (!Number.isFinite(delta) || delta === 0 || !onLogFamilyProgress) return;
+      void onLogFamilyProgress(familyGoal.id, delta);
+      const sign = delta > 0 ? '+' : '';
+      const detail = `${sign}${delta.toLocaleString(locale)} ${unitLabel}`;
+      setFeedback(
+        isEn
+          ? `Updated shared family progress (${detail})`
+          : `บันทึกความคืบหน้าเป้าหมายครอบครัวแล้ว (${detail})`
+      );
+      onActionToast?.(
+        isEn ? `Updated: ${familyGoal.title}` : `บันทึก "${familyGoal.title}" แล้ว`,
+        detail
+      );
+      setTimeout(() => setFeedback(''), 4000);
+    };
+
+    return (
+      <div
+        className="fixed inset-0 z-50 bg-black/55 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="goal-detail-title"
+        onClick={onClose}
+      >
+        <div
+          className="w-full max-w-lg bg-white dark:bg-[#17211C] rounded-t-3xl sm:rounded-3xl border border-amber-500/25 dark:border-amber-400/20 max-h-[92dvh] flex flex-col overflow-hidden shadow-2xl"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className="sm:hidden w-10 h-1.5 bg-black/15 dark:bg-white/20 rounded-full mx-auto mt-3" />
+
+          {/* Header */}
+          <div className="px-5 pt-4 pb-3 border-b border-black/8 dark:border-white/10 space-y-1.5 shrink-0">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex-1 min-w-0 text-xs text-[#5E6B63] dark:text-[#98A69D] flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-amber-500/15 text-[#9C5410] dark:text-[#F2C078] font-semibold whitespace-nowrap">
+                  <span>🏠</span>
+                  <span>{isEn ? 'Family' : 'ครอบครัว'}</span>
+                </span>
+                <span aria-hidden="true">·</span>
+                <span className="font-semibold whitespace-nowrap" style={{ color: dim.accentHex }}>
+                  {isEn ? dim.labelEn : dim.labelTh}
+                </span>
+                <span aria-hidden="true">·</span>
+                <span className="font-mono-num whitespace-nowrap">
+                  {isEn ? famStatus.frequencyBadgeEn : famStatus.frequencyBadgeTh}
+                </span>
+                {familyGoal.targetDate && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span className="font-mono-num whitespace-nowrap">
+                      {isEn ? `Due ${familyGoal.targetDate}` : `ครบกำหนด ${familyGoal.targetDate}`}
+                    </span>
+                  </>
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label={isEn ? 'Close goal details' : 'ปิดรายละเอียดเป้าหมาย'}
+                className="min-h-[38px] min-w-[38px] rounded-xl flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/10 shrink-0"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="flex items-start gap-2.5 min-w-0">
+              <span
+                className="w-10 h-10 rounded-xl flex items-center justify-center text-lg shrink-0 border-2 border-dashed mt-0.5 bg-amber-500/12 border-amber-500/45"
+                aria-hidden="true"
+              >
+                🏠
+              </span>
+              <div className="min-w-0 flex-1 space-y-0.5">
+                <h2 id="goal-detail-title" className="text-lg font-semibold leading-snug break-words">
+                  {familyGoal.title}
+                </h2>
+                {familyRoom && (
+                  <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
+                    {familyRoom.roomName}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* Body */}
+          <div className="p-5 overflow-y-auto overscroll-contain space-y-4 flex-1 pb-safe">
+            {feedback && (
+              <div className="rounded-2xl bg-[#2F6B4F]/10 border border-[#2F6B4F]/20 px-3.5 py-2.5 text-xs font-medium text-[#2F6B4F] dark:text-[#7AC49D]">
+                {feedback}
+              </div>
+            )}
+
+            {/* Cumulative Family Progress + Stacked Member Colors */}
+            <div className="space-y-2 rounded-2xl bg-[#FFFBF4] dark:bg-[#1E1A14] border border-amber-500/20 p-3.5">
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span className="text-[#5E6B63] dark:text-[#98A69D] font-medium">
+                  {isEn ? 'Family Total Progress' : 'ความคืบหน้าสะสมทั้งบ้าน'}
+                </span>
+                <span className="font-mono-num font-semibold">
+                  {(familyGoal.currentTotal || 0).toLocaleString(locale)} /{' '}
+                  {(familyGoal.targetTotal || 1).toLocaleString(locale)} {unitLabel} ({totalPct}%)
+                </span>
+              </div>
+              {familyRoom && (
+                <FamilyStackedProgressBar
+                  goal={familyGoal}
+                  familyRoom={familyRoom}
+                  isEn={isEn}
+                  heightClass="h-2.5"
+                  showLegend
+                />
+              )}
+            </div>
+
+            {/* Member-Colored 14/28-Day Family Heatmap */}
+            <div className="rounded-2xl border border-black/8 dark:border-white/10 bg-[#FAF8F4] dark:bg-white/[0.03] p-3.5 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="text-xs font-bold text-[#1A2620] dark:text-[#EDF2EE]">
+                    {isEn ? 'Family Activity Heatmap' : 'ตารางความสม่ำเสมอทั้งบ้าน'}
+                  </div>
+                  <div className="text-[11px] font-mono-num text-[#5E6B63] dark:text-[#98A69D]">
+                    {familyHeatmap.doneDays}/{familyHeatmap.activeDays}{' '}
+                    {isEn ? 'active days' : 'วันในช่วงเป้าหมาย'}
+                  </div>
+                </div>
+                <div
+                  role="group"
+                  className="inline-flex items-center p-0.5 rounded-xl bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/12 shrink-0"
+                >
+                  {([14, 28] as const).map((days) => (
+                    <button
+                      key={days}
+                      type="button"
+                      onClick={() => setHeatmapRange(days)}
+                      aria-pressed={heatmapRange === days}
+                      className={`min-h-[26px] px-2 rounded-lg text-[11px] font-mono-num font-semibold whitespace-nowrap transition-colors ${
+                        heatmapRange === days
+                          ? 'bg-[#D27D2C] text-white'
+                          : 'text-[#5E6B63] dark:text-[#98A69D]'
+                      }`}
+                    >
+                      {days} {isEn ? 'd' : 'วัน'}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <GoalHeatmapGrid
+                variant="family"
+                heatmap={familyHeatmap}
+                unit={unitLabel}
+                rangeDays={heatmapRange}
+                language={language}
+                showFooter
+                showMemberLegend
+                compact
+              />
+            </div>
+
+            {/* Log Family Progress */}
+            {onLogFamilyProgress && (
+              <div className="rounded-2xl border border-black/10 dark:border-white/12 p-4 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <span className="text-sm font-semibold">
+                      {isEn ? 'Log Family Progress' : 'บันทึกความคืบหน้าร่วมกัน'}
+                    </span>
+                    <div className="text-xs font-mono-num text-[#5E6B63] dark:text-[#98A69D]">
+                      {isEn ? famStatus.periodLabelEn : famStatus.periodLabelTh}:{' '}
+                      {periodProgressReadout}
+                    </div>
+                  </div>
+                  <span className="text-sm font-mono-num font-semibold text-[#D27D2C] dark:text-[#F2B472]">
+                    {famStatus.progressPct}%
+                  </span>
+                </div>
+
+                <button
+                  type="button"
+                  aria-label={quickAction.ariaActionLabel}
+                  onClick={() => handleFamilyLog(quickStep)}
+                  className="w-full min-h-[44px] px-4 rounded-xl bg-[#D27D2C] hover:bg-[#BC6B1F] text-white text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors active:scale-[0.99] cursor-pointer"
+                >
+                  {quickAction.showCheckIcon ? (
+                    <>
+                      <Check className="w-4 h-4 stroke-[2.5] shrink-0" />
+                      <span>{quickAction.wideButtonLabel}</span>
+                    </>
+                  ) : (
+                    <span>{quickAction.wideButtonLabel}</span>
+                  )}
+                </button>
+
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const val = Number(customAmount);
+                    if (!Number.isFinite(val) || val === 0) return;
+                    handleFamilyLog(val);
+                    setCustomAmount('');
+                  }}
+                  className="flex items-center gap-2"
+                >
+                  <input
+                    type="number"
+                    step="any"
+                    value={customAmount}
+                    onChange={(e) => setCustomAmount(e.target.value)}
+                    placeholder={
+                      isEn ? `Custom amount (${unitLabel})` : `ระบุจำนวนเอง (${unitLabel})`
+                    }
+                    className="flex-1 min-h-[42px] px-3.5 rounded-xl bg-[#FAF8F4] dark:bg-white/5 border border-black/10 dark:border-white/12 text-sm font-mono-num focus:outline-none focus:ring-2 focus:ring-[#D27D2C]"
+                  />
+                  <button
+                    type="submit"
+                    className="min-h-[42px] px-4 rounded-xl bg-[#1A2620] dark:bg-[#2F6B4F] text-white text-xs font-semibold whitespace-nowrap shrink-0"
+                  >
+                    {isEn ? 'Save' : 'บันทึก'}
+                  </button>
+                </form>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (!goal) return null;
   const effectiveDailyLogs: Record<string, DailyTrackerLog> = dailyLogs || {
     [todayKey]: {
       date: todayKey,
@@ -114,6 +416,14 @@ export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({
   const periodLogged = todayDisplay.logged;
   const periodTarget = todayDisplay.target;
   const periodLabel = isEn ? todayDisplay.labelEn : todayDisplay.labelTh;
+  const unitLabel = getGoalDisplayUnit(goal);
+  const periodProgressReadout = formatPersonalGoalProgressLabel(
+    goal,
+    effectiveDailyLogs,
+    todayKey,
+    isEn,
+    { spacedSlash: true, includePercent: true }
+  );
 
   const targetSpec = getGoalTargetSpec(goal);
   const freqLabel = formatGoalFrequencyLabel(goal, isEn);
@@ -121,6 +431,18 @@ export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({
 
   const isMiniHabitToday = goal.miniHabitModeDate === todayKey;
   const isLockedDoneToday = isDailySingleCheckGoal(goal) && todayLogged >= 1;
+  const quickStep = getSmartGoalStep(unitLabel, Math.max(1, periodTarget));
+  const quickAction = getGoalQuickActionDisplay(
+    {
+      target: periodTarget,
+      step: quickStep,
+      isDone: todayDisplay.isDone,
+      isLockedDoneToday,
+      unit: unitLabel,
+      goalTitle: goal.title,
+    },
+    isEn
+  );
 
   const handleLog = (amount: number, usedMini = false) => {
     if (!Number.isFinite(amount) || amount === 0) return;
@@ -395,6 +717,60 @@ export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({
             </div>
           </div>
 
+          {/* Shared 14/28-Day Routine Heatmap */}
+          {(() => {
+            const personalHeatmap = buildGoalHeatmapDays(
+              goal,
+              effectiveDailyLogs,
+              todayKey,
+              heatmapRange
+            );
+            return (
+              <div className="rounded-2xl border border-black/8 dark:border-white/10 bg-[#FAF8F4] dark:bg-white/[0.03] p-3.5 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold text-[#1A2620] dark:text-[#EDF2EE]">
+                      {isEn ? 'Routine Heatmap' : 'ตารางความสม่ำเสมอ'}
+                    </div>
+                    <div className="text-[11px] font-mono-num text-[#5E6B63] dark:text-[#98A69D]">
+                      {personalHeatmap.doneDays}/{personalHeatmap.activeDays}{' '}
+                      {isEn ? 'active days' : 'วันในช่วงเป้าหมาย'}
+                    </div>
+                  </div>
+                  <div
+                    role="group"
+                    className="inline-flex items-center p-0.5 rounded-xl bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/12 shrink-0"
+                  >
+                    {([14, 28] as const).map((days) => (
+                      <button
+                        key={days}
+                        type="button"
+                        onClick={() => setHeatmapRange(days)}
+                        aria-pressed={heatmapRange === days}
+                        className={`min-h-[26px] px-2 rounded-lg text-[11px] font-mono-num font-semibold whitespace-nowrap transition-colors ${
+                          heatmapRange === days
+                            ? 'bg-[var(--accent)] text-white'
+                            : 'text-[#5E6B63] dark:text-[#98A69D]'
+                        }`}
+                      >
+                        {days} {isEn ? 'd' : 'วัน'}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <GoalHeatmapGrid
+                  variant="personal"
+                  heatmap={personalHeatmap}
+                  accentHex={goalAccentHex}
+                  rangeDays={heatmapRange}
+                  language={language}
+                  showFooter
+                  compact
+                />
+              </div>
+            );
+          })()}
+
           {/* Action Plan Cascade */}
           {(() => {
             const monthlyDisplay =
@@ -461,9 +837,7 @@ export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({
                   )}
                 </div>
                 <div className="text-xs font-mono-num text-[#5E6B63] dark:text-[#98A69D]">
-                  {periodLabel}:{' '}
-                  {periodLogged.toLocaleString(locale)} /{' '}
-                  {periodTarget.toLocaleString(locale)} {goal.unit} ({dailyPct}%)
+                  {periodLabel}: {periodProgressReadout}
                 </div>
               </div>
               <span className="text-sm font-mono-num font-semibold text-[#2F6B4F] dark:text-[#7AC49D]">
@@ -477,6 +851,28 @@ export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({
                 style={{ width: `${dailyPct}%`, backgroundColor: dim.accentHex }}
               />
             </div>
+
+            {/* 1-Tap Quick Check / +Step Action Button (Shared Helper) */}
+            <button
+              type="button"
+              disabled={isLockedDoneToday}
+              aria-label={quickAction.ariaActionLabel}
+              onClick={() => handleLog(quickStep)}
+              className={`w-full min-h-[44px] px-4 rounded-xl text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors active:scale-[0.99] ${
+                isLockedDoneToday
+                  ? 'bg-[#E8F4ED] dark:bg-[#1A3024] text-[#2F6B4F] dark:text-[#7AC49D] border border-[#2F6B4F]/30 cursor-default'
+                  : 'bg-[#2F6B4F] hover:bg-[#25573F] text-white shadow-2xs cursor-pointer'
+              }`}
+            >
+              {quickAction.showCheckIcon ? (
+                <>
+                  <Check className="w-4 h-4 stroke-[2.5] shrink-0" />
+                  <span>{quickAction.wideButtonLabel}</span>
+                </>
+              ) : (
+                <span className="font-mono-num">{quickAction.wideButtonLabel}</span>
+              )}
+            </button>
 
             {isLockedDoneToday && (
               <div className="px-3 py-2 rounded-xl bg-[#2F6B4F]/10 dark:bg-[#2F6B4F]/20 border border-[#2F6B4F]/25 text-xs text-[#23543D] dark:text-[#98D9B6]">

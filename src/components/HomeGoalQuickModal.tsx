@@ -26,8 +26,12 @@ import {
   inferHealthConnectMetricForGoal,
 } from '../services/weatherAndHealth';
 import {
+  formatFamilyGoalProgressLabel,
   formatGoalFrequencyTarget,
+  formatPersonalGoalProgressLabel,
   getFamilyGoalPeriodStatus,
+  getGoalDisplayUnit,
+  getGoalQuickActionDisplay,
   getGoalTodayDisplayProgress,
   getSmartGoalStep,
   isDailySingleCheckDoneToday,
@@ -180,6 +184,25 @@ export const HomeGoalQuickModal: React.FC<HomeGoalQuickModalProps> = ({
     const quickStep = getSmartGoalStep(goal.unit, periodTarget);
     const isLockedDoneToday = isDailySingleCheckDoneToday(goal, dailyLogs, todayKey);
     const isSnoozed = snoozedGoalsUntil?.[goal.id] === todayKey;
+    const unitLabel = getGoalDisplayUnit(goal);
+    const periodProgressReadout = formatPersonalGoalProgressLabel(
+      goal,
+      dailyLogs,
+      todayKey,
+      isEn,
+      { spacedSlash: true }
+    );
+    const quickAction = getGoalQuickActionDisplay(
+      {
+        target: periodTarget,
+        step: quickStep,
+        isDone: todayDisplay.isDone,
+        isLockedDoneToday,
+        unit: unitLabel,
+        goalTitle: goal.title,
+      },
+      isEn
+    );
 
     const totalTarget = Math.max(1, goal.totalTarget || 1);
     const totalLogged = Math.max(0, goal.currentProgress || 0);
@@ -307,15 +330,12 @@ export const HomeGoalQuickModal: React.FC<HomeGoalQuickModalProps> = ({
 
           {/* Progress Summary Box */}
           <div className="rounded-2xl bg-[#FAF8F4] dark:bg-[#111915] border border-black/8 dark:border-white/10 p-4 space-y-3">
-            <div className="flex items-baseline justify-between gap-2">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
               <span className="text-[16px] font-semibold text-[#4B5A52] dark:text-[#B8C6BE]">
                 {periodLabel}
               </span>
-              <span className="text-[20px] font-mono-num font-bold text-[#1A1A1A] dark:text-white tabular-nums">
-                {periodLogged.toLocaleString(numLocale)} / {periodTarget.toLocaleString(numLocale)}{' '}
-                <span className="text-[16px] font-sans font-semibold text-[#4B5A52] dark:text-[#B8C6BE]">
-                  {goal.unit}
-                </span>
+              <span className="text-[18px] sm:text-[20px] font-mono-num font-bold text-[#1A1A1A] dark:text-white tabular-nums break-words text-right">
+                {periodProgressReadout}
               </span>
             </div>
 
@@ -329,12 +349,12 @@ export const HomeGoalQuickModal: React.FC<HomeGoalQuickModalProps> = ({
             <div className="flex items-center justify-between gap-2 text-[15px] text-[#5E6B63] dark:text-[#98A69D]">
               <span>{isEn ? 'Overall goal' : 'ยอดสะสมทั้งหมด'}</span>
               <span className="font-mono-num font-semibold text-[#1A1A1A] dark:text-[#EDF2EE] tabular-nums">
-                {totalLogged.toLocaleString(numLocale)} / {totalTarget.toLocaleString(numLocale)} {goal.unit} ({totalPct}%)
+                {totalLogged.toLocaleString(numLocale)} / {totalTarget.toLocaleString(numLocale)} {unitLabel} ({totalPct}%)
               </span>
             </div>
           </div>
 
-          {/* Primary +step button (dominant flex-1) with compact subtle -step undo button on left */}
+          {/* Primary check / +step button (dominant flex-1) with compact subtle -step undo button on left */}
           <div className="flex items-center gap-2.5">
             <button
               type="button"
@@ -342,8 +362,8 @@ export const HomeGoalQuickModal: React.FC<HomeGoalQuickModalProps> = ({
               onClick={() => onLogGoalProgress(goal, -quickStep)}
               aria-label={
                 isEn
-                  ? `Decrease by ${quickStep.toLocaleString(numLocale)} ${goal.unit}`
-                  : `ลดจำนวน ${quickStep.toLocaleString(numLocale)} ${goal.unit}`
+                  ? `Decrease by ${quickStep.toLocaleString(numLocale)} ${unitLabel}`
+                  : `ลดจำนวน ${quickStep.toLocaleString(numLocale)} ${unitLabel}`
               }
               title={isEn ? 'Undo / decrease' : 'ลดจำนวนกรณีกดเกิน'}
               className="w-auto shrink-0 min-h-[54px] px-4 rounded-2xl bg-stone-100 hover:bg-stone-200/80 dark:bg-white/8 dark:hover:bg-white/14 text-stone-600 dark:text-stone-300 border border-stone-200 dark:border-white/15 text-[15px] font-mono-num font-semibold inline-flex items-center justify-center transition-colors disabled:opacity-40 disabled:cursor-not-allowed active:scale-[0.98]"
@@ -354,6 +374,7 @@ export const HomeGoalQuickModal: React.FC<HomeGoalQuickModalProps> = ({
             <button
               type="button"
               disabled={isLockedDoneToday}
+              aria-label={quickAction.ariaActionLabel}
               onClick={() => onLogGoalProgress(goal, quickStep)}
               className={`flex-1 min-h-[54px] px-5 rounded-2xl text-[18px] font-bold inline-flex items-center justify-center gap-2 transition-colors active:scale-[0.98] ${
                 isLockedDoneToday
@@ -361,14 +382,14 @@ export const HomeGoalQuickModal: React.FC<HomeGoalQuickModalProps> = ({
                   : 'bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white shadow-sm'
               }`}
             >
-              {isLockedDoneToday ? (
+              {quickAction.showCheckIcon ? (
                 <>
                   <Check className="w-5 h-5 stroke-[2.5] shrink-0" />
-                  <span className="text-[16px]">{isEn ? 'Done today ✓' : 'บันทึกแล้ว ✓'}</span>
+                  <span className="text-[16px]">{quickAction.wideButtonLabel}</span>
                 </>
               ) : (
                 <span className="font-mono-num">
-                  +{quickStep.toLocaleString(numLocale)}
+                  {quickAction.stepLabel}
                 </span>
               )}
             </button>
@@ -531,6 +552,20 @@ export const HomeGoalQuickModal: React.FC<HomeGoalQuickModalProps> = ({
       ? Math.max(1, fg.dailyStepHint && fg.dailyStepHint > 0 ? fg.dailyStepHint : Math.round(totalTarget / 30))
       : Math.max(1, Number(status.periodTarget) || 1);
     const step = getSmartGoalStep(fg.unit, dashTarget);
+    const famUnit = getGoalDisplayUnit(fg);
+    const famPeriodReadout = formatFamilyGoalProgressLabel(fg, todayKey, isEn, {
+      spacedSlash: true,
+    });
+    const famQuickAction = getGoalQuickActionDisplay(
+      {
+        target: dashTarget,
+        step,
+        isDone: status.isComplete,
+        unit: famUnit,
+        goalTitle: fg.title,
+      },
+      isEn
+    );
     const isSnoozed = snoozedGoalsUntil?.[`family:${fg.id}`] === todayKey;
     const todayTeamLogged = Math.max(0, Number(fg.periodLogs?.[todayKey]) || 0);
     const myTotalContrib = currentFamilyUid
@@ -594,15 +629,20 @@ export const HomeGoalQuickModal: React.FC<HomeGoalQuickModalProps> = ({
 
           {/* Progress Summary */}
           <div className="rounded-2xl bg-[#FAF8F4] dark:bg-[#111915] border border-black/8 dark:border-white/10 p-4 space-y-3">
-            <div className="flex items-baseline justify-between gap-2">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
               <span className="text-[16px] font-semibold text-[#4B5A52] dark:text-[#B8C6BE]">
-                {isEn ? 'Team progress' : 'ยอดสะสมร่วมกัน'}
+                {isCumulative
+                  ? isEn
+                    ? 'Team progress'
+                    : 'ยอดสะสมร่วมกัน'
+                  : isEn
+                  ? status.periodLabelEn
+                  : status.periodLabelTh}
               </span>
-              <span className="text-[20px] font-mono-num font-bold text-[#1A1A1A] dark:text-white tabular-nums">
-                {totalLogged.toLocaleString(numLocale)} / {totalTarget.toLocaleString(numLocale)}{' '}
-                <span className="text-[16px] font-sans font-semibold text-[#4B5A52] dark:text-[#B8C6BE]">
-                  {fg.unit}
-                </span>
+              <span className="text-[18px] sm:text-[20px] font-mono-num font-bold text-[#1A1A1A] dark:text-white tabular-nums break-words text-right">
+                {isCumulative
+                  ? `${totalLogged.toLocaleString(numLocale)} / ${totalTarget.toLocaleString(numLocale)} ${famUnit}`
+                  : famPeriodReadout}
               </span>
             </div>
             <FamilyStackedProgressBar
@@ -614,12 +654,12 @@ export const HomeGoalQuickModal: React.FC<HomeGoalQuickModalProps> = ({
             />
             <div className="text-[15px] text-[#5E6B63] dark:text-[#98A69D]">
               {isEn
-                ? `Today: ${todayTeamLogged.toLocaleString(numLocale)} ${fg.unit} · Your total: ${myTotalContrib.toLocaleString(numLocale)} ${fg.unit}`
-                : `วันนี้: ${todayTeamLogged.toLocaleString(numLocale)} ${fg.unit} · ส่วนของคุณรวม: ${myTotalContrib.toLocaleString(numLocale)} ${fg.unit}`}
+                ? `Today: ${todayTeamLogged.toLocaleString(numLocale)} ${famUnit} · Your total: ${myTotalContrib.toLocaleString(numLocale)} ${famUnit}`
+                : `วันนี้: ${todayTeamLogged.toLocaleString(numLocale)} ${famUnit} · ส่วนของคุณรวม: ${myTotalContrib.toLocaleString(numLocale)} ${famUnit}`}
             </div>
           </div>
 
-          {/* Compact subtle -step on left + dominant flex-1 +step on right */}
+          {/* Compact subtle -step on left + dominant flex-1 check/+step on right */}
           {onLogFamilyGoalProgress && (
             <div className="flex items-center gap-2.5">
               <button
@@ -628,8 +668,8 @@ export const HomeGoalQuickModal: React.FC<HomeGoalQuickModalProps> = ({
                 onClick={() => onLogFamilyGoalProgress(fg, -step)}
                 aria-label={
                   isEn
-                    ? `Decrease by ${step.toLocaleString(numLocale)} ${fg.unit}`
-                    : `ลดจำนวน ${step.toLocaleString(numLocale)} ${fg.unit}`
+                    ? `Decrease by ${step.toLocaleString(numLocale)} ${famUnit}`
+                    : `ลดจำนวน ${step.toLocaleString(numLocale)} ${famUnit}`
                 }
                 title={isEn ? 'Undo / decrease' : 'ลดจำนวนกรณีกดเกิน'}
                 className="w-auto shrink-0 min-h-[54px] px-4 rounded-2xl bg-stone-100 hover:bg-stone-200/80 dark:bg-white/8 dark:hover:bg-white/14 text-stone-600 dark:text-stone-300 border border-stone-200 dark:border-white/15 text-[15px] font-mono-num font-semibold inline-flex items-center justify-center transition-colors disabled:opacity-40 disabled:cursor-not-allowed active:scale-[0.98]"
@@ -639,10 +679,18 @@ export const HomeGoalQuickModal: React.FC<HomeGoalQuickModalProps> = ({
 
               <button
                 type="button"
+                aria-label={famQuickAction.ariaActionLabel}
                 onClick={() => onLogFamilyGoalProgress(fg, step)}
-                className="flex-1 min-h-[54px] px-5 rounded-2xl bg-amber-600 hover:bg-amber-700 text-white text-[18px] font-mono-num font-bold inline-flex items-center justify-center shadow-sm transition-colors active:scale-[0.98]"
+                className="flex-1 min-h-[54px] px-5 rounded-2xl bg-amber-600 hover:bg-amber-700 text-white text-[18px] font-bold inline-flex items-center justify-center gap-2 shadow-sm transition-colors active:scale-[0.98]"
               >
-                +{step.toLocaleString(numLocale)}
+                {famQuickAction.showCheckIcon ? (
+                  <>
+                    <Check className="w-5 h-5 stroke-[2.5] shrink-0" />
+                    <span className="text-[16px]">{famQuickAction.wideButtonLabel}</span>
+                  </>
+                ) : (
+                  <span className="font-mono-num">{famQuickAction.stepLabel}</span>
+                )}
               </button>
             </div>
           )}

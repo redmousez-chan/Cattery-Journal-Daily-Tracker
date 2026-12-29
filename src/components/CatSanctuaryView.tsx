@@ -105,6 +105,8 @@ import {
 import { FOOD_PORTIONS, type FeedPortionType } from '../hooks/useJournalStore';
 import {
   formatGoalFrequencyTarget,
+  formatPersonalGoalProgressLabel,
+  getGoalDisplayUnit,
   getGoalTargetSpec,
 } from '../utils/goalPeriod';
 import type {
@@ -5095,6 +5097,9 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                 <div data-no-elderly-wrap="true" className="flex items-center gap-2 px-1">
                   <button
                     type="button"
+                    data-minimal-icon-only="true"
+                    aria-label={isEn ? 'Cat House Rules' : 'กติกาบ้านแมว'}
+                    title={isEn ? 'Cat House Rules' : 'กติกาบ้านแมว'}
                     onClick={() => setShowCatRules((prev) => !prev)}
                     aria-expanded={showCatRules}
                     className={`min-h-[34px] px-3 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer ${
@@ -5109,6 +5114,9 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                   {onOpenRewardHistory && (
                     <button
                       type="button"
+                      data-minimal-icon-only="true"
+                      aria-label={isEn ? 'Coin & Treat History' : 'ประวัติเหรียญและขนมแมว'}
+                      title={isEn ? 'Coin & Treat History' : 'ประวัติเหรียญและขนมแมว'}
                       onClick={() => onOpenRewardHistory('all')}
                       className="min-h-[34px] px-3 rounded-xl bg-[#F4F8F5] dark:bg-[#1A2B22] border border-[#CFE2D6] dark:border-[#2C4637] text-[#23593E] dark:text-[#86CEA6] hover:bg-[#E7F3EC] dark:hover:bg-[#21362A] text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer"
                     >
@@ -5769,8 +5777,12 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                           </div>
                           <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[11px] text-[#5E6B63] dark:text-[#98A69D] font-mono-num">
                             <span>
-                              {activeGoal.currentProgress.toLocaleString(locale)} /{' '}
-                              {activeGoal.totalTarget.toLocaleString(locale)} {activeGoal.unit}
+                              {formatPersonalGoalProgressLabel(
+                                activeGoal,
+                                dailyLogs,
+                                todayKey,
+                                isEn
+                              )}
                             </span>
                             <span>
                               {formatGoalFrequencyTarget(activeGoal, isEn, { prefix: 'target' })}
@@ -6930,8 +6942,18 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                 </div>
 
                 <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[11px] font-mono-num text-[#5E6B63] dark:text-[#98A69D]">
+                  <span className="font-semibold text-[#1A2620] dark:text-[#EDF2EE]">
+                    {formatPersonalGoalProgressLabel(activeGoal, dailyLogs, todayKey, isEn)}
+                  </span>
                   <span>
                     {formatGoalFrequencyTarget(activeGoal, isEn, { prefix: 'target' })}
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[11px] font-mono-num text-[#5E6B63] dark:text-[#98A69D]">
+                  <span>
+                    {isEn ? 'Total: ' : 'สะสมรวม: '}
+                    {activeGoal.currentProgress.toLocaleString(locale)} /{' '}
+                    {activeGoal.totalTarget.toLocaleString(locale)} {getGoalDisplayUnit(activeGoal)}
                   </span>
                   <span>
                     {isEn ? `Due ${activeGoal.targetDate}` : `ครบกำหนด ${activeGoal.targetDate}`}
@@ -7360,8 +7382,10 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                       type="button"
                       data-elderly-compact="true"
                       data-senior-keep-size="true"
+                      data-minimal-icon-only="true"
                       onClick={() => onOpenRewardHistory('coins')}
                       aria-label={isEn ? 'Coin & Treat History' : 'ประวัติเหรียญและขนมแมว'}
+                      title={isEn ? 'Coin & Treat History' : 'ประวัติเหรียญและขนมแมว'}
                       className="min-h-[34px] px-2.5 rounded-xl bg-[#F4F8F5] dark:bg-[#1A2B22] border border-[#CFE2D6] dark:border-[#2C4637] text-[#23593E] dark:text-[#86CEA6] hover:bg-[#E7F3EC] dark:hover:bg-[#21362A] text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors"
                     >
                       <History className="w-3 h-3 shrink-0" />
