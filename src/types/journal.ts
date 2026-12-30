@@ -801,7 +801,7 @@ export interface AppState {
   hiddenGoogleEventIds?: string[];
   shownMilestones?: Record<string, string>;
   privacy: PrivacySettings;
-  theme: 'light' | 'dark';
+  theme: 'light' | 'dark' | 'system';
   accentTheme: AccentTheme;
   language: AppLanguage;
   fontSize?: AppFontSize;

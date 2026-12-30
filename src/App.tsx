@@ -344,6 +344,7 @@ export default function App() {
     dismissRunawayAlert,
     welcomeAllCatsBack,
     toggleTheme,
+    setTheme,
     setLanguage,
     setFontSize,
     setAccentTheme,
@@ -970,7 +971,26 @@ export default function App() {
   }, [isAndroidNativeHealthConnect]);
 
   useEffect(() => {
-    void configureNativeStatusBar(state.theme === 'dark' ? 'dark' : 'light');
+    const syncStatusBar = (isDark: boolean) => {
+      void configureNativeStatusBar(isDark ? 'dark' : 'light');
+    };
+    if (
+      state.theme === 'system' &&
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function'
+    ) {
+      const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
+      syncStatusBar(mediaQuery.matches);
+      const handleChange = (e: MediaQueryListEvent) => syncStatusBar(e.matches);
+      if (typeof mediaQuery.addEventListener === 'function') {
+        mediaQuery.addEventListener('change', handleChange);
+        return () => mediaQuery.removeEventListener('change', handleChange);
+      }
+      mediaQuery.addListener(handleChange);
+      return () => mediaQuery.removeListener(handleChange);
+    }
+    syncStatusBar(state.theme === 'dark');
+    return undefined;
   }, [state.theme]);
 
   const openHistoryInsights = useCallback((topic?: InsightsTopicId) => {
@@ -8094,6 +8114,7 @@ export default function App() {
           setPrivacyInitialPinSetup(false);
         }}
         onToggleTheme={toggleTheme}
+        onSetTheme={setTheme}
         onSetLanguage={handleSetLanguage}
         onSetFontSize={setFontSize}
         onSetAccentTheme={setAccentTheme}

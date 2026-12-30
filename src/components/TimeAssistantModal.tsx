@@ -65,8 +65,15 @@ import {
   isInLateNightCarryover,
 } from '../utils/logicalDate';
 import {
+  MINDFUL_CATEGORY_META,
   detectAdaptiveEmotionalTone,
+  getDailyAffirmation,
+  getDailyGratitudePrompt,
+  getDailyInspiration,
+  getDailyMindfulNote,
+  getNextWeekAffirmation,
   getSisterConversation,
+  type SisterMindfulCategory,
 } from '../utils/sisterPsychology';
 import {
   fetchLiveWeather,
@@ -98,11 +105,17 @@ import { FREE_MAX_GOALS, type ProPaywallReason } from '../services/proEntitlemen
 import { computeWeekendWeeklySummary } from '../utils/weekendWeeklySummary';
 import { WeekendWeeklySummaryCard } from './WeekendWeeklySummaryCard';
 import {
+  getEveningCatReply,
   getEveningUnplugReply,
   getLunchPromptReply,
   getMiddayBreatheReply,
   getMorningBoostReply,
+  getMorningEnergyReply,
   getNightGoodThingsReply,
+  getNightHealingReply,
+  getNightWinddownReply,
+  getWeekendRestIdeaReply,
+  selectDailyQuickChips,
 } from '../utils/quickPromptEngine';
 import {
   extractFocusMinutesFromGoal,
@@ -804,13 +817,28 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
   const [activeQuickPromptId, setActiveQuickPromptId] = useState<
     | 'morning_focus'
     | 'morning_boost'
+    | 'morning_affirmation'
+    | 'morning_energy'
+    | 'morning_tarot'
     | 'midday_lunch'
     | 'midday_breathe'
+    | 'midday_inspiration'
+    | 'midday_focus_10'
+    | 'midday_idea'
     | 'spending'
     | 'evening_unplug'
+    | 'evening_mindful'
+    | 'evening_shopping'
+    | 'evening_cat'
     | 'night_good_things'
+    | 'night_gratitude'
+    | 'night_healing'
+    | 'night_winddown'
     | 'weekly'
     | 'weekend_plan'
+    | 'weekend_inspiration'
+    | 'weekend_gratitude'
+    | 'weekend_rest_idea'
     | null
   >(null);
   const [quickPromptTicks, setQuickPromptTicks] = useState<Record<string, number>>({});
@@ -822,6 +850,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
   const [weekendSummaryExpanded, setWeekendSummaryExpanded] = useState(false);
   const [periodStoryOpen, setPeriodStoryOpen] = useState(false);
   const [periodStoryDraft, setPeriodStoryDraft] = useState('');
+  const [periodStoryGratitudePrompt, setPeriodStoryGratitudePrompt] = useState<string | null>(null);
   const periodStoryInputRef = useRef<HTMLTextAreaElement | null>(null);
   const activePeriodMoodScore = todayLog.moodByPeriod?.[period]?.score;
   const prevMoodScoreRef = useRef<DailyTrackerLog['moodScore']>(
@@ -1220,6 +1249,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
   };
 
   const handleOpenPeriodStoryBox = () => {
+    setPeriodStoryGratitudePrompt(null);
     setPeriodStoryOpen((prev) => {
       const next = !prev;
       if (next) {
@@ -1231,9 +1261,56 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
     });
   };
 
+  const handleOpenGratitudeComposer = (promptText: string) => {
+    setPeriodStoryGratitudePrompt(promptText);
+    setPeriodStoryOpen(true);
+    window.setTimeout(() => {
+      periodStoryInputRef.current?.focus();
+    }, 40);
+  };
+
   const handleSavePeriodStoryNote = () => {
     const trimmed = periodStoryDraft.trim();
     if (!trimmed) return;
+
+    if (periodStoryGratitudePrompt) {
+      const fullContent = `🙏 ${trimmed}`;
+      const autoTags = inferAutoTags({
+        type: 'note',
+        topic: 'บันทึกประจำวัน',
+        folder: 'หน้าหลัก',
+        content: fullContent,
+      });
+      const gratitudeTags = Array.from(
+        new Set([
+          'ขอบคุณ',
+          ...(period === 'night' ? ['บันทึกก่อนนอน'] : []),
+          ...autoTags,
+        ])
+      );
+
+      onAddBuJoEntry({
+        date: todayKey,
+        type: 'note',
+        content: fullContent,
+        topic: 'บันทึกประจำวัน',
+        folder: 'หน้าหลัก',
+        tags: gratitudeTags,
+        dimension: 'mental',
+        reminderEnabled: false,
+      });
+
+      setPeriodStoryDraft('');
+      setPeriodStoryGratitudePrompt(null);
+      setPeriodStoryOpen(false);
+      showSaved(
+        isEn
+          ? 'Saved your gratitude note with #Gratitude! 🙏'
+          : 'บันทึกเรื่องที่ขอบคุณลงสมุดพร้อมแท็ก #ขอบคุณ แล้วค่ะ! 🙏'
+      );
+      return;
+    }
+
     const periodLabel = isEn ? PERIOD_SHORT_LABELS[period].en : PERIOD_SHORT_LABELS[period].th;
     const moodEmoji = effectivePeriodMoodScore ? ` ${MOOD_META[effectivePeriodMoodScore].emoji}` : '';
     const prefix = isEn ? `[${periodLabel}${moodEmoji}] ` : `[ช่วง${periodLabel}${moodEmoji}] `;
@@ -2210,6 +2287,19 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                         className="w-11 h-11 rounded-full object-cover shrink-0 border-2 border-[#E5D4C1] dark:border-[#4A3B30] shadow-2xs"
                       />
                       <div className="min-w-0 flex-1 space-y-1.5">
+                        {sisterChat.category && (() => {
+                          const catMeta = MINDFUL_CATEGORY_META[sisterChat.category];
+                          return (
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span
+                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] sm:text-[11px] font-semibold leading-tight ${catMeta.badgeClass}`}
+                              >
+                                <span aria-hidden="true">{catMeta.emoji}</span>
+                                <span>{isEn ? catMeta.labelEn : catMeta.labelTh}</span>
+                              </span>
+                            </div>
+                          );
+                        })()}
                         <p className="text-xs sm:text-sm font-semibold text-[#4A3525] dark:text-[#F4ECE4] leading-snug break-words">
                           {greetingPrimary}
                         </p>
@@ -2262,19 +2352,34 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                             </div>
                           )}
 
-                          <div className="flex flex-row items-center gap-2 flex-nowrap">
-                            <button
-                              type="button"
-                              onClick={handleOpenPeriodStoryBox}
-                              className={`min-h-[34px] px-3 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
-                                periodStoryOpen
-                                  ? 'bg-[#2F6B4F] border-[#2F6B4F] text-white'
-                                  : 'bg-[#EAF4EE] dark:bg-[#193024] border-[#2F6B4F]/30 text-[#23543D] dark:text-[#98D9B6] hover:bg-[#DEF0E5] dark:hover:bg-[#1F3A2C]'
-                              }`}
-                            >
-                              <PenLine className="w-3.5 h-3.5 shrink-0" />
-                              <span>{isEn ? 'Jot note' : 'จดเรื่องราว'}</span>
-                            </button>
+                          <div className="flex flex-wrap items-center gap-2">
+                            {sisterChat.isGratitudePrompt ? (
+                              <button
+                                type="button"
+                                onClick={() => handleOpenGratitudeComposer(greetingPrimary)}
+                                className={`min-h-[34px] px-3 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
+                                  periodStoryOpen && periodStoryGratitudePrompt
+                                    ? 'bg-[#2F6B4F] border-[#2F6B4F] text-white'
+                                    : 'bg-emerald-50 dark:bg-emerald-950/50 border-emerald-500/35 text-emerald-800 dark:text-emerald-200 hover:bg-emerald-100/80 dark:hover:bg-emerald-900/50'
+                                }`}
+                              >
+                                <span aria-hidden="true">🙏</span>
+                                <span>{isEn ? 'Save (#Gratitude)' : 'จดเก็บไว้ (#ขอบคุณ)'}</span>
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={handleOpenPeriodStoryBox}
+                                className={`min-h-[34px] px-3 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
+                                  periodStoryOpen && !periodStoryGratitudePrompt
+                                    ? 'bg-[#2F6B4F] border-[#2F6B4F] text-white'
+                                    : 'bg-[#EAF4EE] dark:bg-[#193024] border-[#2F6B4F]/30 text-[#23543D] dark:text-[#98D9B6] hover:bg-[#DEF0E5] dark:hover:bg-[#1F3A2C]'
+                                }`}
+                              >
+                                <PenLine className="w-3.5 h-3.5 shrink-0" />
+                                <span>{isEn ? 'Jot note' : 'จดเรื่องราว'}</span>
+                              </button>
+                            )}
 
                             <button
                               type="button"
@@ -2292,18 +2397,68 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                       </div>
                     </div>
 
-                    {/* Period-Specific Quick Prompt Chips (2 tailored instant Daily Sister Q&A chips per time slot) */}
+                    {/* Period-Specific Quick Prompt Chips (4–5 bilingual chips/period, deterministically shows 2 chips/day by dateKey) */}
                     {(() => {
                       type PeriodQuickChipId =
                         | 'morning_focus'
                         | 'morning_boost'
+                        | 'morning_affirmation'
+                        | 'morning_energy'
+                        | 'morning_tarot'
                         | 'midday_lunch'
                         | 'midday_breathe'
+                        | 'midday_inspiration'
+                        | 'midday_focus_10'
+                        | 'midday_idea'
                         | 'spending'
                         | 'evening_unplug'
+                        | 'evening_mindful'
+                        | 'evening_shopping'
+                        | 'evening_cat'
                         | 'night_good_things'
+                        | 'night_gratitude'
+                        | 'night_healing'
+                        | 'night_winddown'
                         | 'weekly'
-                        | 'weekend_plan';
+                        | 'weekend_plan'
+                        | 'weekend_inspiration'
+                        | 'weekend_gratitude'
+                        | 'weekend_rest_idea';
+
+                      type QuickPromptReplyExtended = {
+                        primary: string;
+                        secondary: string;
+                        category?: SisterMindfulCategory;
+                        gratitudePromptText?: string;
+                        weeklyGratitudeHighlights?: string[];
+                        weeklyGratitudeSource?: 'gratitude' | 'bedtime' | 'none';
+                        nextWeekAffirmation?: string;
+                      };
+
+                      const eveningMindfulChip =
+                        adaptiveTone.tone === 'compassion'
+                          ? {
+                              id: 'evening_mindful' as const,
+                              emoji: '💗',
+                              labelTh: 'ฮีลใจเย็นนี้',
+                              labelEn: 'Evening Healing',
+                              cyclable: true,
+                            }
+                          : adaptiveTone.tone === 'momentum'
+                          ? {
+                              id: 'evening_mindful' as const,
+                              emoji: '🔥',
+                              labelTh: 'เติมไฟเย็นนี้',
+                              labelEn: 'Evening Motivation',
+                              cyclable: true,
+                            }
+                          : {
+                              id: 'evening_mindful' as const,
+                              emoji: '🪞',
+                              labelTh: 'ทบทวนใจเย็นนี้',
+                              labelEn: 'Evening Reflect',
+                              cyclable: true,
+                            };
 
                       const chipsByPeriod: Record<
                         TimePeriod,
@@ -2329,6 +2484,26 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                             labelEn: 'Morning boost',
                             cyclable: true,
                           },
+                          {
+                            id: 'morning_affirmation',
+                            emoji: '💛',
+                            labelTh: 'Affirmation เช้านี้',
+                            labelEn: 'Morning Affirmation',
+                            cyclable: true,
+                          },
+                          {
+                            id: 'morning_energy',
+                            emoji: '💧',
+                            labelTh: 'เช็กพลังกายเช้านี้',
+                            labelEn: 'Morning energy check',
+                            cyclable: true,
+                          },
+                          {
+                            id: 'morning_tarot',
+                            emoji: '🃏',
+                            labelTh: 'เปิดไพ่รับวันใหม่',
+                            labelEn: 'Draw a morning card',
+                          },
                         ],
                         midday: [
                           {
@@ -2345,6 +2520,25 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                             labelEn: '2-min calm break',
                             cyclable: true,
                           },
+                          {
+                            id: 'midday_inspiration',
+                            emoji: '💡',
+                            labelTh: 'จุดประกายเบาๆ',
+                            labelEn: 'Light Inspiration',
+                            cyclable: true,
+                          },
+                          {
+                            id: 'midday_focus_10',
+                            emoji: '⏱',
+                            labelTh: 'โฟกัสสั้น 10 นาที',
+                            labelEn: '10-min mini focus',
+                          },
+                          {
+                            id: 'midday_idea',
+                            emoji: '📝',
+                            labelTh: 'จดไอเดียที่แวบเข้ามา',
+                            labelEn: 'Capture a quick idea',
+                          },
                         ],
                         evening: [
                           {
@@ -2360,19 +2554,48 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                             labelEn: 'Unplug from work',
                             cyclable: true,
                           },
+                          eveningMindfulChip,
+                          {
+                            id: 'evening_shopping',
+                            emoji: '🛒',
+                            labelTh: 'ของเข้าบ้านต้องซื้อไหม?',
+                            labelEn: 'Need anything for home?',
+                          },
+                          {
+                            id: 'evening_cat',
+                            emoji: '🐾',
+                            labelTh: 'แวะเล่นกับน้องแมว',
+                            labelEn: 'Visit your cats',
+                            cyclable: true,
+                          },
                         ],
                         night: [
-                          {
-                            id: 'spending',
-                            emoji: '💸',
-                            labelTh: 'วันนี้ใช้เงินเท่าไหร่?',
-                            labelEn: "Today's spending?",
-                          },
                           {
                             id: 'night_good_things',
                             emoji: '🌙',
                             labelTh: 'เรื่องดีๆ วันนี้',
                             labelEn: "Today's good moments",
+                            cyclable: true,
+                          },
+                          {
+                            id: 'night_gratitude',
+                            emoji: '🙏',
+                            labelTh: 'ชวนขอบคุณคืนนี้',
+                            labelEn: 'Bedtime Gratitude',
+                            cyclable: true,
+                          },
+                          {
+                            id: 'night_healing',
+                            emoji: '💗',
+                            labelTh: 'ฮีลใจก่อนนอน',
+                            labelEn: 'Bedtime Healing',
+                            cyclable: true,
+                          },
+                          {
+                            id: 'night_winddown',
+                            emoji: '🛌',
+                            labelTh: 'เตรียมตัวหลับสบาย',
+                            labelEn: 'Wind down for sleep',
                             cyclable: true,
                           },
                         ],
@@ -2389,17 +2612,42 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                             labelTh: 'วางแผนสัปดาห์หน้า',
                             labelEn: 'Plan next week',
                           },
+                          {
+                            id: 'weekend_inspiration',
+                            emoji: '💡',
+                            labelTh: 'มุมมองวันหยุด',
+                            labelEn: 'Weekend Inspiration',
+                            cyclable: true,
+                          },
+                          {
+                            id: 'weekend_gratitude',
+                            emoji: '🙏',
+                            labelTh: 'เรื่องที่ขอบคุณสัปดาห์นี้',
+                            labelEn: "This week's gratitude",
+                          },
+                          {
+                            id: 'weekend_rest_idea',
+                            emoji: '☕',
+                            labelTh: 'กิจกรรมพักใจวันหยุด',
+                            labelEn: 'Weekend recharge idea',
+                            cyclable: true,
+                          },
                         ],
                       };
 
-                      const quickPromptChips = chipsByPeriod[period];
+                      const quickPromptChips = selectDailyQuickChips(
+                        chipsByPeriod[period],
+                        todayKey,
+                        period,
+                        2
+                      );
                       const displayName = userName?.trim();
                       const addressTh = displayName ? `คุณ${displayName}` : 'เธอ';
                       const addressEn = displayName || 'friend';
 
                       const computeQuickPromptReply = (
                         id: PeriodQuickChipId
-                      ): { primary: string; secondary: string } => {
+                      ): QuickPromptReplyExtended => {
                         const chipTick = quickPromptTicks[id] || 0;
                         const unlockedCats = (cats || []).filter(
                           (c) => c.unlocked && !c.isRunaway && !c.archivedRetired
@@ -2419,6 +2667,323 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                           completedGoalsTodayCount,
                           todayEntriesCount: todayEntries.length,
                         };
+
+                        const moodAwareCtx = {
+                          todayKey,
+                          tick: chipTick,
+                          isEn,
+                          tone: adaptiveTone.tone,
+                          addressTh,
+                          addressEn,
+                          weather: activeWeatherSnapshot,
+                          unlockedCats,
+                          sleepMinutes: todayEffectiveHealth.sleepMinutes,
+                        };
+
+                        const extractWeeklyGratitude = (maxItems = 3) => {
+                          const baseDate = getLogicalTodayDate(customDayStart);
+                          const weekKeys = new Set<string>();
+                          for (let i = 0; i < 7; i += 1) {
+                            const d = new Date(baseDate);
+                            d.setDate(d.getDate() - i);
+                            weekKeys.add(formatLocalDateKey(d));
+                          }
+                          const sourceEntries =
+                            allEntries && allEntries.length > 0 ? allEntries : todayEntries;
+                          const weeklyEntries = sourceEntries.filter((e) => weekKeys.has(e.date));
+                          const cleanHighlightSnippet = (raw: string): string => {
+                            const stripped = raw
+                              .replace(/<[^>]*>/g, ' ')
+                              .replace(/^\s*(?:🙏|🌙|✨)?\s*(?:\[[^\]]+\]\s*)?/, '')
+                              .replace(/#ขอบคุณ|#gratitude/gi, '')
+                              .replace(/\s+/g, ' ')
+                              .trim();
+                            if (!stripped) return '';
+                            return stripped.length > 78
+                              ? `${stripped.slice(0, 77).trim()}…`
+                              : stripped;
+                          };
+                          const taggedGratitudeEntries = weeklyEntries.filter((e) => {
+                            const hasTag = (e.tags || []).some((t) =>
+                              /^(?:#)?(?:ขอบคุณ|gratitude|thankful)$/i.test(t.trim())
+                            );
+                            const hasInlineTag = /#ขอบคุณ|#gratitude/i.test(e.content || '');
+                            const hasPrayerPrefix = /^\s*🙏/.test(e.content || '');
+                            return hasTag || hasInlineTag || hasPrayerPrefix;
+                          });
+                          const bedtimeFallbackEntries = weeklyEntries.filter((e) => {
+                            const hasBedtimeTag = (e.tags || []).some((t) =>
+                              /^(?:บันทึกก่อนนอน|bedtime)/i.test(t.trim())
+                            );
+                            const hasBedtimePrefix = /^\s*(?:\[ช่วงก่อนนอน|\[Bedtime)/i.test(
+                              e.content || ''
+                            );
+                            return hasBedtimeTag || hasBedtimePrefix;
+                          });
+                          const highlightSourceList =
+                            taggedGratitudeEntries.length > 0
+                              ? taggedGratitudeEntries
+                              : bedtimeFallbackEntries;
+                          const weeklyGratitudeSource: 'gratitude' | 'bedtime' | 'none' =
+                            taggedGratitudeEntries.length > 0
+                              ? 'gratitude'
+                              : bedtimeFallbackEntries.length > 0
+                              ? 'bedtime'
+                              : 'none';
+                          const weeklyGratitudeHighlights = Array.from(
+                            new Set(
+                              [...highlightSourceList]
+                                .sort((a, b) => (b.date || '').localeCompare(a.date || ''))
+                                .map((e) => cleanHighlightSnippet(e.content || ''))
+                                .filter(Boolean)
+                            )
+                          ).slice(0, maxItems);
+                          return {
+                            weeklyGratitudeHighlights,
+                            weeklyGratitudeSource,
+                            weeklyEntries,
+                            weekKeys,
+                          };
+                        };
+
+                        if (id === 'morning_affirmation') {
+                          const aff = getDailyAffirmation(todayKey, adaptiveTone.tone, chipTick);
+                          return {
+                            primary: isEn ? aff.quoteEn : aff.quoteTh,
+                            secondary: isEn ? aff.tipEn : aff.tipTh,
+                            category: 'affirmation',
+                          };
+                        }
+
+                        if (id === 'morning_energy') {
+                          return getMorningEnergyReply(moodAwareCtx);
+                        }
+
+                        if (id === 'morning_tarot') {
+                          const hasDrawnToday = Boolean(todayLog.tarotDraw);
+                          if (hasDrawnToday) {
+                            return isEn
+                              ? {
+                                  primary:
+                                    adaptiveTone.tone === 'compassion'
+                                      ? 'Your gentle daily card is already drawn — revisit its comforting message anytime 🃏'
+                                      : 'Today’s card is already waiting in your journal — want to peek at its message again? 🃏',
+                                  secondary:
+                                    'Tap below to open today’s Tarot guidance whenever you want a calm check-in.',
+                                }
+                              : {
+                                  primary:
+                                    adaptiveTone.tone === 'compassion'
+                                      ? 'วันนี้เปิดไพ่รับวันใหม่ไว้แล้ว แวะกลับไปอ่านคำปลอบโยนจากไพ่ใบเดิมอีกครั้งได้เสมอนะ 🃏'
+                                      : 'วันนี้คุณเปิดไพ่ประจำวันไว้แล้ว อยากแวะดูข้อความจากไพ่อีกรอบเพื่อเติมพลังไหมคะ? 🃏',
+                                  secondary:
+                                    'แตะปุ่มด้านล่างเพื่อเปิดดูคำทำนายและคำแนะนำประจำวันของพี่สาวได้เลยค่ะ',
+                                };
+                          }
+                          return isEn
+                            ? {
+                                primary:
+                                  adaptiveTone.tone === 'compassion'
+                                    ? 'Let’s draw a soft daily card to whisper one gentle reassurance for your morning 🃏'
+                                    : adaptiveTone.tone === 'momentum'
+                                    ? 'Ready for a spark? Let’s pull today’s card and see what bright energy awaits! 🃏✨'
+                                    : 'Draw one card to set a calm, thoughtful intention for your morning 🃏',
+                                secondary:
+                                  'Tap the button below to flip today’s Tarot card right inside this screen.',
+                              }
+                            : {
+                                primary:
+                                  adaptiveTone.tone === 'compassion'
+                                    ? 'มาเปิดไพ่ใบเล็กๆ รับวันใหม่กันไหมคะ เผื่อไพ่จะมีคำปลอบโยนอ่อนโยนส่งให้เช้านี้ 🃏'
+                                    : adaptiveTone.tone === 'momentum'
+                                    ? 'พลังเช้านี้กำลังดีเลย! มาเปิดไพ่ดูประกายดีๆ ที่รอเธออยู่วันนี้กันไหมคะ 🃏✨'
+                                    : 'ลองเปิดไพ่รับวันใหม่สัก 1 ใบ เผื่อได้มุมมองสบายๆ ไว้พกติดตัวตลอดวันค่ะ 🃏',
+                                secondary:
+                                  'แตะปุ่มด้านล่างเพื่อสุ่มเปิดไพ่ประจำวันกับพี่สาวได้เลยค่ะ',
+                              };
+                        }
+
+                        if (id === 'midday_inspiration' || id === 'weekend_inspiration') {
+                          const insp = getDailyInspiration(todayKey, adaptiveTone.tone, chipTick);
+                          return {
+                            primary: isEn ? insp.quoteEn : insp.quoteTh,
+                            secondary: isEn ? insp.tipEn : insp.tipTh,
+                            category: 'inspiration',
+                          };
+                        }
+
+                        if (id === 'midday_focus_10') {
+                          const nextTask = unfinishedTasks[0];
+                          return isEn
+                            ? {
+                                primary:
+                                  adaptiveTone.tone === 'compassion'
+                                    ? 'Just 10 gentle minutes — no perfection needed, stopping when the bell rings counts as a win ⏱'
+                                    : adaptiveTone.tone === 'momentum'
+                                    ? 'Channel that midday spark into a crisp 10-minute focus sprint and knock one thing out! ⏱🔥'
+                                    : 'A quick 10-minute focus block is the easiest way to restart midday momentum ⏱',
+                                secondary: nextTask
+                                  ? `Suggested mini-target: "${nextTask.content}". Tap below to launch a 10-minute timer.`
+                                  : 'Pick one tiny task, mute distractions for 10 minutes, and tap below to start.',
+                              }
+                            : {
+                                primary:
+                                  adaptiveTone.tone === 'compassion'
+                                    ? 'ลองโฟกัสเบาๆ แค่ 10 นาทีพอ ไม่ต้องสมบูรณ์แบบ แค่เริ่มนับเวลาก็เก่งมากแล้วค่ะ ⏱'
+                                    : adaptiveTone.tone === 'momentum'
+                                    ? 'พลังกำลังมาเลย! ลองโฟกัสสั้น 10 นาทีเคลียร์งานให้จบไวๆ สัก 1 ชิ้นกันค่ะ ⏱🔥'
+                                    : 'เริ่มโฟกัสสั้นๆ แค่ 10 นาที ช่วยให้ช่วงบ่ายกลับมาลื่นไหลได้แบบไม่กดดันเลยค่ะ ⏱',
+                                secondary: nextTask
+                                  ? `ลองเริ่มจาก "${nextTask.content}" แค่ 10 นาทีดูไหมคะ แตะปุ่มด้านล่างเพื่อเปิด Focus Timer ได้เลย`
+                                  : 'เลือกงานชิ้นเล็กที่สุดแค่ 1 อย่าง แล้วแตะปุ่มด้านล่างเพื่อเริ่มจับเวลา 10 นาทีได้เลยค่ะ',
+                              };
+                        }
+
+                        if (id === 'midday_idea') {
+                          return isEn
+                            ? {
+                                primary:
+                                  adaptiveTone.tone === 'compassion'
+                                    ? 'Got a small thought floating by? Park it safely on paper so your tired mind doesn’t have to hold it 📝'
+                                    : adaptiveTone.tone === 'momentum'
+                                    ? 'Catch that bright spark before it flies away! Drop a quick line into your Idea Vault 📝✨'
+                                    : 'A stray midday idea is worth saving — jot it in one quick sentence before it fades 📝',
+                                secondary:
+                                  'Tap below to open the quick Idea Box and save it straight to your journal.',
+                              }
+                            : {
+                                primary:
+                                  adaptiveTone.tone === 'compassion'
+                                    ? 'มีเรื่องหรือไอเดียแวบเข้ามาไหมคะ? ฝากจดไว้บนสมุดแทนได้นะ สมองจะได้ไม่ต้องแบกจำไว้เอง 📝'
+                                    : adaptiveTone.tone === 'momentum'
+                                    ? 'คว้าไอเดียปิ๊งๆ ที่แวบเข้ามาเก็บไว้ก่อนลืมเลยค่ะ! พิมพ์สั้นๆ ลงคลังไอเดียไว้ต่อยอดกัน 📝✨'
+                                    : 'ไอเดียดีๆ มักแวบมาตอนกลางวันแบบไม่ทันตั้งตัว ลองจดเก็บไว้สัก 1 บรรทัดกันลืมไหมคะ 📝',
+                                secondary:
+                                  'แตะปุ่มด้านล่างเพื่อเปิดช่องจดไอเดียและบันทึกลงสมุดวันนี้ได้ทันทีค่ะ',
+                              };
+                        }
+
+                        if (id === 'evening_mindful') {
+                          const note = getDailyMindfulNote(
+                            todayKey,
+                            adaptiveTone.tone,
+                            chipTick,
+                            'evening'
+                          );
+                          const primary = isEn ? note.quoteEn : note.quoteTh;
+                          return {
+                            primary,
+                            secondary: isEn ? note.tipEn : note.tipTh,
+                            category: note.category,
+                            gratitudePromptText:
+                              note.category === 'gratitude' ? primary : undefined,
+                          };
+                        }
+
+                        if (id === 'evening_shopping') {
+                          return isEn
+                            ? {
+                                primary:
+                                  adaptiveTone.tone === 'compassion'
+                                    ? 'Before heading home, need to grab anything small so you can rest fully tonight? 🛒'
+                                    : adaptiveTone.tone === 'momentum'
+                                    ? 'Quick evening check: anything running low at home — groceries, snacks, or cat treats? 🛒'
+                                    : 'Need to pick up any home essentials on your way back this evening? 🛒',
+                                secondary:
+                                  'Tap below to quickly jot items into your Shopping List so nothing slips your mind.',
+                              }
+                            : {
+                                primary:
+                                  adaptiveTone.tone === 'compassion'
+                                    ? 'ก่อนเข้าบ้านคืนนี้ มีของใช้หรือของกินที่ต้องแวะซื้อไหมคะ? จดไว้ก่อนจะได้ไม่ต้องคิดซ้ำตอนเหนื่อยนะ 🛒'
+                                    : adaptiveTone.tone === 'momentum'
+                                    ? 'เช็กของเข้าบ้านเย็นนี้สักนิด: น้ำดื่ม นม ขนม หรือของน้องแมวใกล้หมดหรือยังคะ? 🛒'
+                                    : 'เย็นนี้มีของเข้าบ้านหรือของใช้จำเป็นที่ต้องแวะซื้อเพิ่มไหมคะ? 🛒',
+                                secondary:
+                                  'แตะปุ่มด้านล่างเพื่อเพิ่มลงรายการซื้อของไว้กันลืมได้เลยค่ะ',
+                              };
+                        }
+
+                        if (id === 'evening_cat') {
+                          return getEveningCatReply(moodAwareCtx);
+                        }
+
+                        if (id === 'night_gratitude') {
+                          const gr = getDailyGratitudePrompt(todayKey, adaptiveTone.tone, chipTick);
+                          const primary = isEn ? gr.quoteEn : gr.quoteTh;
+                          return {
+                            primary,
+                            secondary: isEn ? gr.tipEn : gr.tipTh,
+                            category: 'gratitude',
+                            gratitudePromptText: primary,
+                          };
+                        }
+
+                        if (id === 'night_healing') {
+                          const heal = getNightHealingReply(moodAwareCtx);
+                          return {
+                            ...heal,
+                            category: 'healing',
+                          };
+                        }
+
+                        if (id === 'night_winddown') {
+                          return getNightWinddownReply(moodAwareCtx);
+                        }
+
+                        if (id === 'weekend_gratitude') {
+                          const { weeklyGratitudeHighlights, weeklyGratitudeSource } =
+                            extractWeeklyGratitude(5);
+                          const hasItems = weeklyGratitudeHighlights.length > 0;
+                          const introTh =
+                            adaptiveTone.tone === 'compassion'
+                              ? hasItems
+                                ? 'แม้สัปดาห์นี้จะมีช่วงที่เหนื่อย แต่เธอก็ยังเก็บเรื่องอุ่นใจไว้ได้ตั้งหลายเรื่องเลยนะ 🙏💗'
+                                : 'สัปดาห์นี้ยังไม่มีบันทึก #ขอบคุณ เลย ไม่เป็นไรนะ ลองจดเรื่องเล็กๆ ที่ทำให้ใจชื้นขึ้นสัก 1 ข้อตอนนี้ได้ค่ะ 🙏'
+                              : adaptiveTone.tone === 'momentum'
+                              ? hasItems
+                                ? `ใจฟูมากเลย! นี่คือเรื่องดีๆ ที่เธอจดขอบคุณไว้ตลอดสัปดาห์นี้ (${weeklyGratitudeHighlights.length} เรื่อง) 🙏✨`
+                                : 'สัปดาห์นี้พลังดีมาก ลองเก็บ 1 เรื่องที่อยากขอบคุณสัปดาห์นี้ไว้ในสมุดด้วยกันไหมคะ 🙏✨'
+                              : hasItems
+                              ? `ลองย้อนอ่านเรื่องเล็กๆ ที่เธอขอบคุณไว้ตลอด 7 วันผ่านมากันนะคะ 🙏`
+                              : 'สัปดาห์นี้ยังไม่ได้จด #ขอบคุณ ไว้เลย แวะเก็บ 1 เรื่องน่ารักของสัปดาห์นี้ไว้ตอนนี้ได้เลยนะ 🙏';
+                          const introEn =
+                            adaptiveTone.tone === 'compassion'
+                              ? hasItems
+                                ? 'Even through tiring moments this week, you still gathered these warm sparks of gratitude 🙏💗'
+                                : 'No #Gratitude notes logged this week yet — and that’s okay. Want to save one tiny gentle thing right now? 🙏'
+                              : adaptiveTone.tone === 'momentum'
+                              ? hasItems
+                                ? `How heartwarming! Here are the ${weeklyGratitudeHighlights.length} gratitude notes you collected this week 🙏✨`
+                                : 'Such bright energy this week — want to capture one thing you feel grateful for? 🙏✨'
+                              : hasItems
+                              ? 'Take a cozy pause to revisit the moments you felt grateful for over the past 7 days 🙏'
+                              : 'No #Gratitude entries this week yet — save one sweet highlight right now if you like 🙏';
+                          return {
+                            primary: isEn ? introEn : introTh,
+                            secondary: hasItems
+                              ? isEn
+                                ? weeklyGratitudeSource === 'gratitude'
+                                  ? 'Pulled from your #Gratitude notes over the last 7 days.'
+                                  : 'Pulled from your bedtime notes over the last 7 days.'
+                                : weeklyGratitudeSource === 'gratitude'
+                                ? 'ดึงมาจากบันทึกที่ติดแท็ก #ขอบคุณ ในช่วง 7 วันที่ผ่านมาค่ะ'
+                                : 'ดึงมาจากบันทึกก่อนนอนในช่วง 7 วันที่ผ่านมาค่ะ'
+                              : isEn
+                              ? 'Tap below to save a #Gratitude note right into your diary.'
+                              : 'แตะปุ่มด้านล่างเพื่อจดเรื่องที่ขอบคุณพร้อมติดแท็ก #ขอบคุณ เก็บไว้ได้เลยค่ะ',
+                            category: 'gratitude',
+                            weeklyGratitudeHighlights,
+                            weeklyGratitudeSource,
+                            gratitudePromptText: isEn
+                              ? 'One thing I feel grateful for this week...'
+                              : 'เรื่องเล็กๆ ที่อยากขอบคุณในสัปดาห์นี้คือ...',
+                          };
+                        }
+
+                        if (id === 'weekend_rest_idea') {
+                          return getWeekendRestIdeaReply(moodAwareCtx);
+                        }
 
                         if (id === 'morning_boost') {
                           return getMorningBoostReply(dynamicCtx);
@@ -2629,7 +3194,8 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                           }
 
                           const sourceEntries = allEntries && allEntries.length > 0 ? allEntries : todayEntries;
-                          const weeklyNotes = sourceEntries.filter((e) => weekKeys.has(e.date)).length;
+                          const weeklyEntries = sourceEntries.filter((e) => weekKeys.has(e.date));
+                          const weeklyNotes = weeklyEntries.length;
                           const avgMoodScore =
                             moodScores.length > 0
                               ? (Math.min(
@@ -2649,14 +3215,75 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                             ? `Your overall mood this week leaned "${MOOD_META[avgMoodScore].emoji} ${MOOD_META[avgMoodScore].labelEn}".`
                             : 'No mood check-ins logged this week yet — tap one below anytime.';
 
+                          // Extract Gratitude Highlights (#ขอบคุณ / gratitude tag, or bedtime notes fallback)
+                          const cleanHighlightSnippet = (raw: string): string => {
+                            const stripped = raw
+                              .replace(/<[^>]*>/g, ' ')
+                              .replace(/^\s*(?:🙏|🌙|✨)?\s*(?:\[[^\]]+\]\s*)?/, '')
+                              .replace(/#ขอบคุณ|#gratitude/gi, '')
+                              .replace(/\s+/g, ' ')
+                              .trim();
+                            if (!stripped) return '';
+                            return stripped.length > 78 ? `${stripped.slice(0, 77).trim()}…` : stripped;
+                          };
+
+                          const taggedGratitudeEntries = weeklyEntries.filter((e) => {
+                            const hasTag = (e.tags || []).some((t) =>
+                              /^(?:#)?(?:ขอบคุณ|gratitude|thankful)$/i.test(t.trim())
+                            );
+                            const hasInlineTag = /#ขอบคุณ|#gratitude/i.test(e.content || '');
+                            const hasPrayerPrefix = /^\s*🙏/.test(e.content || '');
+                            return hasTag || hasInlineTag || hasPrayerPrefix;
+                          });
+
+                          const bedtimeFallbackEntries = weeklyEntries.filter((e) => {
+                            const hasBedtimeTag = (e.tags || []).some((t) =>
+                              /^(?:บันทึกก่อนนอน|bedtime)/i.test(t.trim())
+                            );
+                            const hasBedtimePrefix = /^\s*(?:\[ช่วงก่อนนอน|\[Bedtime)/i.test(
+                              e.content || ''
+                            );
+                            return hasBedtimeTag || hasBedtimePrefix;
+                          });
+
+                          const highlightSourceList =
+                            taggedGratitudeEntries.length > 0
+                              ? taggedGratitudeEntries
+                              : bedtimeFallbackEntries;
+                          const weeklyGratitudeSource: 'gratitude' | 'bedtime' | 'none' =
+                            taggedGratitudeEntries.length > 0
+                              ? 'gratitude'
+                              : bedtimeFallbackEntries.length > 0
+                              ? 'bedtime'
+                              : 'none';
+                          const weeklyGratitudeHighlights = Array.from(
+                            new Set(
+                              [...highlightSourceList]
+                                .sort((a, b) => (b.date || '').localeCompare(a.date || ''))
+                                .map((e) => cleanHighlightSnippet(e.content || ''))
+                                .filter(Boolean)
+                            )
+                          ).slice(0, 3);
+
+                          const nextWeekAff = getNextWeekAffirmation(todayKey, adaptiveTone.tone);
+                          const nextWeekAffirmation = isEn
+                            ? nextWeekAff.quoteEn
+                            : nextWeekAff.quoteTh;
+
                           return isEn
                             ? {
                                 primary: `In the last 7 days, you checked in on ${loggedDays}/7 days with ${goalCheckins} goal check-ins and ${weeklyNotes} journal notes.`,
                                 secondary: moodSummaryEn,
+                                weeklyGratitudeHighlights,
+                                weeklyGratitudeSource,
+                                nextWeekAffirmation,
                               }
                             : {
                                 primary: `7 วันที่ผ่านมา คุณเข้ามาดูแลตัวเอง ${loggedDays}/7 วัน · เช็กอินเป้าหมาย ${goalCheckins} ครั้ง · บันทึก ${weeklyNotes} เรื่อง`,
                                 secondary: moodSummaryTh,
+                                weeklyGratitudeHighlights,
+                                weeklyGratitudeSource,
+                                nextWeekAffirmation,
                               };
                         }
 
@@ -2707,7 +3334,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
 
                       return (
                         <div className="mt-2.5 pt-2.5 border-t border-[#E5D4C1]/70 dark:border-white/10 space-y-2">
-                          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 -mx-0.5 px-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                          <div className="flex flex-wrap items-center gap-1.5">
                             {quickPromptChips.map((chip) => {
                               const isSelected = activeQuickPromptId === chip.id;
                               return (
@@ -2730,28 +3357,46 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                                       );
                                     }
                                   }}
-                                  className={`shrink-0 min-h-[32px] px-3 py-1 rounded-full border text-[11px] sm:text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap transition-all active:scale-[0.97] ${
+                                  className={`max-w-full min-h-[32px] px-2.5 sm:px-3 py-1 rounded-full border text-[11px] sm:text-xs font-medium inline-flex items-center gap-1.5 leading-tight transition-all active:scale-[0.97] ${
                                     isSelected
                                       ? 'bg-[#2F6B4F] border-[#2F6B4F] text-white shadow-2xs'
                                       : 'bg-white/90 dark:bg-white/[0.06] border-[#E5D4C1] dark:border-[#4A3B30] text-[#5C4533] dark:text-[#DFCFC0] hover:border-[#2F6B4F]/60 hover:bg-[#F3FAF5] dark:hover:bg-[#192A21]'
                                   }`}
                                 >
-                                  <span aria-hidden="true">{chip.emoji}</span>
-                                  <span>{isEn ? chip.labelEn : chip.labelTh}</span>
+                                  <span className="shrink-0" aria-hidden="true">
+                                    {chip.emoji}
+                                  </span>
+                                  <span className="truncate">
+                                    {isEn ? chip.labelEn : chip.labelTh}
+                                  </span>
                                 </button>
                               );
                             })}
                           </div>
 
                           {activeReply && activeChipMeta && (
-                            <div className="rounded-xl bg-white/90 dark:bg-[#1A1512] border border-[#2F6B4F]/25 dark:border-[#7AC49D]/25 px-3 py-2.5 space-y-1 shadow-2xs transition-all">
+                            <div className="rounded-xl bg-white/90 dark:bg-[#1A1512] border border-[#2F6B4F]/25 dark:border-[#7AC49D]/25 px-3 py-2.5 space-y-1.5 shadow-2xs transition-all">
                               <div className="flex items-center justify-between gap-2">
-                                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#2F6B4F] dark:text-[#86CEA6] min-w-0 truncate">
-                                  <span aria-hidden="true">{activeChipMeta.emoji}</span>
-                                  <span className="truncate">
-                                    {isEn ? activeChipMeta.labelEn : activeChipMeta.labelTh}
-                                  </span>
-                                </span>
+                                <div className="flex items-center gap-1.5 min-w-0">
+                                  {activeReply.category ? (() => {
+                                    const catMeta = MINDFUL_CATEGORY_META[activeReply.category];
+                                    return (
+                                      <span
+                                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-semibold leading-tight shrink-0 ${catMeta.badgeClass}`}
+                                      >
+                                        <span aria-hidden="true">{catMeta.emoji}</span>
+                                        <span>{isEn ? catMeta.labelEn : catMeta.labelTh}</span>
+                                      </span>
+                                    );
+                                  })() : (
+                                    <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#2F6B4F] dark:text-[#86CEA6] min-w-0 truncate">
+                                      <span aria-hidden="true">{activeChipMeta.emoji}</span>
+                                      <span className="truncate">
+                                        {isEn ? activeChipMeta.labelEn : activeChipMeta.labelTh}
+                                      </span>
+                                    </span>
+                                  )}
+                                </div>
                                 <div className="flex items-center gap-1 shrink-0">
                                   {activeChipMeta.cyclable && (
                                     <button
@@ -2769,6 +3414,10 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                                           ? isEn
                                             ? 'Shuffle another menu'
                                             : 'สุ่มเมนูอื่น'
+                                          : activeChipMeta.id === 'weekend_rest_idea'
+                                          ? isEn
+                                            ? 'Another weekend idea'
+                                            : 'สุ่มไอเดียอื่น'
                                           : isEn
                                           ? 'Get another answer'
                                           : 'ขอคำตอบใหม่'
@@ -2781,6 +3430,10 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                                           ? isEn
                                             ? 'Another menu'
                                             : 'สุ่มเมนูอื่น'
+                                          : activeChipMeta.id === 'weekend_rest_idea'
+                                          ? isEn
+                                            ? 'Another idea'
+                                            : 'สุ่มไอเดียอื่น'
                                           : isEn
                                           ? 'New reply'
                                           : 'ขอคำตอบใหม่'}
@@ -2803,6 +3456,111 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                               <p className="text-[11px] sm:text-xs text-[#6B5442] dark:text-[#CFC0B2] leading-relaxed break-words">
                                 {activeReply.secondary}
                               </p>
+
+                              {(activeChipMeta.id === 'weekly' ||
+                                activeChipMeta.id === 'weekend_gratitude') && (
+                                <div className="pt-1.5 space-y-2 border-t border-[#E5D4C1]/60 dark:border-white/10">
+                                  <div className="space-y-1">
+                                    <div className="text-[11px] font-semibold text-emerald-800 dark:text-emerald-300 flex items-center gap-1">
+                                      <span aria-hidden="true">🙏</span>
+                                      <span>
+                                        {isEn
+                                          ? 'Gratitude Highlights This Week'
+                                          : 'เรื่องที่ขอบคุณในสัปดาห์นี้'}
+                                      </span>
+                                    </div>
+                                    {activeReply.weeklyGratitudeHighlights &&
+                                    activeReply.weeklyGratitudeHighlights.length > 0 ? (
+                                      <ul className="space-y-1 pl-1">
+                                        {activeReply.weeklyGratitudeHighlights.map((item, idx) => (
+                                          <li
+                                            key={idx}
+                                            className="text-[11px] sm:text-xs text-[#4A3525] dark:text-[#E7DDD3] leading-snug flex items-start gap-1.5"
+                                          >
+                                            <span
+                                              className="text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5"
+                                              aria-hidden="true"
+                                            >
+                                              •
+                                            </span>
+                                            <span className="break-words">{item}</span>
+                                          </li>
+                                        ))}
+                                      </ul>
+                                    ) : (
+                                      <p className="text-[11px] text-[#7A6452] dark:text-[#B8A798] leading-relaxed">
+                                        {isEn
+                                          ? 'No #Gratitude or bedtime notes logged this week yet — tap "Bedtime Gratitude" at night to collect warm moments here.'
+                                          : 'สัปดาห์นี้ยังไม่มีบันทึก #ขอบคุณ หรือบันทึกก่อนนอน ลองแวะจดเรื่องดีๆ ก่อนนอนไว้เก็บเป็นพลังใจสัปดาห์หน้ากันนะ'}
+                                      </p>
+                                    )}
+                                  </div>
+
+                                  {activeReply.nextWeekAffirmation && (
+                                    <div className="rounded-lg bg-amber-50/80 dark:bg-amber-500/10 border border-amber-400/30 px-2.5 py-2 space-y-0.5">
+                                      <div className="text-[10px] font-semibold text-amber-800 dark:text-amber-300 flex items-center gap-1">
+                                        <span aria-hidden="true">✨</span>
+                                        <span>
+                                          {isEn
+                                            ? 'Affirmation for Next Week'
+                                            : 'Affirmation สำหรับสัปดาห์หน้า'}
+                                        </span>
+                                      </div>
+                                      <p className="text-[11px] sm:text-xs font-medium text-[#4A3525] dark:text-[#F4ECE4] leading-snug break-words">
+                                        {activeReply.nextWeekAffirmation}
+                                      </p>
+                                    </div>
+                                  )}
+                                </div>
+                              )}
+
+                              {activeReply.gratitudePromptText && (
+                                <div className="pt-1">
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.preventDefault();
+                                      e.stopPropagation();
+                                      handleOpenGratitudeComposer(
+                                        activeReply.gratitudePromptText || activeReply.primary
+                                      );
+                                    }}
+                                    className="min-h-[32px] px-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-500/35 text-emerald-800 dark:text-emerald-200 hover:bg-emerald-100/80 dark:hover:bg-emerald-900/50 text-[11px] sm:text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors active:scale-[0.98]"
+                                  >
+                                    <PenLine className="w-3.5 h-3.5 shrink-0" />
+                                    <span>
+                                      {isEn ? 'Save to Diary (#Gratitude)' : 'จดเก็บไว้ (#ขอบคุณ)'}
+                                    </span>
+                                  </button>
+                                </div>
+                              )}
+
+                              {activeChipMeta.id === 'morning_tarot' && (
+                                <div className="pt-1">
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.preventDefault();
+                                      e.stopPropagation();
+                                      setMorningTab('tarot');
+                                      setOpenQuickPanel('global-tarot');
+                                    }}
+                                    className="min-h-[32px] px-3 rounded-xl bg-purple-50 dark:bg-purple-950/40 border border-purple-400/35 text-purple-800 dark:text-purple-200 hover:bg-purple-100/80 dark:hover:bg-purple-900/50 text-[11px] sm:text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors active:scale-[0.98]"
+                                  >
+                                    <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                                    <span>
+                                      {todayLog.tarotDraw
+                                        ? isEn
+                                          ? "View today's card"
+                                          : 'ดูไพ่ประจำวันนี้'
+                                        : isEn
+                                        ? 'Open Daily Tarot'
+                                        : 'เปิดไพ่รับวันใหม่'}
+                                    </span>
+                                  </button>
+                                </div>
+                              )}
+
                               {activeChipMeta.id === 'midday_breathe' && onOpenFocusTimer && (
                                 <div className="pt-1">
                                   <button
@@ -2825,22 +3583,120 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                                   </button>
                                 </div>
                               )}
+
+                              {activeChipMeta.id === 'midday_focus_10' && onOpenFocusTimer && (
+                                <div className="pt-1">
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.preventDefault();
+                                      e.stopPropagation();
+                                      onOpenFocusTimer({
+                                        durationMinutes: 10,
+                                        mode: 'countdown',
+                                      });
+                                    }}
+                                    className="min-h-[32px] px-3 rounded-xl bg-[#EAF4EE] dark:bg-[#193024] border border-[#2F6B4F]/30 dark:border-[#7AC49D]/30 text-[#23543D] dark:text-[#98D9B6] hover:bg-[#DEF0E5] dark:hover:bg-[#1F3A2C] text-[11px] sm:text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors active:scale-[0.98]"
+                                  >
+                                    <Clock className="w-3.5 h-3.5 shrink-0" />
+                                    <span>
+                                      {isEn ? 'Start 10-min Focus Timer' : 'เปิด Focus Timer 10 นาที'}
+                                    </span>
+                                    <span className="font-mono-num text-[10px] opacity-80">
+                                      10:00
+                                    </span>
+                                  </button>
+                                </div>
+                              )}
+
+                              {activeChipMeta.id === 'midday_idea' && (
+                                <div className="pt-1">
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.preventDefault();
+                                      e.stopPropagation();
+                                      setMiddayMode('idea');
+                                      setOpenQuickPanel('midday-idea');
+                                    }}
+                                    className="min-h-[32px] px-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-400/35 text-amber-800 dark:text-amber-200 hover:bg-amber-100/80 dark:hover:bg-amber-900/50 text-[11px] sm:text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors active:scale-[0.98]"
+                                  >
+                                    <Lightbulb className="w-3.5 h-3.5 shrink-0" />
+                                    <span>{isEn ? 'Open Idea Box' : 'เปิดช่องจดไอเดีย'}</span>
+                                  </button>
+                                </div>
+                              )}
+
+                              {activeChipMeta.id === 'evening_shopping' && (
+                                <div className="pt-1">
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.preventDefault();
+                                      e.stopPropagation();
+                                      setOpenQuickPanel('evening-shopping');
+                                    }}
+                                    className="min-h-[32px] px-3 rounded-xl bg-[#EAF4EE] dark:bg-[#193024] border border-[#2F6B4F]/30 dark:border-[#7AC49D]/30 text-[#23543D] dark:text-[#98D9B6] hover:bg-[#DEF0E5] dark:hover:bg-[#1F3A2C] text-[11px] sm:text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors active:scale-[0.98]"
+                                  >
+                                    <ShoppingBag className="w-3.5 h-3.5 shrink-0" />
+                                    <span>
+                                      {isEn ? 'Add to Shopping List' : 'เพิ่มลงรายการซื้อของ'}
+                                    </span>
+                                  </button>
+                                </div>
+                              )}
+
+                              {activeChipMeta.id === 'evening_cat' && onVisitCatHouse && (
+                                <div className="pt-1">
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.preventDefault();
+                                      e.stopPropagation();
+                                      onVisitCatHouse();
+                                    }}
+                                    className="min-h-[32px] px-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-400/35 text-rose-800 dark:text-rose-200 hover:bg-rose-100/80 dark:hover:bg-rose-900/50 text-[11px] sm:text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors active:scale-[0.98]"
+                                  >
+                                    <Heart className="w-3.5 h-3.5 shrink-0" />
+                                    <span>{isEn ? 'Visit Cat House' : 'ไปห้องน้องแมว'}</span>
+                                  </button>
+                                </div>
+                              )}
                             </div>
                           )}
                         </div>
                       );
                     })()}
 
-                    {/* Inline Quick Story Note Composer (toggled by "จดเรื่องราวช่วงนี้ →") */}
+                    {/* Inline Quick Story / Gratitude Note Composer */}
                     {periodStoryOpen && (
                       <div className="mt-3 pt-2.5 border-t border-[#E5D4C1]/70 dark:border-white/10 space-y-2">
+                        {periodStoryGratitudePrompt && (
+                          <div className="rounded-xl bg-emerald-50/85 dark:bg-emerald-950/40 border border-emerald-500/25 px-3 py-2 space-y-0.5">
+                            <div className="text-[10px] sm:text-[11px] font-semibold text-emerald-800 dark:text-emerald-300 flex items-center gap-1">
+                              <span aria-hidden="true">🙏</span>
+                              <span>
+                                {isEn
+                                  ? 'Gratitude Note · Auto-tagged #Gratitude'
+                                  : 'บันทึกขอบคุณ · ติดแท็ก #ขอบคุณ อัตโนมัติ'}
+                              </span>
+                            </div>
+                            <p className="text-[11px] text-[#4A3525] dark:text-[#E5DDD4] leading-snug break-words">
+                              {periodStoryGratitudePrompt}
+                            </p>
+                          </div>
+                        )}
                         <textarea
                           ref={periodStoryInputRef}
                           rows={2}
                           value={periodStoryDraft}
                           onChange={(e) => setPeriodStoryDraft(e.target.value)}
                           placeholder={
-                            effectivePeriodMoodScore && effectivePeriodMoodScore <= 2
+                            periodStoryGratitudePrompt
+                              ? isEn
+                                ? 'Write one thing you feel grateful for tonight...'
+                                : 'พิมพ์เรื่องเล็กๆ ที่อยากขอบคุณวันนี้เก็บไว้ได้เลยนะคะ...'
+                              : effectivePeriodMoodScore && effectivePeriodMoodScore <= 2
                               ? isEn
                                 ? 'Let out whatever is on your mind right now...'
                                 : 'มีเรื่องอะไรที่ทำให้เหนื่อยหรือกังวล ลองพิมพ์ระบายสั้นๆ ตรงนี้ได้เลยนะคะ...'
@@ -2869,7 +3725,10 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                           <div className="flex items-center gap-1.5">
                             <button
                               type="button"
-                              onClick={() => setPeriodStoryOpen(false)}
+                              onClick={() => {
+                                setPeriodStoryOpen(false);
+                                setPeriodStoryGratitudePrompt(null);
+                              }}
                               className="min-h-[34px] px-3 rounded-xl text-xs font-medium text-[#7A5E48] dark:text-[#C8B7A6] hover:bg-black/5 dark:hover:bg-white/10 transition-colors whitespace-nowrap"
                             >
                               {isEn ? 'Cancel' : 'ยกเลิก'}
@@ -2880,7 +3739,13 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                               disabled={!periodStoryDraft.trim()}
                               className="min-h-[34px] px-3.5 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] disabled:opacity-45 text-white text-xs font-semibold transition-colors whitespace-nowrap"
                             >
-                              {isEn ? 'Save note' : 'บันทึกเรื่องราว'}
+                              {periodStoryGratitudePrompt
+                                ? isEn
+                                  ? 'Save (#Gratitude)'
+                                  : 'จดเก็บไว้ (#ขอบคุณ)'
+                                : isEn
+                                ? 'Save note'
+                                : 'บันทึกเรื่องราว'}
                             </button>
                           </div>
                         </div>

@@ -59,6 +59,21 @@ export async function configureNativeStatusBar(theme: 'light' | 'dark' = 'light'
   }
 }
 
+export function resolveEffectiveTheme(theme?: string): 'light' | 'dark' {
+  if (theme === 'dark') return 'dark';
+  if (theme === 'system') {
+    if (
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-color-scheme: dark)').matches
+    ) {
+      return 'dark';
+    }
+    return 'light';
+  }
+  return 'light';
+}
+
 export function initNativeStatusBarOnLaunch(): void {
   if (!isCapacitorNativeApp()) return;
   applyNativePlatformClasses();
@@ -69,9 +84,7 @@ export function initNativeStatusBarOnLaunch(): void {
     const raw = localStorage.getItem('calm-bujo-cat-state-v1');
     if (raw) {
       const parsed = JSON.parse(raw) as { theme?: string };
-      if (parsed?.theme === 'dark') {
-        initialTheme = 'dark';
-      }
+      initialTheme = resolveEffectiveTheme(parsed?.theme);
     }
   } catch {
     // ignore storage read errors

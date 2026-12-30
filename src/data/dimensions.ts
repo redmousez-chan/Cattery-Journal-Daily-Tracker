@@ -1385,6 +1385,7 @@ export const TAG_EN_LABELS: Record<string, string> = {
   'ติดตามต่อ': 'Follow-up',
   'แผนสัปดาห์': 'Weekly Plan',
   'บันทึกก่อนนอน': 'Bedtime Note',
+  'ขอบคุณ': 'Gratitude',
   'สุดสัปดาห์': 'Weekend',
   'ทั่วไป': 'General',
 };
@@ -3891,7 +3892,7 @@ export function getThaiFullDate(date: Date = new Date(), lang: AppLanguage = 'th
  */
 export function createEmptyAppState(options?: {
   language?: AppLanguage;
-  theme?: 'light' | 'dark';
+  theme?: 'light' | 'dark' | 'system';
   accentTheme?: AccentTheme;
   hasSeenTutorial?: boolean;
 }): AppState {

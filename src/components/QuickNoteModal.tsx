@@ -35,11 +35,15 @@ import {
 } from '../utils/imageAttachment';
 import { addDaysYmd, getWeekdayOfYmd } from '../utils/recurrence';
 import {
+  MAX_ARTICLE_INLINE_IMAGES,
+  countInlineImagesInHtml,
+  hasRichHtmlContent,
   plainTextToRichHtml,
   sanitizeRichTextHtml,
   stripHtmlToPlainText,
 } from '../utils/richTextHtml';
 import {
+  DEFAULT_RICH_FORMAT_STATE,
   RichArticleEditor,
   RichFormattingToolbar,
   type RichArticleEditorImperative,
@@ -122,13 +126,7 @@ export const QuickNoteModal: React.FC<QuickNoteModalProps> = ({
   const [editorSeedHtml, setEditorSeedHtml] = useState('');
   const [isArticleFullScreen, setIsArticleFullScreen] = useState(initialType === 'article');
   const [showArticleMeta, setShowArticleMeta] = useState(false);
-  const [richFormats, setRichFormats] = useState<RichFormatState>({
-    heading: false,
-    bold: false,
-    italic: false,
-    underline: false,
-    bulletList: false,
-  });
+  const [richFormats, setRichFormats] = useState<RichFormatState>(DEFAULT_RICH_FORMAT_STATE);
   const [folder, setFolder] = useState(initialFolder || folders[0] || 'หน้าหลัก');
   const [mealPeriod, setMealPeriod] = useState<MealPeriodId>('lunch');
   const [selectedTags, setSelectedTags] = useState<string[]>(initialTag ? [initialTag] : []);
@@ -181,13 +179,7 @@ export const QuickNoteModal: React.FC<QuickNoteModalProps> = ({
       setEditorSeedHtml(seedHtml);
       setIsArticleFullScreen(initialType === 'article');
       setShowArticleMeta(false);
-      setRichFormats({
-        heading: false,
-        bold: false,
-        italic: false,
-        underline: false,
-        bulletList: false,
-      });
+      setRichFormats(DEFAULT_RICH_FORMAT_STATE);
       setExpenseAmount('');
       setImages([]);
       setNewTagInput('');
@@ -354,7 +346,8 @@ export const QuickNoteModal: React.FC<QuickNoteModalProps> = ({
       );
       const plainBody = stripHtmlToPlainText(sanitizedHtml);
       const trimmedTitle = articleTitle.trim();
-      if (!trimmedTitle && !plainBody && images.length === 0) return;
+      const hasBodyContent = hasRichHtmlContent(sanitizedHtml);
+      if (!trimmedTitle && !hasBodyContent && images.length === 0) return;
 
       isSavingRef.current = true;
       const fallbackPlain =
@@ -497,9 +490,10 @@ export const QuickNoteModal: React.FC<QuickNoteModalProps> = ({
     }
   };
 
+  const inlineImageCount = countInlineImagesInHtml(articleHtml);
   const canSaveArticle =
     articleTitle.trim().length > 0 ||
-    stripHtmlToPlainText(articleHtml).length > 0 ||
+    hasRichHtmlContent(articleHtml) ||
     images.length > 0;
 
   if (type === 'article' && isArticleFullScreen) {
@@ -779,38 +773,63 @@ export const QuickNoteModal: React.FC<QuickNoteModalProps> = ({
             </div>
           </div>
 
-          {/* Sticky Compact Formatting Toolbar (H, B, I, U, •) + Photo Attach */}
+          {/* Sticky Compact Formatting Toolbar (H, B, I, U, •, A, Highlighter) + Photo Attach */}
           <footer className="shrink-0 w-full border-t border-black/8 dark:border-white/10 bg-white/95 dark:bg-[#17211C]/95 backdrop-blur-sm pb-safe">
             <div className="max-w-2xl mx-auto px-3 sm:px-6 py-2 flex items-center justify-between gap-2">
               <RichFormattingToolbar
                 formats={richFormats}
                 onCommand={(cmd) => richEditorRef.current?.applyCommand(cmd)}
+                onTextColor={(id) => richEditorRef.current?.applyTextColor(id)}
+                onHighlightColor={(id) => richEditorRef.current?.applyHighlightColor(id)}
                 isEn={isEn}
+                className="flex-1 min-w-0"
               />
 
               <label
-                title={isEn ? 'Attach photos' : 'แนบรูปภาพ'}
-                className="min-w-[40px] min-h-[38px] px-3 rounded-xl border border-black/10 dark:border-white/12 bg-[#FAF8F4] dark:bg-white/5 text-[#324039] dark:text-[#D5DFD9] hover:border-[#2F6B4F] inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors text-xs font-medium shrink-0"
+                onMouseDown={(e) => e.preventDefault()}
+                title={
+                  isEn
+                    ? 'Insert photo at cursor (tap inserted photo to draw/annotate)'
+                    : 'แทรกรูปตรงเคอร์เซอร์ (แตะที่รูปเพื่อวาดหรือพิมพ์ข้อความทับได้)'
+                }
+                className={`min-w-[40px] min-h-[38px] px-3 rounded-xl border border-black/10 dark:border-white/12 bg-[#FAF8F4] dark:bg-white/5 text-[#324039] dark:text-[#D5DFD9] hover:border-[#2F6B4F] inline-flex items-center justify-center gap-1.5 transition-colors text-xs font-medium shrink-0 ${
+                  inlineImageCount >= MAX_ARTICLE_INLINE_IMAGES
+                    ? 'opacity-45 cursor-not-allowed'
+                    : 'cursor-pointer'
+                }`}
               >
                 <ImagePlus className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
-                {images.length > 0 && (
-                  <span className="font-mono-num text-[11px]">{images.length}/4</span>
+                {inlineImageCount > 0 && (
+                  <span className="font-mono-num text-[11px]">
+                    {inlineImageCount}/{MAX_ARTICLE_INLINE_IMAGES}
+                  </span>
                 )}
                 <input
                   type="file"
                   accept="image/*"
                   multiple
+                  disabled={inlineImageCount >= MAX_ARTICLE_INLINE_IMAGES}
                   className="hidden"
                   onChange={async (e) => {
                     if (!e.target.files) return;
+                    const remaining = Math.max(
+                      0,
+                      MAX_ARTICLE_INLINE_IMAGES - inlineImageCount
+                    );
+                    if (remaining === 0) {
+                      e.target.value = '';
+                      return;
+                    }
                     const imgs = await compressImageFiles(
                       e.target.files,
-                      4,
+                      remaining,
                       BUJO_IMAGE_MAX_WIDTH,
                       BUJO_IMAGE_QUALITY,
                       language
                     );
-                    setImages((prev) => [...prev, ...imgs].slice(0, 4));
+                    if (imgs.length > 0) {
+                      richEditorRef.current?.insertInlineImages(imgs);
+                    }
                     e.target.value = '';
                   }}
                 />
@@ -1055,10 +1074,23 @@ export const QuickNoteModal: React.FC<QuickNoteModalProps> = ({
             </button>
           )}
 
-          <label className="min-h-[34px] px-2.5 rounded-xl border border-black/10 dark:border-white/15 bg-[#FAF8F4] dark:bg-white/5 text-[#324039] dark:text-[#C5D1CA] text-xs font-medium whitespace-nowrap shrink-0 inline-flex items-center gap-1 cursor-pointer hover:border-[#2F6B4F] transition-colors">
+          <label
+            onMouseDown={(e) => {
+              if (type === 'article') e.preventDefault();
+            }}
+            className="min-h-[34px] px-2.5 rounded-xl border border-black/10 dark:border-white/15 bg-[#FAF8F4] dark:bg-white/5 text-[#324039] dark:text-[#C5D1CA] text-xs font-medium whitespace-nowrap shrink-0 inline-flex items-center gap-1 cursor-pointer hover:border-[#2F6B4F] transition-colors"
+          >
             <ImagePlus className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
             <span>
-              {isEn
+              {type === 'article'
+                ? isEn
+                  ? inlineImageCount > 0
+                    ? `Photos (${inlineImageCount}/${MAX_ARTICLE_INLINE_IMAGES})`
+                    : 'Insert Photo'
+                  : inlineImageCount > 0
+                  ? `แทรกรูป (${inlineImageCount}/${MAX_ARTICLE_INLINE_IMAGES})`
+                  : 'แทรกรูป'
+                : isEn
                 ? images.length > 0
                   ? `Photos (${images.length}/4)`
                   : 'Photo'
@@ -1073,6 +1105,26 @@ export const QuickNoteModal: React.FC<QuickNoteModalProps> = ({
               className="hidden"
               onChange={async (e) => {
                 if (!e.target.files) return;
+                if (type === 'article') {
+                  const remaining = Math.max(
+                    0,
+                    MAX_ARTICLE_INLINE_IMAGES - inlineImageCount
+                  );
+                  if (remaining > 0) {
+                    const imgs = await compressImageFiles(
+                      e.target.files,
+                      remaining,
+                      BUJO_IMAGE_MAX_WIDTH,
+                      BUJO_IMAGE_QUALITY,
+                      language
+                    );
+                    if (imgs.length > 0) {
+                      richEditorRef.current?.insertInlineImages(imgs);
+                    }
+                  }
+                  e.target.value = '';
+                  return;
+                }
                 const imgs = await compressImageFiles(
                   e.target.files,
                   4,

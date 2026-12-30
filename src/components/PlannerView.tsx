@@ -43,7 +43,10 @@ import { PlannerMoodWorkspace } from './PlannerMoodWorkspace';
 import { DailyDiaryView } from './DailyDiaryView';
 import { AppointmentsView } from './AppointmentsView';
 import { SubEmotionPicker } from './SubEmotionPicker';
-import { getArticleDisplaySummary } from '../utils/richTextHtml';
+import {
+  getArticleDisplaySummary,
+  getEntryPreviewImages,
+} from '../utils/richTextHtml';
 import { UnifiedSwipeCard } from './UnifiedSwipeCard';
 import { MinimalPlannerBoard } from './MinimalPlannerBoard';
 import { PageTipBanner } from './PageTipBanner';
@@ -3946,6 +3949,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                               ? MEAL_PERIOD_OPTIONS.find((m) => m.id === detectedMeal)
                               : undefined;
                             const articleSummary = getArticleDisplaySummary(entry);
+                            const entryPreviewImages = getEntryPreviewImages(entry);
 
                             return (
                               <LongPressCard
@@ -3974,6 +3978,15 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                                             {articleSummary.previewText}
                                           </p>
                                         )}
+                                        {!articleSummary.title &&
+                                          !articleSummary.previewText &&
+                                          entryPreviewImages.length > 0 && (
+                                            <div className="text-xs font-medium text-[#5E6B63] dark:text-[#98A69D]">
+                                              {isEn
+                                                ? `Photo article (${entryPreviewImages.length})`
+                                                : `บันทึกภาพ (${entryPreviewImages.length} รูป)`}
+                                            </div>
+                                          )}
                                         <span className="inline-block text-[11px] font-semibold text-[#2F6B4F] dark:text-[#7AC49D]">
                                           {isEn ? 'Read full article →' : 'แตะเพื่ออ่านบทความเต็ม →'}
                                         </span>
@@ -4022,18 +4035,24 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                                   </div>
                                 </div>
 
-                                {entry.images && entry.images.length > 0 && (
+                                {entryPreviewImages.length > 0 && (
                                   <div className="flex flex-wrap gap-2">
-                                    {entry.images.map((src, idx) => (
+                                    {entryPreviewImages.map((src, idx) => (
                                       <button
                                         key={idx}
                                         type="button"
-                                        onClick={() => setPreviewImage(src)}
-                                        className="w-16 h-16 rounded-xl overflow-hidden border border-black/10 dark:border-white/15"
+                                        onClick={() => {
+                                          if (articleSummary.isArticle) {
+                                            setReadingArticle(entry);
+                                          } else {
+                                            setPreviewImage(src);
+                                          }
+                                        }}
+                                        className="w-16 h-16 rounded-xl overflow-hidden border border-black/10 dark:border-white/15 bg-[#FAF8F4] dark:bg-white/5 shrink-0"
                                       >
                                         <img
                                           src={src}
-                                          alt={isEn ? `Attachment ${idx + 1}` : `รูปแนบ ${idx + 1}`}
+                                          alt={isEn ? `Photo ${idx + 1}` : `รูปประกอบ ${idx + 1}`}
                                           className="w-full h-full object-cover"
                                         />
                                       </button>

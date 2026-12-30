@@ -42,7 +42,10 @@ import {
 } from '../data/dimensions';
 import { getLogicalTodayKey } from '../utils/logicalDate';
 import { getDailyJournalNotes } from '../utils/journalMetrics';
-import { getArticleDisplaySummary } from '../utils/richTextHtml';
+import {
+  getArticleDisplaySummary,
+  getEntryPreviewImages,
+} from '../utils/richTextHtml';
 import { ArticleReaderModal } from './ArticleReaderModal';
 import { SATURDAY_SISTER_CARDS } from '../data/tarotDeckData';
 import {
@@ -1565,7 +1568,7 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
       existingWidths?: Record<number, PhotoSize>;
     }[] = [];
     sortedEntriesByTime.forEach((entry) => {
-      (entry.images || []).forEach((src, imgIdx) => {
+      getEntryPreviewImages(entry).forEach((src, imgIdx) => {
         list.push({
           entryId: entry.id,
           imgIdx,
@@ -1767,7 +1770,7 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
       existingWidths?: Record<number, PhotoSize>;
     }[] = [];
     targetSortedEntriesByTime.forEach((entry) => {
-      (entry.images || []).forEach((src, imgIdx) => {
+      getEntryPreviewImages(entry).forEach((src, imgIdx) => {
         targetDayPhotos.push({
           entryId: entry.id,
           imgIdx,
@@ -2001,8 +2004,9 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
       const textMaxW = containerW - (timeLabel ? 160 : 88);
       const lines = splitWrappedLines(mCtx, entry.content, textMaxW, 4);
       let blockH = Math.max(46, lines.length * 30 + 20);
-      if (included.photos && entry.images && entry.images.length > 0) {
-        entry.images.forEach((_, imgIdx) => {
+      const previewImgs = included.photos ? getEntryPreviewImages(entry) : [];
+      if (previewImgs.length > 0) {
+        previewImgs.forEach((_, imgIdx) => {
           const loaded = photoLookup.get(`${entry.id}::${imgIdx}`);
           if (loaded) {
             const { drawH } = computePhotoDrawRect(loaded.img, loaded.size, containerW - 44);
@@ -2933,8 +2937,9 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
 
         ny += textBlockH;
 
-        if (included.photos && entry.images && entry.images.length > 0) {
-          entry.images.forEach((_, imgIdx) => {
+        const canvasPreviewImgs = included.photos ? getEntryPreviewImages(entry) : [];
+        if (canvasPreviewImgs.length > 0) {
+          canvasPreviewImgs.forEach((_, imgIdx) => {
             const loaded = photoLookup.get(`${entry.id}::${imgIdx}`);
             if (!loaded) return;
             const rect = computePhotoDrawRect(loaded.img, loaded.size, cardW - 54);
@@ -4401,7 +4406,7 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
           ? '★'
           : '•';
       const timeStr = getEntryTimeLabel(entry);
-      const entryImages = included.photos ? entry.images || [] : [];
+      const entryImages = included.photos ? getEntryPreviewImages(entry) : [];
 
       return (
         <div
@@ -4553,13 +4558,23 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
                         <img
                           src={src}
                           alt={entry.content || 'Journal photo'}
-                          onClick={() => onPreviewImage?.(src)}
+                          onClick={(e) => {
+                            if (onPreviewImage) {
+                              e.stopPropagation();
+                              e.preventDefault();
+                              onPreviewImage(src);
+                            }
+                          }}
                           className="w-auto max-w-full h-auto max-h-[420px] mx-auto object-contain cursor-pointer"
                         />
                         {onPreviewImage && (
                           <button
                             type="button"
-                            onClick={() => onPreviewImage(src)}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              e.preventDefault();
+                              onPreviewImage(src);
+                            }}
                             aria-label={isEn ? 'View full image' : 'ดูภาพขนาดเต็ม'}
                             className="absolute top-2 right-2 w-8 h-8 rounded-lg bg-black/55 text-white flex items-center justify-center opacity-85 hover:opacity-100"
                           >
@@ -4575,7 +4590,13 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
                         ) : (
                           <span />
                         )}
-                        <div className="inline-flex items-center gap-1 bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 rounded-lg p-0.5">
+                        <div
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            e.preventDefault();
+                          }}
+                          className="inline-flex items-center gap-1 bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 rounded-lg p-0.5"
+                        >
                           {(
                             [
                               { id: 'sm' as PhotoSize, label: isEn ? 'S' : 'เล็ก' },
@@ -4586,9 +4607,11 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
                             <button
                               key={sz.id}
                               type="button"
-                              onClick={() =>
-                                handleResizePhoto(entry.id, imgIdx, sz.id, entry.imageWidths)
-                              }
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                e.preventDefault();
+                                handleResizePhoto(entry.id, imgIdx, sz.id, entry.imageWidths);
+                              }}
                               className={`px-2 py-0.5 rounded-md text-[10px] font-semibold transition-colors ${
                                 size === sz.id
                                   ? 'bg-[#2F6B4F] text-white'
@@ -4865,13 +4888,23 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
                     <img
                       src={photo.src}
                       alt={photo.caption || 'Journal photo'}
-                      onClick={() => onPreviewImage?.(photo.src)}
+                      onClick={(e) => {
+                        if (onPreviewImage) {
+                          e.stopPropagation();
+                          e.preventDefault();
+                          onPreviewImage(photo.src);
+                        }
+                      }}
                       className="w-auto max-w-full h-auto max-h-[420px] mx-auto object-contain rounded-lg cursor-pointer"
                     />
                     {onPreviewImage && (
                       <button
                         type="button"
-                        onClick={() => onPreviewImage(photo.src)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          e.preventDefault();
+                          onPreviewImage(photo.src);
+                        }}
                         aria-label={isEn ? 'View full image' : 'ดูภาพขนาดเต็ม'}
                         className="absolute top-2 right-2 w-8 h-8 rounded-lg bg-black/55 text-white flex items-center justify-center opacity-85 hover:opacity-100"
                       >
@@ -4883,7 +4916,13 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
                     <figcaption className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] truncate max-w-[65%]">
                       {photo.caption || (isPolaroidTorn ? `#MEMORY · ${selectedDate}` : '')}
                     </figcaption>
-                    <div className="inline-flex items-center gap-1 bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 rounded-lg p-0.5">
+                    <div
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        e.preventDefault();
+                      }}
+                      className="inline-flex items-center gap-1 bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 rounded-lg p-0.5"
+                    >
                       {(
                         [
                           { id: 'sm' as PhotoSize, label: isEn ? 'S' : 'เล็ก' },
@@ -4894,14 +4933,16 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
                         <button
                           key={sz.id}
                           type="button"
-                          onClick={() =>
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            e.preventDefault();
                             handleResizePhoto(
                               photo.entryId,
                               photo.imgIdx,
                               sz.id,
                               photo.existingWidths
-                            )
-                          }
+                            );
+                          }}
                           className={`px-2 py-0.5 rounded-md text-[10px] font-semibold transition-colors ${
                             photo.size === sz.id
                               ? 'bg-[#2F6B4F] text-white'

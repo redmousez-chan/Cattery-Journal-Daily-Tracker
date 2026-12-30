@@ -143,6 +143,13 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
             <RichArticleContent
               html={entry.contentHtml}
               fallbackText={summary.previewText || entry.content}
+              onImageClick={(src) => {
+                if (onPreviewImage) {
+                  onPreviewImage(src);
+                } else {
+                  setLightboxSrc(src);
+                }
+              }}
             />
           </div>
 

@@ -56,7 +56,11 @@ import {
 } from '../utils/shoppingMatcher';
 import { EntryEditModal } from './EntryEditModal';
 import { RichArticleContent } from './RichArticleContent';
-import { getArticleDisplaySummary, isRichArticleEntry } from '../utils/richTextHtml';
+import {
+  getArticleDisplaySummary,
+  getEntryPreviewImages,
+  isRichArticleEntry,
+} from '../utils/richTextHtml';
 import type { PageTipId } from '../utils/pageTips';
 import type {
   AppLanguage,
@@ -4022,8 +4026,9 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
             const cardNote = articleSummary.isArticle
               ? articleSummary.previewText
               : fallbackSplit.note;
-            const coverPhoto = entry.images && entry.images.length > 0 ? entry.images[0] : null;
-            const photoCount = entry.images?.length || 0;
+            const entryPreviewImages = getEntryPreviewImages(entry);
+            const coverPhoto = entryPreviewImages.length > 0 ? entryPreviewImages[0] : null;
+            const photoCount = entryPreviewImages.length;
             const externalCoverUrl = !coverPhoto
               ? getEntryExternalCoverUrl(entry, entryFields)
               : null;
@@ -4214,7 +4219,8 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
             const rowNote = articleSummary.isArticle
               ? articleSummary.previewText
               : fallbackSplit.note;
-            const uploadedThumb = entry.images && entry.images.length > 0 ? entry.images[0] : null;
+            const rowPreviewImages = getEntryPreviewImages(entry);
+            const uploadedThumb = rowPreviewImages.length > 0 ? rowPreviewImages[0] : null;
             const externalThumb = !uploadedThumb
               ? getEntryExternalCoverUrl(entry, entryFields)
               : null;

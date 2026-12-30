@@ -103,7 +103,10 @@ import { CatLivingRoom } from './CatLivingRoom';
 import { CatHouseRulesPanel } from './CatHouseRulesGuide';
 import { UnifiedCatAvatar } from './UnifiedCatAvatar';
 import { ArticleReaderModal } from './ArticleReaderModal';
-import { getArticleDisplaySummary } from '../utils/richTextHtml';
+import {
+  getArticleDisplaySummary,
+  getEntryPreviewImages,
+} from '../utils/richTextHtml';
 import {
   resolveCatDisplayProfile,
   resolveFamilyGoalCatDisplayProfile,
@@ -2334,6 +2337,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       };
                       const cleanedContent = entry.content.trim();
                       const articleSummary = getArticleDisplaySummary(entry);
+                      const articleThumb = articleSummary.isArticle
+                        ? getEntryPreviewImages(entry)[0] || null
+                        : null;
 
                       return (
                         <button
@@ -2353,16 +2359,30 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                               {theme.emoji}
                             </span>
                             {articleSummary.isArticle ? (
-                              <div className="min-w-0 flex-1 space-y-0.5">
-                                {articleSummary.title && (
-                                  <div className="text-xs sm:text-[13px] font-bold text-[#1A2620] dark:text-white leading-snug line-clamp-1 break-words">
-                                    {articleSummary.title}
-                                  </div>
-                                )}
-                                {articleSummary.previewText && (
-                                  <p className="text-xs leading-relaxed text-[#5E6B63] dark:text-[#A4B3AA] line-clamp-2 break-words">
-                                    {articleSummary.previewText}
-                                  </p>
+                              <div className="min-w-0 flex-1 flex items-start justify-between gap-2">
+                                <div className="min-w-0 flex-1 space-y-0.5">
+                                  {articleSummary.title && (
+                                    <div className="text-xs sm:text-[13px] font-bold text-[#1A2620] dark:text-white leading-snug line-clamp-1 break-words">
+                                      {articleSummary.title}
+                                    </div>
+                                  )}
+                                  {articleSummary.previewText && (
+                                    <p className="text-xs leading-relaxed text-[#5E6B63] dark:text-[#A4B3AA] line-clamp-2 break-words">
+                                      {articleSummary.previewText}
+                                    </p>
+                                  )}
+                                  {!articleSummary.title && !articleSummary.previewText && articleThumb && (
+                                    <div className="text-xs font-medium text-[#5E6B63] dark:text-[#A4B3AA]">
+                                      {isEn ? 'Photo article' : 'บทความพร้อมรูปภาพ'}
+                                    </div>
+                                  )}
+                                </div>
+                                {articleThumb && (
+                                  <img
+                                    src={articleThumb}
+                                    alt=""
+                                    className="w-10 h-10 rounded-lg object-cover border border-black/10 dark:border-white/15 shrink-0"
+                                  />
                                 )}
                               </div>
                             ) : (

@@ -1,5 +1,326 @@
 import type { BuJoEntry } from '../types/journal';
 
+export type ArticleTextColorId =
+  | 'default'
+  | 'rose'
+  | 'terracotta'
+  | 'forest'
+  | 'blue'
+  | 'purple';
+
+export type ArticleHighlightColorId =
+  | 'none'
+  | 'yellow'
+  | 'green'
+  | 'blue'
+  | 'pink';
+
+export interface ArticleTextColorOption {
+  id: ArticleTextColorId;
+  labelTh: string;
+  labelEn: string;
+  hex: string; // Light mode text color ('' = default)
+  darkHex: string; // Dark mode text color ('' = default)
+  swatchHex: string;
+  readerClass: string;
+}
+
+export interface ArticleHighlightColorOption {
+  id: ArticleHighlightColorId;
+  labelTh: string;
+  labelEn: string;
+  hex: string; // Light mode pastel highlight ('' = none)
+  darkHex: string; // Dark mode soft highlight ('' = none)
+  swatchHex: string;
+  readerClass: string;
+}
+
+export const ARTICLE_TEXT_COLORS: ArticleTextColorOption[] = [
+  {
+    id: 'default',
+    labelTh: 'ค่าเริ่มต้น',
+    labelEn: 'Default',
+    hex: '',
+    darkHex: '',
+    swatchHex: '#1A2620',
+    readerClass: '',
+  },
+  {
+    id: 'rose',
+    labelTh: 'แดงตุ่น',
+    labelEn: 'Muted Rose',
+    hex: '#B44354',
+    darkHex: '#F08C9B',
+    swatchHex: '#B44354',
+    readerClass: 'text-[#B44354] dark:text-[#F08C9B]',
+  },
+  {
+    id: 'terracotta',
+    labelTh: 'ส้มอิฐ',
+    labelEn: 'Terracotta',
+    hex: '#C2632A',
+    darkHex: '#F2A679',
+    swatchHex: '#C2632A',
+    readerClass: 'text-[#C2632A] dark:text-[#F2A679]',
+  },
+  {
+    id: 'forest',
+    labelTh: 'เขียวป่า',
+    labelEn: 'Forest Green',
+    hex: '#2F6B4F',
+    darkHex: '#7AC49D',
+    swatchHex: '#2F6B4F',
+    readerClass: 'text-[#2F6B4F] dark:text-[#7AC49D]',
+  },
+  {
+    id: 'blue',
+    labelTh: 'น้ำเงิน',
+    labelEn: 'Ocean Blue',
+    hex: '#2C5FA8',
+    darkHex: '#86B8F5',
+    swatchHex: '#2C5FA8',
+    readerClass: 'text-[#2C5FA8] dark:text-[#86B8F5]',
+  },
+  {
+    id: 'purple',
+    labelTh: 'ม่วง',
+    labelEn: 'Plum Purple',
+    hex: '#6E499E',
+    darkHex: '#C8A6F5',
+    swatchHex: '#6E499E',
+    readerClass: 'text-[#6E499E] dark:text-[#C8A6F5]',
+  },
+];
+
+export const ARTICLE_HIGHLIGHT_COLORS: ArticleHighlightColorOption[] = [
+  {
+    id: 'none',
+    labelTh: 'ไม่ใส่สี',
+    labelEn: 'No Highlight',
+    hex: '',
+    darkHex: '',
+    swatchHex: 'transparent',
+    readerClass: '',
+  },
+  {
+    id: 'yellow',
+    labelTh: 'เหลือง',
+    labelEn: 'Pastel Yellow',
+    hex: '#FEF08A',
+    darkHex: '#524518',
+    swatchHex: '#FEF08A',
+    readerClass: 'bg-[#FEF08A]/85 dark:bg-[#524518]/90 px-0.5 rounded-[4px]',
+  },
+  {
+    id: 'green',
+    labelTh: 'เขียว',
+    labelEn: 'Pastel Green',
+    hex: '#BBF7D0',
+    darkHex: '#1C4532',
+    swatchHex: '#BBF7D0',
+    readerClass: 'bg-[#BBF7D0]/85 dark:bg-[#1C4532]/90 px-0.5 rounded-[4px]',
+  },
+  {
+    id: 'blue',
+    labelTh: 'ฟ้า',
+    labelEn: 'Pastel Blue',
+    hex: '#BAE6FD',
+    darkHex: '#183D54',
+    swatchHex: '#BAE6FD',
+    readerClass: 'bg-[#BAE6FD]/85 dark:bg-[#183D54]/90 px-0.5 rounded-[4px]',
+  },
+  {
+    id: 'pink',
+    labelTh: 'ชมพู',
+    labelEn: 'Pastel Pink',
+    hex: '#FBCFE8',
+    darkHex: '#52233C',
+    swatchHex: '#FBCFE8',
+    readerClass: 'bg-[#FBCFE8]/85 dark:bg-[#52233C]/90 px-0.5 rounded-[4px]',
+  },
+];
+
+const TEXT_COLOR_ID_SET = new Set<string>(ARTICLE_TEXT_COLORS.map((c) => c.id));
+const HIGHLIGHT_COLOR_ID_SET = new Set<string>(ARTICLE_HIGHLIGHT_COLORS.map((c) => c.id));
+
+function normalizeCssColorToHex(raw: string | null | undefined): string {
+  const s = (raw || '').trim().toLowerCase();
+  if (!s || s === 'transparent' || s === 'inherit' || s === 'initial' || s === 'none') {
+    return '';
+  }
+  if (/^#[0-9a-f]{6}$/.test(s)) {
+    return s;
+  }
+  if (/^#[0-9a-f]{3}$/.test(s)) {
+    return `#${s[1]}${s[1]}${s[2]}${s[2]}${s[3]}${s[3]}`;
+  }
+  const rgbMatch = s.match(
+    /^rgba?\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})(?:\s*,\s*([0-9.]+))?\s*\)$/
+  );
+  if (rgbMatch) {
+    if (rgbMatch[4] !== undefined && Number(rgbMatch[4]) === 0) return '';
+    const r = Math.min(255, Math.max(0, Number(rgbMatch[1])));
+    const g = Math.min(255, Math.max(0, Number(rgbMatch[2])));
+    const b = Math.min(255, Math.max(0, Number(rgbMatch[3])));
+    const toHex = (n: number) => n.toString(16).padStart(2, '0');
+    return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
+  }
+  return '';
+}
+
+export function matchArticleTextColorId(
+  raw: string | null | undefined
+): ArticleTextColorId | null {
+  const trimmed = (raw || '').trim().toLowerCase();
+  if (!trimmed) return null;
+  if (TEXT_COLOR_ID_SET.has(trimmed)) {
+    return trimmed === 'default' ? null : (trimmed as ArticleTextColorId);
+  }
+  const hex = normalizeCssColorToHex(trimmed);
+  if (!hex) return null;
+  // Treat default body ink colors as reset (no custom color)
+  if (hex === '#1a2620' || hex === '#edf2ee' || hex === '#000000' || hex === '#ffffff') {
+    return null;
+  }
+  const found = ARTICLE_TEXT_COLORS.find(
+    (c) =>
+      c.id !== 'default' &&
+      (c.hex.toLowerCase() === hex || c.darkHex.toLowerCase() === hex)
+  );
+  return found ? found.id : null;
+}
+
+export function matchArticleHighlightColorId(
+  raw: string | null | undefined
+): ArticleHighlightColorId | null {
+  const trimmed = (raw || '').trim().toLowerCase();
+  if (!trimmed) return null;
+  if (HIGHLIGHT_COLOR_ID_SET.has(trimmed)) {
+    return trimmed === 'none' ? null : (trimmed as ArticleHighlightColorId);
+  }
+  const hex = normalizeCssColorToHex(trimmed);
+  if (!hex) return null;
+  const found = ARTICLE_HIGHLIGHT_COLORS.find(
+    (c) =>
+      c.id !== 'none' &&
+      (c.hex.toLowerCase() === hex || c.darkHex.toLowerCase() === hex)
+  );
+  return found ? found.id : null;
+}
+
+function extractCssProperty(styleText: string, propName: string): string {
+  const declarations = styleText.split(';');
+  for (const decl of declarations) {
+    const idx = decl.indexOf(':');
+    if (idx === -1) continue;
+    const key = decl.slice(0, idx).trim().toLowerCase();
+    if (key === propName) {
+      return decl.slice(idx + 1).trim();
+    }
+  }
+  return '';
+}
+
+export const MAX_ARTICLE_INLINE_IMAGES = 4;
+const MAX_INLINE_IMAGE_DATA_URL_LENGTH = 2_500_000;
+const SAFE_RASTER_DATA_URL_RE =
+  /^data:image\/(jpeg|jpg|png|webp|gif);base64,[A-Za-z0-9+/=]+$/i;
+
+/**
+ * Validates and normalizes an inline article image source.
+ * Strictly allows raster base64 data URIs (jpeg/png/webp/gif) only — blocks svg, scripts, and external URLs.
+ */
+export function normalizeSafeInlineImageSrc(raw: string | null | undefined): string {
+  if (!raw) return '';
+  const compact = raw.trim().replace(/\s+/g, '');
+  if (!compact || compact.length > MAX_INLINE_IMAGE_DATA_URL_LENGTH) return '';
+  if (!SAFE_RASTER_DATA_URL_RE.test(compact)) return '';
+  return compact;
+}
+
+export function isSafeInlineImageDataUrl(raw: string | null | undefined): boolean {
+  return normalizeSafeInlineImageSrc(raw).length > 0;
+}
+
+export function countInlineImagesInHtml(html: string | null | undefined): number {
+  if (!html) return 0;
+  const matches = html.match(/<img\b/gi);
+  return matches ? matches.length : 0;
+}
+
+export function hasRichHtmlContent(html: string | null | undefined): boolean {
+  if (!html) return false;
+  return stripHtmlToPlainText(html).trim().length > 0 || countInlineImagesInHtml(html) > 0;
+}
+
+/**
+ * Extracts validated raster base64 data-URI images embedded as <img src="..."> inside rich HTML.
+ */
+export function extractInlineImagesFromHtml(html: string | null | undefined): string[] {
+  if (!html || !/<img\b/i.test(html)) return [];
+  const results: string[] = [];
+  const seen = new Set<string>();
+
+  if (typeof window !== 'undefined' && typeof DOMParser !== 'undefined') {
+    try {
+      const parser = new DOMParser();
+      const doc = parser.parseFromString(html, 'text/html');
+      doc.body.querySelectorAll('img').forEach((img) => {
+        const safeSrc = normalizeSafeInlineImageSrc(img.getAttribute('src'));
+        if (safeSrc && !seen.has(safeSrc)) {
+          seen.add(safeSrc);
+          results.push(safeSrc);
+        }
+      });
+      return results;
+    } catch {
+      // Fallback below
+    }
+  }
+
+  const imgSrcRe = /<img\b[^>]*\bsrc\s*=\s*["']([^"']+)["']/gi;
+  let match: RegExpExecArray | null;
+  while ((match = imgSrcRe.exec(html)) !== null) {
+    const safeSrc = normalizeSafeInlineImageSrc(match[1]);
+    if (safeSrc && !seen.has(safeSrc)) {
+      seen.add(safeSrc);
+      results.push(safeSrc);
+    }
+  }
+  return results;
+}
+
+/**
+ * Returns deduplicated preview image sources combining both entry.images attachments
+ * and inline <img src="..."> embedded inside entry.contentHtml (or entry.content).
+ */
+export function getEntryPreviewImages(
+  entry?: Pick<BuJoEntry, 'images' | 'contentHtml' | 'content'> | null
+): string[] {
+  if (!entry) return [];
+  const seen = new Set<string>();
+  const combined: string[] = [];
+
+  for (const src of entry.images || []) {
+    const trimmed = (src || '').trim();
+    if (trimmed && !seen.has(trimmed)) {
+      seen.add(trimmed);
+      combined.push(trimmed);
+    }
+  }
+
+  const htmlSource =
+    entry.contentHtml || (/<img\b/i.test(entry.content || '') ? entry.content : '');
+  for (const inlineSrc of extractInlineImagesFromHtml(htmlSource)) {
+    if (!seen.has(inlineSrc)) {
+      seen.add(inlineSrc);
+      combined.push(inlineSrc);
+    }
+  }
+
+  return combined;
+}
+
 const ALLOWED_TAGS = new Set([
   'h2',
   'p',
@@ -69,24 +390,50 @@ function serializeSanitizedNode(node: Node): string {
     return '<br />';
   }
 
+  if (tag === 'img') {
+    const safeSrc = normalizeSafeInlineImageSrc(el.getAttribute('src'));
+    if (!safeSrc) return '';
+    return `<img src="${safeSrc}" data-inline-img="1" />`;
+  }
+
   const childrenHtml = Array.from(el.childNodes)
     .map((child) => serializeSanitizedNode(child))
     .join('');
 
   if (!ALLOWED_TAGS.has(tag)) {
-    // Preserve inline formatting inferred from browser execCommand <span style="...">
-    if (tag === 'span' || tag === 'font') {
-      const style = (el.getAttribute('style') || '').toLowerCase();
+    // Preserve inline formatting & allowlisted palette colors from execCommand (<span style>, <font color>, <mark>)
+    if (tag === 'span' || tag === 'font' || tag === 'mark') {
+      const style = el.getAttribute('style') || '';
+      const styleLower = style.toLowerCase();
       let wrapped = childrenHtml;
-      if (/font-weight\s*:\s*(bold|[6-9]00)/.test(style)) {
+
+      if (/font-weight\s*:\s*(bold|[6-9]00)/.test(styleLower)) {
         wrapped = `<strong>${wrapped}</strong>`;
       }
-      if (/font-style\s*:\s*italic/.test(style)) {
+      if (/font-style\s*:\s*italic/.test(styleLower)) {
         wrapped = `<em>${wrapped}</em>`;
       }
-      if (/text-decoration[^;]*underline/.test(style)) {
+      if (/text-decoration[^;]*underline/.test(styleLower)) {
         wrapped = `<u>${wrapped}</u>`;
       }
+
+      const matchedTc =
+        matchArticleTextColorId(el.getAttribute('data-tc')) ||
+        matchArticleTextColorId(el.getAttribute('color')) ||
+        matchArticleTextColorId(extractCssProperty(style, 'color'));
+
+      const matchedBg =
+        matchArticleHighlightColorId(el.getAttribute('data-bg')) ||
+        matchArticleHighlightColorId(extractCssProperty(style, 'background-color')) ||
+        matchArticleHighlightColorId(extractCssProperty(style, 'background'));
+
+      if (matchedTc || matchedBg) {
+        const attrs: string[] = [];
+        if (matchedTc) attrs.push(`data-tc="${matchedTc}"`);
+        if (matchedBg) attrs.push(`data-bg="${matchedBg}"`);
+        return `<span ${attrs.join(' ')}>${wrapped}</span>`;
+      }
+
       return wrapped;
     }
     return childrenHtml;
@@ -101,8 +448,8 @@ function serializeSanitizedNode(node: Node): string {
 
 /**
  * Strictly sanitizes user-authored rich text HTML using an inert DOMParser
- * and a minimal formatting allowlist (h2, p, div, br, strong, em, u, ul, ol, li)
- * with zero attributes permitted.
+ * and a minimal formatting allowlist (h2, p, div, br, strong, em, u, ul, ol, li,
+ * plus span with closed palette data-tc / data-bg tokens only). Zero inline style or event attributes survive.
  */
 export function sanitizeRichTextHtml(rawHtml: string): string {
   if (!rawHtml || !rawHtml.trim()) return '';
@@ -119,9 +466,10 @@ export function sanitizeRichTextHtml(rawHtml: string): string {
       .join('')
       .trim();
 
-    // If the resulting sanitized HTML has no visible text at all, return empty
+    // If the resulting sanitized HTML has neither visible text nor inline images, return empty
     const plainCheck = stripHtmlToPlainText(serialized).trim();
-    if (!plainCheck) return '';
+    const hasInlineImg = countInlineImagesInHtml(serialized) > 0;
+    if (!plainCheck && !hasInlineImg) return '';
 
     return serialized;
   } catch {
@@ -156,8 +504,10 @@ function collectPlainText(node: Node, out: string[]): void {
   const tag = el.tagName.toLowerCase();
   if (DROP_WITH_CONTENT_TAGS.has(tag)) return;
 
-  if (tag === 'br') {
-    out.push('\n');
+  if (tag === 'br' || tag === 'img') {
+    if (out.length > 0 && !out[out.length - 1].endsWith('\n')) {
+      out.push('\n');
+    }
     return;
   }
 

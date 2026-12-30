@@ -1,5 +1,6 @@
 import type { BuJoEntry, CompanionCat, Goal, WeatherSnapshot } from '../types/journal';
-import { formatWeatherConditionDisplay } from '../services/weatherAndHealth';
+import { formatSleepDuration, formatWeatherConditionDisplay } from '../services/weatherAndHealth';
+import type { EmotionalTone } from './sisterPsychology';
 
 export interface QuickPromptReply {
   primary: string;
@@ -1282,4 +1283,916 @@ export function getNightGoodThingsReply(ctx: DynamicQuickPromptContext): QuickPr
   const pool = ctx.isEn ? enPool : thPool;
   const shuffled = seededShuffle(pool, seed);
   return shuffled[Math.abs(ctx.tick) % shuffled.length];
+}
+
+/**
+ * Deterministically picks `count` Quick Prompt Chips for the given `dateKey` + `periodKey`
+ * so the displayed chips stay completely stable throughout the same day while rotating daily.
+ */
+export function selectDailyQuickChips<T>(
+  chips: readonly T[],
+  dateKey: string,
+  periodKey: string,
+  count = 2
+): T[] {
+  if (chips.length <= count) return [...chips];
+  const seed = hashSeed(`${dateKey}::daily_quick_chips::${periodKey}`);
+  return seededShuffle(chips, seed).slice(0, count);
+}
+
+export interface MoodAwareQuickPromptContext {
+  todayKey: string;
+  tick: number;
+  isEn: boolean;
+  tone: EmotionalTone;
+  addressTh: string;
+  addressEn: string;
+  weather?: WeatherSnapshot | null;
+  unlockedCats: CompanionCat[];
+  sleepMinutes?: number | null;
+}
+
+/**
+ * 6. Morning Energy Check: references actual last-night sleep duration + encourages hydration,
+ * modulated gently by the user's emotional tone (compassion / gentle / momentum).
+ */
+export function getMorningEnergyReply(ctx: MoodAwareQuickPromptContext): QuickPromptReply {
+  const { sleepMinutes, isEn, tone, addressTh, addressEn, weather, todayKey, tick } = ctx;
+  const w = describeWeatherShort(weather, isEn);
+  const seed = hashSeed(`${todayKey}::morning_energy::${tone}`);
+  const hasSleep = typeof sleepMinutes === 'number' && sleepMinutes > 0;
+  const sleepLabel = hasSleep ? formatSleepDuration(sleepMinutes, isEn) : '';
+
+  if (hasSleep && sleepMinutes < 360) {
+    const thPool: QuickPromptReply[] = [
+      {
+        primary:
+          tone === 'compassion'
+            ? `เมื่อคืนนอนไป ${sleepLabel} พลังกายอาจยังไม่เต็มถัง — เริ่มเช้านี้ด้วยการจิบน้ำอุ่นๆ สัก 1 แก้วก่อนนะคะ 💧`
+            : `เมื่อคืนได้พักไป ${sleepLabel} ค่อนข้างน้อยเลย ลองดื่มน้ำเปล่าช้าๆ 1 แก้วช่วยปลุกร่างกายแบบอ่อนโยนก่อนนะ 💧`,
+        secondary:
+          'วันนี้ลดความคาดหวังลงนิดหนึ่ง โฟกัสแค่เรื่องจำเป็นที่สุด แล้วถ้ามีจังหวะพักสายตาสัก 10 นาทีตอนบ่ายจะช่วยได้มากค่ะ',
+      },
+      {
+        primary: `นอนน้อยนิดหนึ่ง (${sleepLabel}) ไม่ต้องฝืนเร่งตั้งแต่เช้านะ ${addressTh} เติมน้ำเปล่าให้ร่างกายชุ่มชื้นก่อนเลย 💧`,
+        secondary: w.isHot
+          ? `วันนี้อากาศ${w.phrase}ด้วย จิบน้ำเปล่าทีละนิดตลอดเช้าและเลี่ยงแดดแรงๆ นะคะ`
+          : 'ยืดไหล่เบาๆ หายใจเข้าออกลึกๆ แล้วค่อยๆ เดินตามจังหวะที่สบายใจที่สุดของวันนี้นะ',
+      },
+    ];
+    const enPool: QuickPromptReply[] = [
+      {
+        primary:
+          tone === 'compassion'
+            ? `You got ${sleepLabel} of sleep last night, so your battery may feel low — start gently with a full glass of water 💧`
+            : `With ${sleepLabel} of rest last night, wake your body up softly with a tall glass of water first 💧`,
+        secondary:
+          'Keep today light on pressure, prioritize just the essentials, and sneak in a 10-minute afternoon rest if you can.',
+      },
+      {
+        primary: `Short sleep (${sleepLabel}) calls for extra kindness, ${addressEn} — hydrate first before rushing into tasks 💧`,
+        secondary: w.isHot
+          ? `It's ${w.phrase} today too, so keep sipping water steadily through the morning.`
+          : 'Roll your shoulders gently, take three calm breaths, and honor a softer pace today.',
+      },
+    ];
+    const pool = isEn ? enPool : thPool;
+    return seededShuffle(pool, seed)[Math.abs(tick) % pool.length];
+  }
+
+  if (hasSleep && sleepMinutes < 420) {
+    const thPool: QuickPromptReply[] = [
+      {
+        primary:
+          tone === 'momentum'
+            ? `เมื่อคืนนอนไป ${sleepLabel} กำลังพอไปได้สวย! เติมน้ำเปล่า 1 แก้วใหญ่ให้สมองตื่นเต็มที่กันค่ะ 💧`
+            : `เมื่อคืนได้พักไป ${sleepLabel} ถือว่าพอมีแรงเลย ลองดื่มน้ำเปล่า 1 แก้วแล้วยืดเส้นเบาๆ สัก 1 นาทีนะคะ 💧`,
+        secondary:
+          tone === 'compassion'
+            ? 'ถ้ายังมีอาการงัวเงียหรือล้าอยู่ ค่อยๆ อุ่นเครื่องทีละนิด ไม่ต้องกดดันตัวเองนะ'
+            : 'น้ำเปล่าแก้วแรกของวันช่วยให้เลือดไหลเวียนดีและลดอาการง่วงช่วงสายได้เยอะเลยค่ะ',
+      },
+      {
+        primary: `เช็กพลังกายเช้านี้: นอนไป ${sleepLabel} แล้ว อย่าลืมเติมน้ำให้ร่างกายสักแก้วก่อนเปิดงานนะคะ 💧`,
+        secondary: w.hasWeather
+          ? `ข้างนอก${w.phrase} ดูแลความชุ่มชื้นและรับแสงธรรมชาติสั้นๆ จะช่วยให้สดชื่นขึ้นไวมากค่ะ`
+          : 'เปิดม่านรับแสงเช้าและจิบน้ำช้าๆ สักครู่ ร่างกายจะค่อยๆ ตื่นอย่างสดใสเลยนะ',
+      },
+    ];
+    const enPool: QuickPromptReply[] = [
+      {
+        primary:
+          tone === 'momentum'
+            ? `You logged ${sleepLabel} of sleep — solid footing! Drink a big glass of water to wake your focus up 💧`
+            : `You rested ${sleepLabel} last night — pair it with a fresh glass of water and a 1-minute stretch 💧`,
+        secondary:
+          tone === 'compassion'
+            ? 'If you still feel a bit sluggish, warm up slowly with zero pressure.'
+            : 'Your first glass of water boosts circulation and keeps mid-morning fatigue away.',
+      },
+      {
+        primary: `Morning energy check: ${sleepLabel} of sleep logged — hydrate with a glass of water before diving in 💧`,
+        secondary: w.hasWeather
+          ? `Outside it's ${w.phrase} — a bit of daylight and steady sips of water will refresh you fast.`
+          : 'Let in some natural morning light while sipping slowly to help your body wake gently.',
+      },
+    ];
+    const pool = isEn ? enPool : thPool;
+    return seededShuffle(pool, seed)[Math.abs(tick) % pool.length];
+  }
+
+  if (hasSleep) {
+    const thPool: QuickPromptReply[] = [
+      {
+        primary:
+          tone === 'compassion'
+            ? `เมื่อคืนได้นอนเต็มอิ่ม ${sleepLabel} เลยนะ! แม้ใจอาจยังล้าอยู่บ้าง ลองจิบน้ำเปล่าช้าๆ ปลุกความสดชื่นกันค่ะ 💧`
+            : `ว้าว เมื่อคืนนอนเต็มอิ่มถึง ${sleepLabel}! เติมน้ำเปล่าอีก 1 แก้วใหญ่ พลังเช้านี้พร้อมสุดๆ เลยค่ะ 💧✨`,
+        secondary: w.isHot
+          ? `วันนี้อากาศ${w.phrase} พกน้ำเปล่าไว้ใกล้มือจะได้คงความสดชื่นไปตลอดทั้งวันนะ`
+          : 'ร่างกายได้ชาร์จแบตมาดีแล้ว ลองขยับยืดแขนเบาๆ แล้วเริ่มต้นวันด้วยรอยยิ้มได้เลยค่ะ',
+      },
+      {
+        primary: `เช็กพลังกายเช้านี้: แบตการนอนเต็มสวย (${sleepLabel}) เติมน้ำเปล่าอีกแก้วก็พร้อมลุยแบบสบายใจแล้วค่ะ 💧`,
+        secondary:
+          tone === 'momentum'
+            ? 'ใช้ความสดชื่นช่วงเช้ากับงานสำคัญสัก 1 อย่าง จะลื่นไหลและเสร็จไวมากเลยนะ'
+            : 'ค่อยๆ ประคองพลังดีๆ นี้ไปทั้งวัน อย่าลืมพักจิบน้ำระหว่างชั่วโมงด้วยนะคะ',
+      },
+    ];
+    const enPool: QuickPromptReply[] = [
+      {
+        primary:
+          tone === 'compassion'
+            ? `You got a nourishing ${sleepLabel} of sleep! Even if your mind feels tender, a cool glass of water will gently refresh you 💧`
+            : `Lovely rest — ${sleepLabel} of sleep! Top it off with a crisp glass of water to lock in that fresh morning energy 💧✨`,
+        secondary: w.isHot
+          ? `Since it's ${w.phrase} today, keep water nearby so your energy stays steady.`
+          : 'Your body recharged nicely — stretch your arms up and enjoy an unhurried start.',
+      },
+      {
+        primary: `Morning check-in: sleep battery looks great (${sleepLabel}) — hydrate now to keep your mind clear 💧`,
+        secondary:
+          tone === 'momentum'
+            ? 'Channel this crisp morning clarity into one meaningful task while energy is high.'
+            : 'Pace this good energy kindly and remember to sip water every hour or two.',
+      },
+    ];
+    const pool = isEn ? enPool : thPool;
+    return seededShuffle(pool, seed)[Math.abs(tick) % pool.length];
+  }
+
+  // No sleep logged yet
+  const thNoSleep: QuickPromptReply[] = [
+    {
+      primary:
+        tone === 'compassion'
+          ? `เช้านี้ยังไม่ได้จดชั่วโมงนอนเลย เมื่อคืนหลับสบายไหมคะ ${addressTh}? ลองจิบน้ำเปล่าช้าๆ สัก 1 แก้วเติมพลังก่อนนะ 💧`
+          : `ยังไม่ได้บันทึกชั่วโมงนอนเมื่อคืนเลยค่ะ — เริ่มเช้านี้ด้วยการดื่มน้ำเปล่า 1 แก้วใหญ่ให้ร่างกายสดชื่นก่อนดีไหม 💧`,
+      secondary:
+        'ถ้ารู้สึกตึงบ่าหรือยังงัวเงีย ยืดแขนเบาๆ สัก 30 วินาที แล้วแวะกดจดชั่วโมงนอนในการ์ดสุขภาพด้านล่างเก็บไว้ได้นะ',
+    },
+    {
+      primary: `เช็กพลังกายเช้านี้: เติมน้ำเปล่าแก้วแรกของวันแล้วหรือยังคะ? ดื่มสัก 1 แก้วช่วยปลุกสมองได้ไวมากเลย 💧`,
+      secondary: w.hasWeather
+        ? `เช้านี้ข้างนอก${w.phrase} จิบน้ำให้ชุ่มคอและค่อยๆ เช็กความพร้อมของร่างกายก่อนเริ่มวันนะคะ`
+        : 'เมื่อคืนนอนไปกี่ชั่วโมงแวะจดไว้ได้นะ พี่สาวจะได้ช่วยปรับจังหวะดูแลเธอได้ตรงใจมากขึ้นค่ะ',
+    },
+  ];
+  const enNoSleep: QuickPromptReply[] = [
+    {
+      primary:
+        tone === 'compassion'
+          ? `No sleep hours logged yet — how did you rest last night, ${addressEn}? Start softly with a glass of water first 💧`
+          : `Sleep isn't logged yet for last night — kick off your morning energy with a full glass of water first 💧`,
+      secondary:
+        'Stretch your shoulders for 30 seconds, and feel free to log last night’s sleep in the health card below anytime.',
+    },
+    {
+      primary: `Morning energy check: have you had your first glass of water yet? A quick sip wakes up your body fast 💧`,
+      secondary: w.hasWeather
+        ? `Outside it's ${w.phrase} — hydrate well and listen gently to your body’s pace today.`
+        : 'Log your sleep hours whenever you like so I can tailor your morning energy check-ins even better.',
+    },
+  ];
+  const pool = isEn ? enNoSleep : thNoSleep;
+  return seededShuffle(pool, seed)[Math.abs(tick) % pool.length];
+}
+
+/**
+ * 7. Evening Cat Visit reply: uses real unlocked cat names + adapts to emotional tone.
+ */
+export function getEveningCatReply(ctx: MoodAwareQuickPromptContext): QuickPromptReply {
+  const seed = hashSeed(`${ctx.todayKey}::evening_cat::${ctx.tone}`);
+  const cat = pickCatName(ctx.unlockedCats, seed, ctx.tick, ctx.isEn);
+  const { tone, addressTh, addressEn, isEn } = ctx;
+
+  const thByTone: Record<EmotionalTone, QuickPromptReply[]> = {
+    compassion: [
+      {
+        primary: `วันนี้เหนื่อยมาทั้งวันแล้ว ${cat.display}กำลังนั่งรอให้${addressTh}มาลูบหัวฮีลใจอยู่นะ 🐾💗`,
+        secondary: 'แวะเข้าไปฟังเสียงเพอร์เบาๆ หรือป้อนขนมให้น้องสัก 1 นาที ให้ใจได้คลายความล้าก่อนพักผ่อนค่ะ',
+      },
+      {
+        primary: `${cat.display}ทำหน้าอ้อนรออยู่หน้าบ้านแมวแล้วค่ะ — เหมือนจะรู้เลยว่าวันนี้${addressTh}ต้องการอ้อมกอดอุ่นๆ 🐱`,
+        secondary: 'ไม่ต้องคิดเรื่องงานสักครู่ แวะไปลูบพุงนุ่มๆ ให้หายเหนื่อยกันนะ',
+      },
+    ],
+    gentle: [
+      {
+        primary: `เย็นนี้แวะไปทักทาย${cat.display}สักหน่อยไหมคะ? น้องกำลังนอนกลิ้งรอ${addressTh}อยู่ในห้องเลย 🐾`,
+        secondary: 'แบ่งเวลาเล็กๆ เล่นกับน้องแมวหรือจัดมุมห้องแมวเบาๆ ช่วยเปลี่ยนโหมดเข้าสู่ช่วงพักผ่อนได้ดีมากค่ะ',
+      },
+      {
+        primary: `${cat.display}เดินมาคลอเคลียส่งสัญญาณว่า "ได้เวลาพักแล้วนะ" ค่ะ 🐱✨`,
+        secondary: 'แวะเข้าไปเช็กความสุขและเติมอาหารให้น้องสักครู่ก่อนมื้อเย็นกันไหมคะ',
+      },
+    ],
+    momentum: [
+      {
+        primary: `เย็นนี้อารมณ์ดีแบบนี้ ไปฉลองเล็กๆ ด้วยการแวะเล่นกับ${cat.display}กันเลยไหมคะ! 🐾🎉`,
+        secondary: 'น้องแมวรอรับขนมและแต้มความผูกพันจากความตั้งใจของเธอวันนี้อยู่เต็มที่เลยค่ะ',
+      },
+      {
+        primary: `${cat.display}กระโดดดึ๋งๆ รอต้อนรับ${addressTh}กลับบ้านแมวแล้วค่ะ 🐱💛`,
+        secondary: 'แวะไปลูบหัวน้องและดูของแต่งห้องน่ารักๆ เพิ่มพลังบวกให้ช่วงเย็นกันนะ',
+      },
+    ],
+  };
+
+  const enByTone: Record<EmotionalTone, QuickPromptReply[]> = {
+    compassion: [
+      {
+        primary: `After a heavy day, ${cat.display} is curled up waiting for your gentle pets to soothe your heart 🐾💗`,
+        secondary: 'Spend a quiet minute listening to soft purrs and giving treats — let your shoulders melt.',
+      },
+      {
+        primary: `${cat.display} is peeking out with soft eyes, as if sensing you need a warm hug tonight, ${addressEn} 🐱`,
+        secondary: 'Step away from stress for a moment and unwind in the cat house.',
+      },
+    ],
+    gentle: [
+      {
+        primary: `Want to drop by and say hi to ${cat.display}? They’ve been rolling around waiting for you 🐾`,
+        secondary: 'A cozy two-minute visit with your cats is a sweet way to shift into evening mode.',
+      },
+      {
+        primary: `${cat.display} just nudged your hand as a gentle reminder that it’s time to unwind 🐱✨`,
+        secondary: 'Pop into the cat house to feed, pet, and share a calm evening moment.',
+      },
+    ],
+    momentum: [
+      {
+        primary: `Riding a lovely evening mood? Go celebrate with ${cat.display} in the cat house! 🐾🎉`,
+        secondary: 'Your cats are ready for treats, playtime, and happy purrs after your great day.',
+      },
+      {
+        primary: `${cat.display} is bouncing happily to welcome you back to the cattery, ${addressEn} 🐱💛`,
+        secondary: 'Drop by for some playful pets and enjoy the cozy room you’ve built.',
+      },
+    ],
+  };
+
+  const pool = isEn ? enByTone[tone] : thByTone[tone];
+  return seededShuffle(pool, seed)[Math.abs(ctx.tick) % pool.length];
+}
+
+/**
+ * 8. Bedtime Healing (💗 ฮีลใจก่อนนอน): 7 soothing messages per tone (TH + EN).
+ */
+export function getNightHealingReply(ctx: MoodAwareQuickPromptContext): QuickPromptReply {
+  const seed = hashSeed(`${ctx.todayKey}::night_healing::${ctx.tone}`);
+  const cat = pickCatName(ctx.unlockedCats, seed, ctx.tick, ctx.isEn);
+  const { tone, addressTh, addressEn, isEn } = ctx;
+
+  const thByTone: Record<EmotionalTone, QuickPromptReply[]> = {
+    compassion: [
+      {
+        primary: `คืนนี้วางความเหนื่อยทั้งหมดลงข้างเตียงได้แล้วนะ ${addressTh} เธอทำดีที่สุดเท่าที่ไหวในวันนี้แล้วจริงๆ 💗`,
+        secondary: `ไม่มีอะไรต้องพิสูจน์ในคืนนี้แล้ว แค่หายใจช้าๆ และปล่อยให้${cat.display}อยู่เป็นเพื่อนจนหลับนะคะ`,
+      },
+      {
+        primary: `ถ้าวันนี้มีเรื่องที่ทำให้ใจเจ็บหรืออึดอัด อนุญาตให้ตัวเองวางมันไว้ตรงนี้ก่อน คืนนี้เป็นพื้นที่ปลอดภัยของเธอค่ะ 🤍`,
+        secondary: 'กอดตัวเองเบาๆ ผ่านผ้าห่มอุ่นๆ พรุ่งนี้ค่อยเริ่มดูแลใจกันใหม่ทีละนิดนะ',
+      },
+      {
+        primary: `ไม่เป็นไรเลยถ้าวันนี้ไม่ได้เป็นวันที่สดใสที่สุด แค่เธอพาตัวเองกลับมาพักตรงนี้ได้ก็เข้มแข็งมากแล้วค่ะ 🌷`,
+        secondary: 'ปล่อยความคิดที่วนซ้ำให้ลอยผ่านไปเหมือนก้อนเมฆ คืนนี้ขอให้หัวใจได้พักเต็มที่นะ',
+      },
+      {
+        primary: `เสียงวิจารณ์ในหัวปิดพักไว้ก่อนได้นะคืนนี้ — เธอสมควรได้รับความอ่อนโยนไม่ต่างจากคนที่เธอรักเลย 💗`,
+        secondary: 'วางมือเบาๆ ที่หน้าอก สัมผัสจังหวะหายใจที่ค่อยๆ ช้าลง แล้วบอกตัวเองว่า "ปลอดภัยแล้วนะ"',
+      },
+      {
+        primary: `ความล้าที่สะสมมาทั้งวันกำลังจะถูกเยียวยาระหว่างที่เธอหลับ อย่าฝืนคิดแก้ปัญหาตอนดึกเลยนะ 🌙`,
+        secondary: `${cat.display}ส่งเสียงเพอร์อุ่นๆ กล่อมอยู่ข้างๆ คืนนี้พักใจได้เต็มร้อยเลยค่ะ`,
+      },
+      {
+        primary: `ต่อให้วันนี้มีหลายอย่างยังไม่เสร็จ ก็ไม่ได้ลดคุณค่าของเธอลงเลยแม้แต่นิดเดียวค่ะ 🕯️`,
+        secondary: 'ร่างกายและหัวใจต้องการการพักผ่อนมากกว่าความสมบูรณ์แบบ ห่มผ้าอุ่นๆ แล้วพักนะ',
+      },
+      {
+        primary: `หายใจออกยาวๆ เพื่อปล่อยความตึงเครียดที่แบกมาตลอดวันออกไปทีละนิดนะคะ 🌿💗`,
+        secondary: 'คืนนี้เธอไม่ต้องเก่งหรือเข้มแข็งเพื่อใคร แค่เป็นตัวเองที่ปลอดภัยและได้พักผ่อนก็พอแล้ว',
+      },
+    ],
+    gentle: [
+      {
+        primary: `ขอบคุณหัวใจที่อ่อนโยนและพา${addressTh}ผ่านวันนี้มาอย่างสงบเรียบร้อยนะคะ 💗🌙`,
+        secondary: 'ค่อยๆ ปล่อยเรื่องราวของวันให้จางลง แล้วโอบรับความเงียบสบายก่อนหลับนะ',
+      },
+      {
+        primary: `ทุกวันธรรมดาที่มีลมหายใจนิ่งๆ ก่อนนอน คือการเยียวยาใจที่เรียบง่ายและล้ำค่ามากค่ะ 🕯️`,
+        secondary: `วางความกังวลเล็กๆ ไว้บนโต๊ะข้างเตียง พรุ่งนี้ค่อยหยิบขึ้นมาดูด้วยสายตาที่สดใสกว่าเดิมนะ`,
+      },
+      {
+        primary: `คืนนี้ลองส่งความใจดีกลับเข้ามาให้ตัวเองสัก 10 วินาที เหมือนที่เธอใจดีกับคนรอบข้างเสมอ 💛`,
+        secondary: `${cat.display}ขดตัวอุ่นๆ รอส่งเธอเข้านอนอย่างสบายใจแล้วค่ะ`,
+      },
+      {
+        primary: `ใจที่เคยวิ่งวุ่นทั้งวันสมควรได้หยุดพักในความเงียบที่นุ่มนวลคืนนี้ค่ะ 🌌`,
+        secondary: 'ผ่อนคลายคิ้ว กราม และไหล่ลงช้าๆ แล้วปล่อยให้ความง่วงโอบกอดอย่างอ่อนโยนนะ',
+      },
+      {
+        primary: `ไม่มีวันที่เสียเปล่าเลย เมื่อเธอกลับมาทบทวนและดูแลใจตัวเองก่อนนอนแบบนี้ 🌷`,
+        secondary: 'เก็บแค่ความรู้สึกอุ่นใจไว้ใต้หมอน ส่วนเรื่องรกใจปล่อยให้หลุดลอยไปกับคืนนี้นะคะ',
+      },
+      {
+        primary: `ขอให้ความเงียบสงบของคืนนี้ค่อยๆ เติมพลังอ่อนโยนกลับคืนสู่หัวใจของ${addressTh}นะคะ 💫`,
+        secondary: 'หลับตาเบาๆ แล้วนึกถึงพื้นที่ที่ทำให้รู้สึกสบายใจที่สุดสักครู่ก่อนหลับนะ',
+      },
+      {
+        primary: `วันนี้เธอดูแลหลายอย่างมาดีแล้ว ถึงเวลาปล่อยให้คืนนี้ดูแลเธอกลับบ้างค่ะ 🛏️💗`,
+        secondary: 'ขอให้เป็นค่ำคืนที่นุ่มนวล หลับสนิท และตื่นมาพร้อมหัวใจที่เบาสบายนะ',
+      },
+    ],
+    momentum: [
+      {
+        primary: `วันนี้เธอทุ่มเทและส่งพลังบวกได้งดงามมาก คืนนี้ถึงเวลาฮีลร่างกายและใจให้ฟูเต็มถังแล้วค่ะ 💗✨`,
+        secondary: 'การพักผ่อนที่ดีคือเชื้อเพลิงของวันพรุ่งนี้ที่สดใส ภูมิใจกับตัวเองแล้วหลับให้สบายนะ',
+      },
+      {
+        primary: `ใจที่อิ่มเอมในวันนี้คือของขวัญชั้นดีก่อนนอนเลย — เก็บความรู้สึกอบอุ่นนี้ไว้กล่อมใจให้หลับลึกนะคะ 🌙`,
+        secondary: `${cat.display}ก็ดีใจไปกับวันดีๆ ของเธอด้วย ขอให้ฝันหวานตลอดคืนเลยค่ะ`,
+      },
+      {
+        primary: `แม้ในวันที่พลังดี เราก็ยังต้องการความอ่อนโยนก่อนนอนเพื่อค่อยๆ ชะลอจังหวะใจลงอย่างนุ่มนวล 🌷`,
+        secondary: 'หายใจเข้าลึกๆ รับความภูมิใจ และหายใจออกยาวๆ เพื่อเข้าสู่โหมดพักผ่อนเต็มตัวนะ',
+      },
+      {
+        primary: `ขอบคุณตัวเองที่วันนี้กล้าลงมือทำและใส่ใจชีวิตของตัวเองอย่างน่ารักขนาดนี้ค่ะ 💛✨`,
+        secondary: 'ปล่อยให้ร่างกายได้ซ่อมแซมและเติมพลังเงียบๆ ตลอดคืน พรุ่งนี้จะยิ่งสดใสขึ้นอีกนะ',
+      },
+      {
+        primary: `ปิดไฟวันดีๆ ลงอย่างละมุนใจ เก็บรอยยิ้มเล็กๆ ของวันนี้ไว้เป็นแสงอุ่นก่อนหลับนะคะ 🕯️`,
+        secondary: 'วางแผนพรุ่งนี้ไว้ก่อน คืนนี้อนุญาตให้สมองได้พักแบบไร้กังวลเต็มที่เลยค่ะ',
+      },
+      {
+        primary: `ความสม่ำเสมออันอบอุ่นของเธอในวันนี้กำลังสร้างวันที่ดีในอนาคตอยู่เงียบๆ นะ 🌱💗`,
+        secondary: 'ชื่นชมตัวเองเบาๆ 1 ครั้ง แล้วห่มผ้าหลับให้เต็มอิ่มนะคะ',
+      },
+      {
+        primary: `คืนนี้หัวใจได้ยิ้มแล้ว ก็ถึงเวลาให้เปลือกตาได้พักบ้างนะ ${addressTh} 🌌`,
+        secondary: 'ราตรีสวัสดิ์ค่ะ ขอให้พรุ่งนี้ต้อนรับเธอด้วยพลังที่สดชื่นและใจที่เบาสบายเหมือนเดิมนะ',
+      },
+    ],
+  };
+
+  const enByTone: Record<EmotionalTone, QuickPromptReply[]> = {
+    compassion: [
+      {
+        primary: `You can set every heavy thing beside your bed tonight, ${addressEn} — you truly did enough today 💗`,
+        secondary: `Nothing left to prove tonight. Breathe slowly while ${cat.display} keeps quiet company beside you.`,
+      },
+      {
+        primary: `If anything hurt or drained you today, let this room be a safe pause where your heart can just rest 🤍`,
+        secondary: 'Wrap yourself in warmth; tomorrow can wait until your energy has gently returned.',
+      },
+      {
+        primary: `It’s okay if today wasn’t bright — bringing yourself safely to bed tonight is quiet courage 🌷`,
+        secondary: 'Let looping thoughts drift past like clouds while your heart softens into sleep.',
+      },
+      {
+        primary: `Turn down your inner critic tonight — you deserve the exact gentleness you offer people you love 💗`,
+        secondary: 'Place a soft hand over your chest, feel your breath slow, and whisper "I am safe to rest."',
+      },
+      {
+        primary: `The tiredness you carried all day heals while you sleep — no need to solve life after dark 🌙`,
+        secondary: `${cat.display} sends warm goodnight purrs so your mind can finally exhale.`,
+      },
+      {
+        primary: `Unfinished tasks never shrink your worth — your body needs rest far more than perfection tonight 🕯️`,
+        secondary: 'Tuck in warmly and let tomorrow’s fresh eyes handle what remains.',
+      },
+      {
+        primary: `Exhale slowly and let the day’s tension slip off your shoulders one breath at a time 🌿💗`,
+        secondary: 'Tonight you don’t have to be strong for anyone — simply resting is more than enough.',
+      },
+    ],
+    gentle: [
+      {
+        primary: `Thank your gentle heart for carrying you calmly through every hour of today, ${addressEn} 💗🌙`,
+        secondary: 'Let the noise of the day fade and welcome the quiet comfort of bedtime.',
+      },
+      {
+        primary: `An ordinary, peaceful breath before sleep is one of life’s quietest forms of healing 🕯️`,
+        secondary: 'Park any small worries on the nightstand — they will look lighter in morning sun.',
+      },
+      {
+        primary: `Offer yourself ten quiet seconds of kindness tonight, just as warmly as you care for others 💛`,
+        secondary: `${cat.display} is curled up cozy, ready to wish you deep, restorative sleep.`,
+      },
+      {
+        primary: `A mind that worked steadily all day deserves a soft, unhurried landing tonight 🌌`,
+        secondary: 'Unclench your jaw, drop your shoulders, and let sleep arrive gently.',
+      },
+      {
+        primary: `No day is ever wasted when you return to care tenderly for yourself before bed 🌷`,
+        secondary: 'Keep only what felt warm beneath your pillow and release the rest into the night.',
+      },
+      {
+        primary: `May tonight’s quietness gently refill every ounce of calm inside you 💫`,
+        secondary: 'Close your eyes for a moment and picture the coziest place you know.',
+      },
+      {
+        primary: `You cared for so much today — now let this quiet night take care of you in return 🛏️💗`,
+        secondary: 'Sleep deeply and wake with a soft, rested heart.',
+      },
+    ],
+    momentum: [
+      {
+        primary: `You brought such lovely energy into today — now let deep sleep heal and refill your bright spark 💗✨`,
+        secondary: 'Rest is the quiet foundation of every joyful tomorrow. Sleep proud and peaceful.',
+      },
+      {
+        primary: `A content heart is the sweetest lullaby — let today’s warm wins rock you gently to sleep 🌙`,
+        secondary: `${cat.display} is celebrating your good day right beside you. Sweet dreams!`,
+      },
+      {
+        primary: `Even after a wonderful day, slowing down tenderly helps your body savor and store the good energy 🌷`,
+        secondary: 'Inhale quiet pride, exhale smoothly, and shift completely into rest mode.',
+      },
+      {
+        primary: `Thank yourself for showing up with care and bright intention today 💛✨`,
+        secondary: 'Let your body restore overnight so tomorrow greets you refreshed.',
+      },
+      {
+        primary: `Close the curtain on a good day gently, keeping one tiny smile as your nightlight 🕯️`,
+        secondary: 'Tomorrow’s plans can sleep too — give your mind full permission to drift off.',
+      },
+      {
+        primary: `Your steady kindness today is quietly blooming into lovely days ahead 🌱💗`,
+        secondary: 'Give yourself a warm nod and sink into your pillows.',
+      },
+      {
+        primary: `Your heart smiled today; now let your eyes rest completely, ${addressEn} 🌌`,
+        secondary: 'Goodnight — may tomorrow morning feel crisp, bright, and kind.',
+      },
+    ],
+  };
+
+  const pool = isEn ? enByTone[tone] : thByTone[tone];
+  return seededShuffle(pool, seed)[Math.abs(ctx.tick) % pool.length];
+}
+
+/**
+ * 9. Bedtime Wind-Down (🛌 เตรียมตัวหลับสบาย): 7 practical sleep-prep rituals per tone (TH + EN).
+ */
+export function getNightWinddownReply(ctx: MoodAwareQuickPromptContext): QuickPromptReply {
+  const seed = hashSeed(`${ctx.todayKey}::night_winddown::${ctx.tone}`);
+  const cat = pickCatName(ctx.unlockedCats, seed, ctx.tick, ctx.isEn);
+  const w = describeWeatherShort(ctx.weather, ctx.isEn);
+  const { tone, isEn } = ctx;
+
+  const thByTone: Record<EmotionalTone, QuickPromptReply[]> = {
+    compassion: [
+      {
+        primary: 'ลองเทคนิคหายใจ 4-7-8 เบาๆ สัก 3 รอบ: เข้า 4 วิ · กลั้นเบาๆ 7 วิ · ผ่อนออกยาว 8 วิ 🛌',
+        secondary: 'ช่วยให้ระบบประสาทที่ตึงมาทั้งวันค่อยๆ ลดความตื่นตัวและหลับได้ง่ายขึ้นโดยไม่ต้องฝืนค่ะ',
+      },
+      {
+        primary: 'วางมือถือคว่ำหน้าห่างตัวสัก 1 ช่วงแขน แล้วหรี่ไฟในห้องให้อุ่นสลัวก่อนนอน 15 นาที 🕯️',
+        secondary: 'ลดแสงสีฟ้าและเสียงแจ้งเตือนลง เพื่อให้สมองรู้ว่าถึงเวลาปลอดภัยสำหรับการพักผ่อนแล้วนะ',
+      },
+      {
+        primary: 'สแกนร่างกายจากหัวจรดเท้า: คลายคิ้วที่ขมวด ปล่อยลิ้นออกจากเพดานปาก แล้วทิ้งน้ำหนักไหล่ลงหมอน 🌿',
+        secondary: 'เวลาเหนื่อยหรือเครียด เรามักเกร็งกรามกับบ่าโดยไม่รู้ตัว แค่คลาย 3 จุดนี้ใจจะเบาขึ้นทันทีเลยค่ะ',
+      },
+      {
+        primary: 'ถ้าหัวกำลังคิดเรื่องพรุ่งนี้ไม่หยุด ลองจดใส่สมุดสั้นๆ แค่ 1 บรรทัดเพื่อ "ฝากสมุดจำแทน" 📝🛌',
+        secondary: 'พอสมองรู้ว่าไม่ลืมแน่ๆ แล้ว จะยอมวางเรื่องค้างคาและหลับได้สนิทขึ้นเยอะเลยค่ะ',
+      },
+      {
+        primary: 'จิบน้ำอุ่นหรือชคาโมมายล์อุ่นๆ สัก 2–3 อึกเล็กๆ แล้วซุกตัวใต้ผ้าห่มนุ่มๆ นะ 🍵',
+        secondary: w.isCool
+          ? `คืนนี้อากาศ${w.phrase} อย่าลืมห่มผ้าให้อุ่นและใส่ถุงเท้านุ่มๆ ถ้าเท้าเย็นนะคะ`
+          : 'ความอุ่นเล็กๆ ช่วยส่งสัญญาณผ่อนคลายให้ร่างกายพร้อมเข้าสู่การหลับลึกค่ะ',
+      },
+      {
+        primary: 'ยืดคอและหมุนข้อเท้าช้าๆ บนเตียงสัก 30 วินาทีเพื่อไล่ความเมื่อยล้าออกจากกล้ามเนื้อ 🌙',
+        secondary: `${cat.display}ก็บิดขี้เกียจเตรียมนอนแล้วเหมือนกัน คืนนี้ขอให้หลับสบายไม่ตื่นกลางดึกนะ`,
+      },
+      {
+        primary: 'เปิดเสียงฝนเบาๆ หรือความเงียบสงบ แล้วโฟกัสแค่ลมหายใจที่ท้องค่อยๆ พองและยุบ 🌧️🛌',
+        secondary: 'ไม่ต้องพยายามบังคับตัวเองให้รีบหลับ แค่นอนพักนิ่งๆ ให้ร่างกายได้ชาร์จแบตก็ดีมากแล้วค่ะ',
+      },
+    ],
+    gentle: [
+      {
+        primary: 'เตรียมโหมดหลับสบาย 3 ขั้นตอน: หรี่ไฟห้อง · ลดแสงจอมือถือ · ดื่มน้ำอุ่นจิบเล็กๆ 🛌✨',
+        secondary: 'ทำเป็นกิจวัตรเบาๆ ซ้ำทุกคืน สมองจะจำสัญญาณและพาเข้านอนได้ไวขึ้นเองค่ะ',
+      },
+      {
+        primary: 'จัดหมอนและผ้าห่มให้เข้ามุมที่สบายที่สุด แล้วสูดหายใจลึก 3 ครั้งก่อนวางมือถือนะคะ 🛏️',
+        secondary: 'การเตรียมพื้นที่นอนให้น่านอนคือการบอกรักร่างกายแบบที่เรียบง่ายที่สุดเลยค่ะ',
+      },
+      {
+        primary: 'ลองยืดหลังเบาๆ ท่ากอดเข่าบนเตียงสัก 20 วินาที คลายความล้าจากการนั่งมาทั้งวัน 🌿',
+        secondary: 'กล้ามเนื้อหลังที่คลายตัวจะช่วยให้หลับลึกและตื่นเช้ามาไม่ปวดเมื่อยด้วยนะ',
+      },
+      {
+        primary: 'เช็กนาฬิกาปลุกพรุ่งนี้ให้เรียบร้อย แล้วเปิดโหมดห้ามรบกวน (Do Not Disturb) เลยค่ะ 📵🌙',
+        secondary: 'เมื่อรู้ว่าตั้งปลุกครบแล้ว ใจจะหมดห่วงและหลับได้ต่อเนื่องจนถึงเช้าเลย',
+      },
+      {
+        primary: 'ลูบครีมบำรุงมือหรือกลิ่นหอมอ่อนๆ ที่ชอบเบาๆ ให้จมูกได้กลิ่นความผ่อนคลายก่อนนอน 🕯️',
+        secondary: 'กลิ่นหอมละมุนช่วยดึงสติกลับมาอยู่กับปัจจุบันและชวนง่วงอย่างอ่อนโยนค่ะ',
+      },
+      {
+        primary: 'วางแผนชุดหรือของใช้พรุ่งนี้ไว้คร่าวๆ ในใจ 10 วินาที แล้วปิดสวิตช์ความคิดได้เลย 🛌',
+        secondary: `${cat.display}รอห่มผ้าเป็นเพื่อนอยู่ตรงนี้ ขอให้คืนนี้หลับสนิทฝันดีนะคะ`,
+      },
+      {
+        primary: 'พักสายตาจากหน้าจอ 10 นาทีก่อนหลับ ลองอ่านหนังสือน่ารักๆ สัก 2 หน้าหรือฟังเพลงบรรเลงเบาๆ 📖',
+        secondary: 'ช่วยเปลี่ยนจังหวะสมองจากโหมดรับข้อมูลมาเป็นโหมดพักผ่อนได้อย่างละมุนมากค่ะ',
+      },
+    ],
+    momentum: [
+      {
+        primary: 'ถึงเวลาชะลอเครื่องจากวันสุดคึกคัก: หรี่ไฟ · ปิดแจ้งเตือน · หายใจออกยาวกว่าหายใจเข้า 🛌✨',
+        secondary: 'การนอนหลับที่มีคุณภาพคือเคล็ดลับที่ทำให้พรุ่งนี้ยังมีพลังดีๆ แบบวันนี้ต่อได้อีกค่ะ',
+      },
+      {
+        primary: 'ตั้งเวลาวางมือถือแล้วให้รางวัลตัวเองด้วยการนอนยืดตัวให้สุดบนที่นอนนุ่มๆ สัก 15 วินาที 🌙',
+        secondary: 'ปล่อยความตื่นตัวของวันให้ค่อยๆ สงบลง เพื่อหลับลึกและตื่นมาสดใสตั้งแต่เช้าค่ะ',
+      },
+      {
+        primary: 'เช็กอุณหภูมิห้องและผ้าห่มให้เย็นสบายกำลังดี ร่างกายจะเข้าสู่ช่วงหลับลึกได้เร็วขึ้นเยอะเลย 🌌',
+        secondary: w.isHot
+          ? `คืนนี้อากาศ${w.phrase} อาบน้ำอุ่นคลายร้อนก่อนนอนสักนิดจะหลับสบายมากค่ะ`
+          : 'เตรียมพื้นที่พักผ่อนให้ลงตัวแล้วพักสายตาให้เต็มอิ่มนะคะ',
+      },
+      {
+        primary: 'ลองจดไอเดียหรือแผนเด็ดของพรุ่งนี้ฝากไว้ในสมุด 1 ข้อ จะได้ไม่ต้องเก็บไว้คิดตอนปิดไฟ 📝',
+        secondary: 'สมองที่โล่งเบาจะพาเธอหลับลึกและตื่นมาลุยวันใหม่ได้คมชัดขึ้นค่ะ',
+      },
+      {
+        primary: 'หายใจแบบจังหวะช้า 4-4-6 (เข้า 4 · พัก 4 · ออก 6) สัก 4 รอบ เพื่อปรับชีพจรให้สงบพร้อมหลับ 🌿',
+        secondary: 'แค่นาทีเดียวก็ช่วยให้ร่างกายเปลี่ยนเกียร์เข้าสู่โหมดชาร์จแบตเต็มที่แล้วค่ะ',
+      },
+      {
+        primary: 'จิบน้ำเล็กน้อย ล้างหน้าทาครีมให้สบายผิว แล้วให้คืนนี้เป็นค่ำคืนแห่งการฟื้นฟูร่างกายเต็มที่ 💧🛌',
+        secondary: `${cat.display}เตรียมขดตัวหลับข้างๆ แล้ว ราตรีสวัสดิ์นะคะ!`,
+      },
+      {
+        primary: 'เปิดโหมดพักผ่อนเต็มตัว: ปิดเสียงแจ้งเตือนงานทั้งหมด แล้วให้เวลาคืนนี้เป็นของเธอ 100% 📵💛',
+        secondary: 'หลับให้เต็มอิ่ม 7–8 ชั่วโมง พรุ่งนี้ตื่นมาจะได้สดชื่นเต็มพลังเลยค่ะ',
+      },
+    ],
+  };
+
+  const enByTone: Record<EmotionalTone, QuickPromptReply[]> = {
+    compassion: [
+      {
+        primary: 'Try 3 gentle rounds of 4-7-8 breathing: inhale 4s · hold softly 7s · exhale 8s 🛌',
+        secondary: 'It calms an overtired nervous system naturally without forcing sleep.',
+      },
+      {
+        primary: 'Place your phone face-down an arm’s length away and dim the lights 15 minutes early 🕯️',
+        secondary: 'Soft light tells your brain it is finally safe to let go of the day.',
+      },
+      {
+        primary: 'Quick body scan: soften your brow, drop your tongue from the roof of your mouth, and relax your shoulders 🌿',
+        secondary: 'Stress hides quietly in the jaw and neck — loosening these three spots brings instant ease.',
+      },
+      {
+        primary: 'If tomorrow’s thoughts keep racing, jot one quick line in your journal so the page remembers for you 📝🛌',
+        secondary: 'Once it’s written down, your mind feels much safer letting go for the night.',
+      },
+      {
+        primary: 'Take two small sips of warm water or chamomile tea, then sink under a cozy blanket 🍵',
+        secondary: w.isCool
+          ? `With ${w.phrase} tonight, keep extra warm — cozy socks help you fall asleep faster.`
+          : 'Gentle warmth cues your body to drift into deeper rest.',
+      },
+      {
+        primary: 'Do a 30-second gentle neck tilt and ankle roll in bed to release the day’s stiffness 🌙',
+        secondary: `${cat.display} already stretched out for bedtime too — wishing you uninterrupted sleep.`,
+      },
+      {
+        primary: 'Put on soft rain sounds or pure quiet and simply notice your belly rising and falling 🌧️🛌',
+        secondary: 'Even resting quietly with closed eyes restores your energy — no pressure to fall asleep instantly.',
+      },
+    ],
+    gentle: [
+      {
+        primary: 'Simple 3-step wind-down: dim lights · lower screen brightness · take a small warm sip of water 🛌✨',
+        secondary: 'Repeating a tiny bedtime ritual trains your body to unwind smoothly each night.',
+      },
+      {
+        primary: 'Fluff your pillow, adjust your blanket just right, and take 3 slow breaths before setting your phone down 🛏️',
+        secondary: 'Making your bed feel inviting is one of the kindest signals you can give your body.',
+      },
+      {
+        primary: 'Hug your knees gently in bed for 20 seconds to unwind your lower back after sitting today 🌿',
+        secondary: 'Relaxed muscles help you sleep deeper and wake feeling lighter.',
+      },
+      {
+        primary: 'Double-check tomorrow’s alarm once, then switch on Do Not Disturb for an undisturbed night 📵🌙',
+        secondary: 'Knowing your alarm is set lets your mind settle right into sleep.',
+      },
+      {
+        primary: 'Smooth a bit of comforting hand cream or calming scent before lights out 🕯️',
+        secondary: 'A familiar gentle scent anchors you in the present and invites drowsiness.',
+      },
+      {
+        primary: 'Picture tomorrow’s outfit or essentials for 10 seconds, then happily flip the mental switch off 🛌',
+        secondary: `${cat.display} is curled up nearby wishing you the sweetest sleep.`,
+      },
+      {
+        primary: 'Trade the last 10 minutes of scrolling for two calm book pages or soft instrumental music 📖',
+        secondary: 'It shifts your brain smoothly from information mode into dream mode.',
+      },
+    ],
+    momentum: [
+      {
+        primary: 'Time to land gently from a bright day: dim the lights, silence alerts, and make your exhales longer than inhales 🛌✨',
+        secondary: 'Great sleep is the secret fuel that keeps tomorrow’s energy just as vibrant.',
+      },
+      {
+        primary: 'Set your phone to charge and enjoy a full-body stretch from fingertips to toes on your mattress 🌙',
+        secondary: 'Let the day’s buzz settle calmly so you drop right into deep recovery sleep.',
+      },
+      {
+        primary: 'Set your room slightly cool and comfy — a fresh, cozy room helps deep sleep arrive faster 🌌',
+        secondary: w.isHot
+          ? `It’s ${w.phrase} tonight, so a quick lukewarm rinse before bed will feel amazing.`
+          : 'Get your sleep nest just right and recharge completely.',
+      },
+      {
+        primary: 'Park any sparkling idea for tomorrow in one quick note so your mind stays clear at lights out 📝',
+        secondary: 'A decluttered mind sleeps deeper and wakes sharper.',
+      },
+      {
+        primary: 'Do 4 slow rounds of 4-4-6 breathing (in 4s · pause 4s · out 6s) to slow your evening pulse 🌿',
+        secondary: 'One calm minute smoothly shifts your body into full overnight recharge.',
+      },
+      {
+        primary: 'Finish your skincare, sip a tiny bit of water, and let tonight restore every cell 💧🛌',
+        secondary: `${cat.display} is tucked in beside you — goodnight!`,
+      },
+      {
+        primary: 'Full rest mode ON: mute work pings and claim tonight 100% for your recovery 📵💛',
+        secondary: 'Aim for a nourishing 7–8 hours so you wake bright and refreshed tomorrow.',
+      },
+    ],
+  };
+
+  const pool = isEn ? enByTone[tone] : thByTone[tone];
+  return seededShuffle(pool, seed)[Math.abs(ctx.tick) % pool.length];
+}
+
+/**
+ * 10. Weekend Recharge Idea (☕ กิจกรรมพักใจวันหยุด): 8 cozy ideas per tone (TH + EN).
+ */
+export function getWeekendRestIdeaReply(ctx: MoodAwareQuickPromptContext): QuickPromptReply {
+  const seed = hashSeed(`${ctx.todayKey}::weekend_rest_idea::${ctx.tone}`);
+  const cat = pickCatName(ctx.unlockedCats, seed, ctx.tick, ctx.isEn);
+  const w = describeWeatherShort(ctx.weather, ctx.isEn);
+  const { tone, isEn } = ctx;
+
+  const thByTone: Record<EmotionalTone, QuickPromptReply[]> = {
+    compassion: [
+      {
+        primary: '☕ ชงเครื่องดื่มอุ่นๆ ที่ชอบ แล้วนั่งจิบเงียบๆ ริมหน้าต่าง 10 นาทีโดยไม่ต้องหยิบมือถือ',
+        secondary: 'ให้สายตาได้มองฟ้าหรือต้นไม้เบาๆ แค่นี้ก็ช่วยรีชาร์จใจที่ล้ามาทั้งสัปดาห์ได้เยอะเลยค่ะ',
+      },
+      {
+        primary: '🛌 อนุญาตให้ตัวเองงีบกลางวัน 20 นาทีแบบไม่รู้สึกผิดเลยสักนิด',
+        secondary: 'ร่างกายที่ผ่านสัปดาห์หนักๆ มามีสิทธิ์พักเต็มที่ ตื่นมาค่อยดื่มน้ำเย็นๆ สักแก้วนะคะ',
+      },
+      {
+        primary: '🎧 เปิดเพลย์ลิสต์เพลงเบาๆ หรือเสียงธรรมชาติ แล้วเอนหลังพักสายตาใต้ผ้าห่มนุ่มๆ',
+        secondary: `${cat.display}ก็จะมานอนฟังเพลงเป็นเพื่อนเธอด้วย ไม่ต้องรีบทำอะไรเลยค่ะวันนี้`,
+      },
+      {
+        primary: '🛁 อาบน้ำอุ่นนานขึ้นอีกนิด หรือแช่เท้าในน้ำอุ่นสัก 10 นาทีให้กล้ามเนื้อคลายความล้า',
+        secondary: 'การดูแลร่างกายแบบช้าๆ ช่วยส่งสัญญาณให้ใจรู้สึกปลอดภัยและเบาขึ้นมากเลยค่ะ',
+      },
+      {
+        primary: '📖 หยิบหนังสือเล่มโปรดหรือการ์ตูนอบอุ่นใจมาอ่านแค่ 5–10 หน้าแบบไม่ต้องตั้งเป้า',
+        secondary: 'อ่านเพื่อความเพลิดเพลินล้วนๆ อยากวางเมื่อไหร่ก็วางได้เลยค่ะ',
+      },
+      {
+        primary: '🌤️ ออกไปรับลมเบาๆ หน้าบ้านหรือระเบียงสัก 5 นาที ยืดแขนรับอากาศสดชื่น',
+        secondary: w.isRainy
+          ? `ข้างนอก${w.phrase} แค่นั่งฟังเสียงฝนในบ้านอุ่นๆ ก็ฮีลใจสุดๆ แล้วนะ`
+          : 'เปลี่ยนบรรยากาศสั้นๆ ช่วยให้สมองโล่งขึ้นโดยไม่ต้องเหนื่อยเดินทางเลยค่ะ',
+      },
+      {
+        primary: '🖍️ ขีดเขียน วาดรูปเล่น หรือระบายสีเบาๆ ลงกระดาษโดยไม่ต้องสนว่าจะสวยไหม',
+        secondary: 'ปล่อยมือให้เคลื่อนไหวช้าๆ ช่วยระบายความเครียดออกจากหัวได้ดีมากเลยนะ',
+      },
+      {
+        primary: '🍵 สั่งหรือทำของอร่อยที่กินแล้วใจฟูสัก 1 อย่าง แล้วค่อยๆ ละเลียดทานอย่างตั้งใจ',
+        secondary: 'วันหยุดนี้ดูแลตัวเองเหมือนดูแลเพื่อนสนิทที่เธอรักที่สุดนะคะ',
+      },
+    ],
+    gentle: [
+      {
+        primary: '☕ แวะร้านกาแฟมุมสงบหรือชงกาแฟ/ชาแก้วโปรดเองที่บ้าน แล้วนั่งปล่อยใจเรื่อยเปื่อยสักครึ่งชั่วโมง',
+        secondary: 'พกสมุดเล่มเล็กไปด้วย เผื่อมีไอเดียน่ารักๆ แวบเข้ามาจะได้จดเก็บไว้ค่ะ',
+      },
+      {
+        primary: '🪴 รดน้ำต้นไม้ เช็ดใบไม้ หรือจัดมุมเล็กๆ บนโต๊ะให้ดูโปร่งสบายตาขึ้นสัก 1 มุม',
+        secondary: 'ทำแค่มุมเดียวพอ ไม่ต้องจัดทั้งบ้าน แค่เห็นมุมสวยๆ ใจก็สดชื่นขึ้นทันทีเลยค่ะ',
+      },
+      {
+        primary: '🚶‍♀️ เดินเล่นช้าๆ ในสวนหรือซอยแถวบ้าน 15 นาที ลองสังเกตดอกไม้หรือท้องฟ้าวันนี้ดูนะ',
+        secondary: w.isHot
+          ? `วันนี้อากาศ${w.phrase} เลือกเดินช่วงเช้าหรือแดดร่มลมตกจะสบายตัวที่สุดค่ะ`
+          : 'เดินแบบไม่รีบไม่จับเวลา ช่วยจัดระเบียบความคิดได้ดีเกินคาดเลยค่ะ',
+      },
+      {
+        primary: '🎬 เปิดหนังหรือซีรีส์ฟีลกู๊ดที่ดูแล้วสบายใจ พร้อมขนมชิ้นโปรดสักอย่าง',
+        secondary: 'ปล่อยให้วันหยุดมีช่วงเวลาที่ได้หัวเราะหรือยิ้มเบาๆ โดยไม่ต้องคิดเรื่องงานเลยนะ',
+      },
+      {
+        primary: '📷 เดินเก็บภาพสิ่งเล็กๆ น่ารักรอบตัววันนี้สัก 3 รูป แล้วเอามาแปะเก็บในสมุดไดอารี่',
+        secondary: 'การมองหาความสวยงามเล็กๆ ในวันธรรมดาช่วยให้วันหยุดมีความหมายขึ้นเยอะเลยค่ะ',
+      },
+      {
+        primary: '🍞 ลองทำเมนูง่ายๆ ที่อยากกิน เช่น ขนมปังปิ้งหอมๆ หรือไข่เจียวฟูๆ แบบไม่ต้องรีบ',
+        secondary: 'กลิ่นอาหารหอมๆ ในบ้านวันหยุดสร้างความสุขเรียบง่ายได้ดีมากเลยค่ะ',
+      },
+      {
+        primary: '🧘‍♀️ ยืดเหยียดร่างกายเบาๆ ตามคลิป 10 นาที หรือเปิดเพลงคลอแล้วบิดขี้เกียจให้สุดตัว',
+        secondary: `${cat.display}ขอจองพื้นที่ข้างเสื่อโยคะเป็นกำลังใจให้ด้วยนะ!`,
+      },
+      {
+        primary: '💌 ส่งข้อความทักทายสั้นๆ หาเพื่อนหรือคนในครอบครัวที่คิดถึงสัก 1 คน',
+        secondary: 'บทสนทนาอุ่นๆ สั้นๆ ในวันหยุดมักเติมพลังใจให้ทั้งสองฝ่ายได้ดีเสมอค่ะ',
+      },
+    ],
+    momentum: [
+      {
+        primary: '☕ ลองไปคาเฟ่ร้านใหม่ที่เล็งไว้ หรือสร้างมุมโฮมคาเฟ่เก๋ๆ ทำเมนูพิเศษให้ตัวเองสักแก้ว!',
+        secondary: 'ถ่ายรูปเก็บไว้ในหน้าสมุดไดอารี่วันนี้เป็นความทรงจำสดใสของวันหยุดด้วยนะ',
+      },
+      {
+        primary: '🍳 ลองทำอาหารหรือขนมเมนูใหม่ที่อยากลองมานานสัก 1 อย่าง เปิดเพลงสนุกๆ คลอไปด้วยเลย!',
+        secondary: 'ได้ทั้งความภูมิใจและของอร่อยสดใหม่ เป็นการชาร์จพลังที่สนุกมากค่ะ',
+      },
+      {
+        primary: '🌿 ออกไปเดินเล่นสวนสาธารณะหรือร้านหนังสืออิสระ เติมแรงบันดาลใจใหม่ๆ ให้หัวใจ',
+        secondary: w.isRainy
+          ? `วันนี้${w.phrase} ลองเลือกเป็นร้านหนังสือหรือมุมอินดอร์อุ่นๆ ก็เพลินมากเลยค่ะ`
+          : 'การเปลี่ยนฉากใหม่ๆ ช่วยให้ความคิดสร้างสรรค์พุ่งขึ้นมาแบบไม่รู้ตัวเลยนะ',
+      },
+      {
+        primary: '🗂️ จัดมุมโปรดหรือเคลียร์ของที่ไม่ได้ใช้ 10 นาที แล้วตกแต่งมุมนั้นให้น่านั่งกว่าเดิม',
+        secondary: 'เสร็จแล้วชงเครื่องดื่มเย็นๆ มานั่งชมผลงาน จะรู้สึกสดชื่นและภูมิใจสุดๆ เลยค่ะ',
+      },
+      {
+        primary: '🎨 ลองให้เวลา 30 นาทีกับงานอดิเรกที่ชอบ — วาดรูป ถักไหมพรม ถ่ายรูป หรือเขียนบทความยาวในสมุด',
+        secondary: 'ทำสิ่งที่หัวใจตื่นเต้นโดยไม่มีเดดไลน์ คือความสุขบริสุทธิ์ของวันหยุดเลยค่ะ',
+      },
+      {
+        primary: '🏃‍♀️ ขยับร่างกายเบาๆ อย่างเดินเร็ว ปั่นจักรยาน หรือเต้นตามเพลงโปรด 15 นาทีให้เหงื่อซึม',
+        secondary: 'สารเอ็นดอร์ฟินจะช่วยเติมความสดใสให้วันหยุดยิ่งกระปรี้กระเปร่าไปจนถึงเย็นเลยนะ',
+      },
+      {
+        primary: '📚 เลือกหนังสือหรือพอดแคสต์ดีๆ สัก 1 ตอน ฟังระหว่างจัดบ้านหรือเดินเล่นรับลม',
+        secondary: 'ได้ทั้งความเพลิดเพลินและมุมมองใหม่ๆ เก็บไว้เป็นเชื้อไฟดีๆ สำหรับสัปดาห์หน้าค่ะ',
+      },
+      {
+        primary: '🐾 ชวนคนรู้ใจหรือใช้เวลาคุณภาพเล่นกับสัตว์เลี้ยงให้เต็มที่ แล้วเก็บโมเมนต์น่ารักลงไดอารี่',
+        secondary: `${cat.display}ในแอปก็พร้อมฉลองวันหยุดสุดสดใสไปกับเธอเหมือนกันนะ!`,
+      },
+    ],
+  };
+
+  const enByTone: Record<EmotionalTone, QuickPromptReply[]> = {
+    compassion: [
+      {
+        primary: '☕ Make your favorite warm drink and sip it slowly by a window for 10 phone-free minutes',
+        secondary: 'Resting your eyes on the sky or trees quietly refills a week’s worth of tired energy.',
+      },
+      {
+        primary: '🛌 Give yourself full permission for a guilt-free 20-minute afternoon nap',
+        secondary: 'After a heavy week, rest is productive. Follow it with a cool glass of water when you wake.',
+      },
+      {
+        primary: '🎧 Put on a soft lo-fi or rain playlist and lie back under a cozy blanket with closed eyes',
+        secondary: `${cat.display} is curled up listening with you — zero rush on your schedule today.`,
+      },
+      {
+        primary: '🛁 Take an unhurried warm shower or a 10-minute warm foot soak to melt away tension',
+        secondary: 'Slow physical care sends a deep signal of safety and comfort to your mind.',
+      },
+      {
+        primary: '📖 Read just 5–10 pages of a comforting book or comic with zero goal to finish',
+        secondary: 'Pure cozy enjoyment — close it whenever you feel like drifting off.',
+      },
+      {
+        primary: '🌤️ Step onto your balcony or porch for 5 quiet minutes of fresh air and a soft stretch',
+        secondary: w.isRainy
+          ? `With ${w.phrase} outside, simply listening to the rain indoors is pure therapy.`
+          : 'A tiny change of air clears mental fog without draining your energy.',
+      },
+      {
+        primary: '🖍️ Doodle, color, or scribble freely on paper without caring how it turns out',
+        secondary: 'Gentle hand motion helps quiet busy thoughts effortlessly.',
+      },
+      {
+        primary: '🍵 Order or prepare one favorite comfort treat and savor every bite slowly',
+        secondary: 'Care for yourself this weekend the way you would care for your dearest friend.',
+      },
+    ],
+    gentle: [
+      {
+        primary: '☕ Brew a cozy home-cafe cup or visit a quiet coffee corner for an unhurried half hour',
+        secondary: 'Bring your journal along in case any sweet weekend thoughts float by.',
+      },
+      {
+        primary: '🪴 Water your plants or tidy just one small corner of your desk until it feels fresh',
+        secondary: 'Skip cleaning the whole place — one peaceful corner lifts your whole mood.',
+      },
+      {
+        primary: '🚶‍♀️ Take a slow 15-minute neighborhood or park stroll and spot three pretty details',
+        secondary: w.isHot
+          ? `Since it’s ${w.phrase} today, an early morning or late afternoon walk will feel loveliest.`
+          : 'Walking without a stopwatch gently untangles the mind.',
+      },
+      {
+        primary: '🎬 Watch a feel-good movie or cozy episode paired with your favorite snack',
+        secondary: 'Give your weekend space to smile and laugh with zero work tabs open.',
+      },
+      {
+        primary: '📷 Snap 3 tiny cheerful photos around you today and save them into your Scrapbook Diary',
+        secondary: 'Noticing everyday beauty turns an ordinary weekend into a keepsake.',
+      },
+      {
+        primary: '🍞 Cook a simple cozy treat — warm toast, fluffy eggs, or fruit — completely unhurried',
+        secondary: 'Good kitchen aromas create instant weekend calm.',
+      },
+      {
+        primary: '🧘‍♀️ Follow a gentle 10-minute stretch video or play soft music and stretch your back',
+        secondary: `${cat.display} claims the sunny spot right beside your mat!`,
+      },
+      {
+        primary: '💌 Send a warm quick hello to one friend or family member you’ve been thinking of',
+        secondary: 'A tiny heartfelt check-in brightens both your weekends.',
+      },
+    ],
+    momentum: [
+      {
+        primary: '☕ Explore a new cafe on your wishlist or craft a fun specialty iced drink at home!',
+        secondary: 'Snap a quick photo for your diary to remember this bright weekend pause.',
+      },
+      {
+        primary: '🍳 Try cooking or baking one fun recipe you’ve been curious about with upbeat music on!',
+        secondary: 'Creative kitchen time brings both joy and a delicious homemade reward.',
+      },
+      {
+        primary: '🌿 Browse a cozy indie bookstore or stroll through a leafy park for fresh inspiration',
+        secondary: w.isRainy
+          ? `With ${w.phrase} outside, a cozy bookstore or indoor gallery is an ideal pick.`
+          : 'New scenery sparks creativity effortlessly.',
+      },
+      {
+        primary: '🗂️ Spend 10 breezy minutes refreshing a favorite shelf or cozy nook, then admire it with a drink',
+        secondary: 'A tiny refresh makes your whole space feel brand new.',
+      },
+      {
+        primary: '🎨 Dedicate 30 joyful minutes to a hobby — sketching, photography, crafts, or writing a long journal piece',
+        secondary: 'Creating with zero deadlines is pure weekend magic.',
+      },
+      {
+        primary: '🏃‍♀️ Move your body playfully — a brisk walk, bike ride, or 15-minute living-room dance break',
+        secondary: 'Fresh endorphins keep your sunny weekend momentum glowing.',
+      },
+      {
+        primary: '📚 Put on an inspiring podcast episode while tidying lightly or walking in the breeze',
+        secondary: 'You’ll gather lovely fresh perspectives to carry gently into next week.',
+      },
+      {
+        primary: '🐾 Spend quality playful time with loved ones or pets and capture a happy snapshot',
+        secondary: `${cat.display} in your cattery is ready to celebrate this sunny weekend with you too!`,
+      },
+    ],
+  };
+
+  const pool = isEn ? enByTone[tone] : thByTone[tone];
+  return seededShuffle(pool, seed)[Math.abs(ctx.tick) % pool.length];
 }

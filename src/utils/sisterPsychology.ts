@@ -20,9 +20,77 @@ export interface AdaptiveToneResult {
   surfaceClass: string;
 }
 
+export type SisterMindfulCategory =
+  | 'affirmation'
+  | 'inspiration'
+  | 'healing'
+  | 'gratitude'
+  | 'reflect'
+  | 'motivation';
+
+export interface MindfulCategoryMeta {
+  id: SisterMindfulCategory;
+  emoji: string;
+  labelTh: string;
+  labelEn: string;
+  badgeClass: string;
+}
+
+export const MINDFUL_CATEGORY_META: Record<SisterMindfulCategory, MindfulCategoryMeta> = {
+  affirmation: {
+    id: 'affirmation',
+    emoji: '✨',
+    labelTh: 'Affirmation',
+    labelEn: 'Affirmation',
+    badgeClass:
+      'bg-amber-500/12 text-amber-800 dark:bg-amber-400/15 dark:text-amber-200 border-amber-500/25',
+  },
+  inspiration: {
+    id: 'inspiration',
+    emoji: '💡',
+    labelTh: 'Inspiration',
+    labelEn: 'Inspiration',
+    badgeClass:
+      'bg-sky-500/12 text-sky-800 dark:bg-sky-400/15 dark:text-sky-200 border-sky-500/25',
+  },
+  healing: {
+    id: 'healing',
+    emoji: '💗',
+    labelTh: 'Healing',
+    labelEn: 'Healing',
+    badgeClass:
+      'bg-rose-500/12 text-rose-800 dark:bg-rose-400/15 dark:text-rose-200 border-rose-500/25',
+  },
+  gratitude: {
+    id: 'gratitude',
+    emoji: '🙏',
+    labelTh: 'Gratitude',
+    labelEn: 'Gratitude',
+    badgeClass:
+      'bg-emerald-500/12 text-emerald-800 dark:bg-emerald-400/15 dark:text-emerald-200 border-emerald-500/25',
+  },
+  reflect: {
+    id: 'reflect',
+    emoji: '🪞',
+    labelTh: 'Reflect',
+    labelEn: 'Reflect',
+    badgeClass:
+      'bg-violet-500/12 text-violet-800 dark:bg-violet-400/15 dark:text-violet-200 border-violet-500/25',
+  },
+  motivation: {
+    id: 'motivation',
+    emoji: '🔥',
+    labelTh: 'Motivation',
+    labelEn: 'Motivation',
+    badgeClass:
+      'bg-orange-500/12 text-orange-800 dark:bg-orange-400/15 dark:text-orange-200 border-orange-500/25',
+  },
+};
+
 export interface MindfulNote {
   id: string;
   tone: EmotionalTone;
+  category: SisterMindfulCategory;
   pillarTh: string;
   pillarEn: string;
   quoteTh: string;
@@ -512,6 +580,7 @@ export const DAILY_MINDFUL_NOTES: MindfulNote[] = [
   {
     id: 'sc-20-percent',
     tone: 'compassion',
+    category: 'healing',
     pillarTh: 'ความเมตตาต่อตนเอง',
     pillarEn: 'Self-Compassion',
     quoteTh: 'วันไหนมีพลังแค่ 20% แล้วใช้เต็มที่ นั่นคือเธอทำเต็ม 100% แล้วนะ',
@@ -522,6 +591,7 @@ export const DAILY_MINDFUL_NOTES: MindfulNote[] = [
   {
     id: 'sc-kind-when-tired',
     tone: 'compassion',
+    category: 'healing',
     pillarTh: 'โอบกอดความเหนื่อยล้า',
     pillarEn: 'Emotional Validation',
     quoteTh: 'ไม่จำเป็นต้องเก่งทุกวัน แค่ใจดีกับตัวเองในวันที่เหนื่อยก็พอแล้ว',
@@ -532,6 +602,7 @@ export const DAILY_MINDFUL_NOTES: MindfulNote[] = [
   {
     id: 'sc-best-friend-rule',
     tone: 'compassion',
+    category: 'healing',
     pillarTh: 'กฎเพื่อนสนิท',
     pillarEn: 'Inner Voice Check',
     quoteTh: 'ลองพูดกับตัวเองด้วยน้ำเสียงเดียวกับที่ใช้ปลอบเพื่อนสนิทดูนะ',
@@ -542,6 +613,7 @@ export const DAILY_MINDFUL_NOTES: MindfulNote[] = [
   {
     id: 'sc-rest-is-productive',
     tone: 'compassion',
+    category: 'healing',
     pillarTh: 'ศิลปะแห่งการพัก',
     pillarEn: 'Mindful Rest',
     quoteTh: 'การหยุดพักไม่ใช่การยอมแพ้ แต่คือการรดน้ำให้ใจก่อนผลิใบใหม่นะ',
@@ -552,6 +624,7 @@ export const DAILY_MINDFUL_NOTES: MindfulNote[] = [
   {
     id: 'sc-feelings-like-weather',
     tone: 'compassion',
+    category: 'healing',
     pillarTh: 'ปล่อยใจให้ผ่านไป',
     pillarEn: 'Mindful Awareness',
     quoteTh: 'ความหนักใจก็เหมือนเมฆฝน เดี๋ยวก็ผ่านไป เธอคือท้องฟ้า ไม่ใช่พายุนะ',
@@ -562,6 +635,7 @@ export const DAILY_MINDFUL_NOTES: MindfulNote[] = [
   {
     id: 'sc-enough-as-you-are',
     tone: 'compassion',
+    category: 'healing',
     pillarTh: 'คุณค่าที่ไม่ต้องพิสูจน์',
     pillarEn: 'Unconditional Worth',
     quoteTh: 'คุณค่าไม่ได้วัดจากช่องที่ติ๊กถูก แค่ตื่นมาวันนี้เธอก็มีค่ามากแล้ว',
@@ -572,6 +646,7 @@ export const DAILY_MINDFUL_NOTES: MindfulNote[] = [
   {
     id: 'sc-slow-breath',
     tone: 'compassion',
+    category: 'healing',
     pillarTh: 'พักใจใน 1 นาที',
     pillarEn: 'Nervous System Reset',
     quoteTh: 'เวลาทุกอย่างดูเร่งรีบ สิ่งที่ช่วยใจได้ดีที่สุดคือผ่อนลมหายใจให้ช้าลง',
@@ -584,6 +659,7 @@ export const DAILY_MINDFUL_NOTES: MindfulNote[] = [
   {
     id: 'gn-ordinary-consistency',
     tone: 'gentle',
+    category: 'motivation',
     pillarTh: 'พลังของวันธรรมดา',
     pillarEn: 'Quiet Consistency',
     quoteTh: 'ความสม่ำเสมอในวันธรรมดานี่แหละ ที่พาเราไปถึงสิ่งที่ตั้งใจได้จริง',
@@ -594,6 +670,7 @@ export const DAILY_MINDFUL_NOTES: MindfulNote[] = [
   {
     id: 'gn-two-minute-rule',
     tone: 'gentle',
+    category: 'motivation',
     pillarTh: 'กฎ 2 นาที',
     pillarEn: 'The 2-Minute Rule',
     quoteTh: 'นิสัยดีๆ ไม่ต้องเริ่มยิ่งใหญ่ แค่เล็กพอให้ทำไหวในวันที่ล้าก็พอแล้ว',
@@ -604,6 +681,7 @@ export const DAILY_MINDFUL_NOTES: MindfulNote[] = [
   {
     id: 'gn-progress-over-perfection',
     tone: 'gentle',
+    category: 'reflect',
     pillarTh: 'ค่อยๆ ดีขึ้นทีละนิด',
     pillarEn: 'Progress Over Perfection',
     quoteTh: 'ทำนิดหน่อยอย่างสบายใจ ดีกว่าตั้งใจให้เป๊ะจนเหนื่อยตั้งแต่ยังไม่เริ่ม',
@@ -614,6 +692,7 @@ export const DAILY_MINDFUL_NOTES: MindfulNote[] = [
   {
     id: 'gn-one-thing',
     tone: 'gentle',
+    category: 'reflect',
     pillarTh: 'โฟกัสทีละก้าว',
     pillarEn: 'Single-Step Clarity',
     quoteTh: 'ไม่ต้องเห็นบันไดครบทุกขั้น แค่ดูแลก้าวเล็กๆ ตรงหน้าให้สบายใจก็พอ',
@@ -624,6 +703,7 @@ export const DAILY_MINDFUL_NOTES: MindfulNote[] = [
   {
     id: 'gn-gentle-restart',
     tone: 'gentle',
+    category: 'reflect',
     pillarTh: 'เริ่มใหม่ได้เสมอ',
     pillarEn: 'Fresh Start Effect',
     quoteTh: 'เมื่อวานพลาดไปก็ไม่เป็นไรนะ ทุกเช้าวันใหม่คือหน้ากระดาษสะอาดเสมอ',
@@ -634,6 +714,7 @@ export const DAILY_MINDFUL_NOTES: MindfulNote[] = [
   {
     id: 'gn-gratitude-micro',
     tone: 'gentle',
+    category: 'gratitude',
     pillarTh: 'เก็บความสุขเล็กๆ',
     pillarEn: 'Savoring the Small',
     quoteTh: 'ความสุขไม่ได้รอแค่ตอนสำเร็จ แต่มันซ่อนอยู่ในช่วงเวลาเงียบๆ วันนี้ด้วย',
@@ -644,6 +725,7 @@ export const DAILY_MINDFUL_NOTES: MindfulNote[] = [
   {
     id: 'gn-friction-free',
     tone: 'gentle',
+    category: 'reflect',
     pillarTh: 'ออกแบบให้ง่าย',
     pillarEn: 'Kind Environment',
     quoteTh: 'ทำไม่ได้ตามแผนไม่ได้แปลว่าไร้วินัย แค่จัดรอบตัวให้ง่ายขึ้นอีกนิดก็พอ',
@@ -656,6 +738,7 @@ export const DAILY_MINDFUL_NOTES: MindfulNote[] = [
   {
     id: 'mm-ride-the-wave',
     tone: 'momentum',
+    category: 'motivation',
     pillarTh: 'ต่อยอดพลังบวก',
     pillarEn: 'Positive Momentum',
     quoteTh: 'วันนี้พลังใจสดใสมาก ใช้จังหวะนี้ดูแลเรื่องสำคัญแล้วให้รางวัลตัวเองนะ',
@@ -666,6 +749,7 @@ export const DAILY_MINDFUL_NOTES: MindfulNote[] = [
   {
     id: 'mm-identity-votes',
     tone: 'momentum',
+    category: 'motivation',
     pillarTh: 'สร้างตัวตนที่ภูมิใจ',
     pillarEn: 'Identity-Based Growth',
     quoteTh: 'ทุกสัญญาเล็กๆ ที่ทำเพื่อตัวเอง กำลังบอกว่าเธอพึ่งพาตัวเองได้จริงนะ',
@@ -676,6 +760,7 @@ export const DAILY_MINDFUL_NOTES: MindfulNote[] = [
   {
     id: 'mm-growth-curiosity',
     tone: 'momentum',
+    category: 'motivation',
     pillarTh: 'กรอบคิดเติบโต',
     pillarEn: 'Growth Mindset',
     quoteTh: 'เรื่องยากไม่ได้มีไว้ตัดสิน แต่ชวนให้เราค่อยๆ เรียนรู้ในแบบของตัวเอง',
@@ -686,6 +771,7 @@ export const DAILY_MINDFUL_NOTES: MindfulNote[] = [
   {
     id: 'mm-sustainable-pace',
     tone: 'momentum',
+    category: 'reflect',
     pillarTh: 'เติบโตอย่างยั่งยืน',
     pillarEn: 'Sustainable Rhythm',
     quoteTh: 'วันที่มีไฟแบบนี้ ยิ่งควรดูแลจังหวะพักให้พอดี พลังดีๆ จะได้อยู่นานๆ',
@@ -696,6 +782,7 @@ export const DAILY_MINDFUL_NOTES: MindfulNote[] = [
   {
     id: 'mm-ripple-effect',
     tone: 'momentum',
+    category: 'motivation',
     pillarTh: 'พลังสะสมทบต้น',
     pillarEn: 'Compound Kindness',
     quoteTh: 'ความตั้งใจเล็กๆ ที่รดน้ำทุกวัน กำลังค่อยๆ เติบโตแข็งแรงอยู่ข้างในนะ',
@@ -706,6 +793,7 @@ export const DAILY_MINDFUL_NOTES: MindfulNote[] = [
   {
     id: 'mm-self-celebration',
     tone: 'momentum',
+    category: 'gratitude',
     pillarTh: 'ชื่นชมตัวเองอย่างจริงใจ',
     pillarEn: 'Savoring Success',
     quoteTh: 'อย่าเพิ่งรีบไปเป้าหมายถัดไปจนลืมกอดตัวเองแล้วบอกว่า วันนี้เก่งมากนะ',
@@ -715,29 +803,969 @@ export const DAILY_MINDFUL_NOTES: MindfulNote[] = [
   },
 ];
 
+/* ========================================================================== *
+ * NEW LIBRARY 1: DAILY_AFFIRMATIONS (Morning — 8 per tone × 3 tones = 24)
+ * ========================================================================== */
+export const DAILY_AFFIRMATIONS: MindfulNote[] = [
+  // --- COMPASSION (เหนื่อย / เครียด / นอนน้อย) ---
+  {
+    id: 'af-comp-1',
+    tone: 'compassion',
+    category: 'affirmation',
+    pillarTh: 'Affirmation เช้านี้',
+    pillarEn: 'Morning Affirmation',
+    quoteTh: '“วันนี้ฉันอนุญาตให้ตัวเองพัก และใจดีกับตัวเองก่อนสิ่งอื่น”',
+    quoteEn: '“Today I give myself permission to rest and be kind to myself first.”',
+    tipTh: 'ลองอ่านประโยคนี้ช้าๆ ในใจพร้อมผ่อนไหล่ลง เช้านี้ไม่ต้องเร่งพิสูจน์อะไรกับใครเลยนะ',
+    tipEn: 'Read this slowly while dropping your shoulders — nothing needs to be proven this morning.',
+  },
+  {
+    id: 'af-comp-2',
+    tone: 'compassion',
+    category: 'affirmation',
+    pillarTh: 'Affirmation เช้านี้',
+    pillarEn: 'Morning Affirmation',
+    quoteTh: '“ฉันทำดีที่สุดเท่าที่พลังวันนี้มี และแค่นั้นก็เพียงพอแล้ว”',
+    quoteEn: '“I do my best with the energy I have today, and that is truly enough.”',
+    tipTh: 'วันไหนแรงน้อย แค่ผ่านวันไปได้อย่างอ่อนโยนก็เก่งมากๆ แล้วค่ะ',
+    tipEn: 'On lower-energy days, moving through the hours gently is already a real win.',
+  },
+  {
+    id: 'af-comp-3',
+    tone: 'compassion',
+    category: 'affirmation',
+    pillarTh: 'Affirmation เช้านี้',
+    pillarEn: 'Morning Affirmation',
+    quoteTh: '“ฉันปลอดภัยที่จะเดินช้าลง และไม่จำเป็นต้องแบกทุกเรื่องไว้คนเดียว”',
+    quoteEn: '“I am safe to slow down, and I do not have to carry everything alone.”',
+    tipTh: 'เรื่องไหนหนักเกินไปสำหรับเช้านี้ วางพักไว้ข้างตัวก่อนได้เสมอนะ',
+    tipEn: 'Anything too heavy for this morning can wait calmly on the shelf.',
+  },
+  {
+    id: 'af-comp-4',
+    tone: 'compassion',
+    category: 'affirmation',
+    pillarTh: 'Affirmation เช้านี้',
+    pillarEn: 'Morning Affirmation',
+    quoteTh: '“ความเหนื่อยไม่ได้ลดคุณค่าของฉัน มันแค่เตือนให้ฉันดูแลหัวใจตัวเอง”',
+    quoteEn: '“Being tired never lowers my worth; it simply reminds me to care for my heart.”',
+    tipTh: 'ลองจิบน้ำอุ่นๆ สักแก้วแล้วบอกขอบคุณร่างกายที่ยังอยู่ข้างกันนะ',
+    tipEn: 'Take a warm sip of water and thank your body for staying with you.',
+  },
+  {
+    id: 'af-comp-5',
+    tone: 'compassion',
+    category: 'affirmation',
+    pillarTh: 'Affirmation เช้านี้',
+    pillarEn: 'Morning Affirmation',
+    quoteTh: '“วันนี้ฉันเลือกวางความกังวลที่ยังมาไม่ถึง แล้วอยู่กับลมหายใจตรงหน้า”',
+    quoteEn: '“Today I set down worries that have not arrived and stay with this breath.”',
+    tipTh: 'หายใจเข้าเบาๆ แล้วเป่าออกยาวๆ ให้ใจกลับมามีพื้นที่โล่งอีกครั้งนะ',
+    tipEn: 'Take one soft inhale and a longer exhale to give your mind room to breathe.',
+  },
+  {
+    id: 'af-comp-6',
+    tone: 'compassion',
+    category: 'affirmation',
+    pillarTh: 'Affirmation เช้านี้',
+    pillarEn: 'Morning Affirmation',
+    quoteTh: '“ฉันสมควรได้รับความอ่อนโยนจากตัวเอง เหมือนที่ฉันมอบให้คนที่รัก”',
+    quoteEn: '“I deserve the same gentleness from myself that I give to the people I love.”',
+    tipTh: 'ถ้าวันนี้เผลอดุตัวเอง ให้รีบเปลี่ยนน้ำเสียงเป็นคำปลอบนุ่มๆ ทันทีเลยนะ',
+    tipEn: 'Whenever your inner voice turns harsh, soften it right away as if speaking to a friend.',
+  },
+  {
+    id: 'af-comp-7',
+    tone: 'compassion',
+    category: 'affirmation',
+    pillarTh: 'Affirmation เช้านี้',
+    pillarEn: 'Morning Affirmation',
+    quoteTh: '“แม้ก้าววันนี้จะเล็กแค่ไหน ฉันก็ยังภูมิใจที่ตัวเองยังค่อยๆ เดินอยู่”',
+    quoteEn: '“No matter how small my step is today, I am proud that I am still gently moving.”',
+    tipTh: 'เลือกทำเรื่องเบาๆ แค่ 1 อย่างก็ถือว่าดูแลวันนี้อย่างดีที่สุดแล้วค่ะ',
+    tipEn: 'One tiny gentle action is more than enough to honor today.',
+  },
+  {
+    id: 'af-comp-8',
+    tone: 'compassion',
+    category: 'affirmation',
+    pillarTh: 'Affirmation เช้านี้',
+    pillarEn: 'Morning Affirmation',
+    quoteTh: '“ฉันให้อภัยตัวเองกับเรื่องเมื่อวาน และต้อนรับเช้านี้ด้วยใจที่เบาลง”',
+    quoteEn: '“I forgive myself for yesterday and greet this morning with a lighter heart.”',
+    tipTh: 'ทุกเช้าคือโอกาสเริ่มต้นใหม่แบบไม่ติดค้างอะไรจากเมื่อวานเลยนะ',
+    tipEn: 'Every morning is a fresh chapter with zero leftover debt from yesterday.',
+  },
+
+  // --- GENTLE (เฉยๆ / ปกติ) ---
+  {
+    id: 'af-gen-1',
+    tone: 'gentle',
+    category: 'affirmation',
+    pillarTh: 'Affirmation เช้านี้',
+    pillarEn: 'Morning Affirmation',
+    quoteTh: '“ฉันก้าวไปข้างหน้าในจังหวะของตัวเองได้อย่างมั่นคงเสมอ”',
+    quoteEn: '“I move forward steadily at my own comfortable pace.”',
+    tipTh: 'ไม่ต้องเทียบความเร็วกับใคร แค่รักษาจังหวะที่สบายใจของตัวเองก็ไปได้ไกลแล้วค่ะ',
+    tipEn: 'No need to match anyone else’s speed — your natural rhythm carries you far.',
+  },
+  {
+    id: 'af-gen-2',
+    tone: 'gentle',
+    category: 'affirmation',
+    pillarTh: 'Affirmation เช้านี้',
+    pillarEn: 'Morning Affirmation',
+    quoteTh: '“ฉันจัดการเรื่องตรงหน้าได้ทีละอย่าง ด้วยใจที่นิ่งและชัดเจน”',
+    quoteEn: '“I handle what is in front of me one step at a time, with calm clarity.”',
+    tipTh: 'เลือกเรื่องแรกที่อยากเริ่มเช้านี้เพียง 1 เรื่อง แล้วค่อยๆ ทำไปแบบไม่ต้องรีบนะ',
+    tipEn: 'Pick just one starting point this morning and let the rest line up calmly.',
+  },
+  {
+    id: 'af-gen-3',
+    tone: 'gentle',
+    category: 'affirmation',
+    pillarTh: 'Affirmation เช้านี้',
+    pillarEn: 'Morning Affirmation',
+    quoteTh: '“วันธรรมดาของฉันมีคุณค่า และเต็มไปด้วยโอกาสดีๆ เล็กๆ ให้ค้นพบ”',
+    quoteEn: '“My ordinary days hold quiet value and small good moments waiting to be noticed.”',
+    tipTh: 'ลองสังเกตเรื่องเล็กๆ ที่ทำให้ยิ้มได้ระหว่างวันดูนะ ใจจะอิ่มขึ้นเยอะเลย',
+    tipEn: 'Keep an eye out for one tiny pleasant detail today to savor.',
+  },
+  {
+    id: 'af-gen-4',
+    tone: 'gentle',
+    category: 'affirmation',
+    pillarTh: 'Affirmation เช้านี้',
+    pillarEn: 'Morning Affirmation',
+    quoteTh: '“ทุกนิสัยเล็กๆ ที่ฉันดูแลวันนี้ กำลังสร้างชีวิตที่ฉันสบายใจในวันข้างหน้า”',
+    quoteEn: '“Every small habit I tend today quietly shapes a calmer tomorrow.”',
+    tipTh: 'แค่ดื่มน้ำ จดบันทึก หรือขยับเป้าหมายทีละนิด ก็คือการลงทุนให้ตัวเองแล้วค่ะ',
+    tipEn: 'A glass of water, a short note, or a 2-minute habit all compound gently.',
+  },
+  {
+    id: 'af-gen-5',
+    tone: 'gentle',
+    category: 'affirmation',
+    pillarTh: 'Affirmation เช้านี้',
+    pillarEn: 'Morning Affirmation',
+    quoteTh: '“ฉันรับฟังความต้องการของร่างกายและหัวใจตัวเองได้ดีขึ้นทุกวัน”',
+    quoteEn: '“I listen more kindly to what my body and heart need each day.”',
+    tipTh: 'ถ้ารู้สึกตึงหรือเริ่มล้าเมื่อไหร่ อนุญาตให้ตัวเองแวะพักสั้นๆ ได้เสมอนะ',
+    tipEn: 'Whenever tension creeps in, let yourself take a brief mindful pause.',
+  },
+  {
+    id: 'af-gen-6',
+    tone: 'gentle',
+    category: 'affirmation',
+    pillarTh: 'Affirmation เช้านี้',
+    pillarEn: 'Morning Affirmation',
+    quoteTh: '“ฉันเปิดใจรับวันใหม่ด้วยความสงบ พร้อมเรียนรู้และยืดหยุ่นไปกับทุกจังหวะ”',
+    quoteEn: '“I welcome today with calm openness, ready to adapt with ease.”',
+    tipTh: 'ต่อให้แผนมีปรับเปลี่ยนบ้างระหว่างวัน เธอก็รับมือได้อย่างนุ่มนวลแน่นอนค่ะ',
+    tipEn: 'Even if plans shift slightly, you can pivot smoothly without stress.',
+  },
+  {
+    id: 'af-gen-7',
+    tone: 'gentle',
+    category: 'affirmation',
+    pillarTh: 'Affirmation เช้านี้',
+    pillarEn: 'Morning Affirmation',
+    quoteTh: '“ฉันเชื่อมั่นในการตัดสินใจเล็กๆ ของตัวเองในวันนี้”',
+    quoteEn: '“I trust my steady judgment in every small choice I make today.”',
+    tipTh: 'ไม่ต้องสมบูรณ์แบบทุกคำตอบ แค่เลือกสิ่งที่พอดีกับใจในตอนนั้นก็ดีมากแล้ว',
+    tipEn: 'Choices do not need to be perfect — choosing what feels grounded is plenty.',
+  },
+  {
+    id: 'af-gen-8',
+    tone: 'gentle',
+    category: 'affirmation',
+    pillarTh: 'Affirmation เช้านี้',
+    pillarEn: 'Morning Affirmation',
+    quoteTh: '“พื้นที่ในใจฉันกว้างพอสำหรับทั้งความตั้งใจและความผ่อนคลาย”',
+    quoteEn: '“My heart has plenty of room for both steady purpose and gentle ease.”',
+    tipTh: 'ทำงานหรือดูแลหน้าที่เสร็จแล้ว อย่าลืมเผื่อมุมสบายๆ ให้ตัวเองด้วยนะ',
+    tipEn: 'Balance getting things done with small pockets of real enjoyment today.',
+  },
+
+  // --- MOMENTUM (สบายใจ / เบิกบาน) ---
+  {
+    id: 'af-mom-1',
+    tone: 'momentum',
+    category: 'affirmation',
+    pillarTh: 'Affirmation เช้านี้',
+    pillarEn: 'Morning Affirmation',
+    quoteTh: '“พลังใจดีๆ ของฉันวันนี้ พร้อมสร้างเรื่องน่ารักให้ตัวเองและคนรอบข้าง”',
+    quoteEn: '“My bright energy today is ready to create lovely moments for myself and others.”',
+    tipTh: 'ใช้ความสดใสเช้านี้หยิบงานหรือเป้าหมายที่ตั้งใจไว้ขึ้นมาต่อยอดให้เต็มที่เลยนะ',
+    tipEn: 'Channel this warm morning spark into one priority that truly excites you.',
+  },
+  {
+    id: 'af-mom-2',
+    tone: 'momentum',
+    category: 'affirmation',
+    pillarTh: 'Affirmation เช้านี้',
+    pillarEn: 'Morning Affirmation',
+    quoteTh: '“ฉันมีความสามารถและพลังมากพอที่จะพาเป้าหมายวันนี้ไปถึงฝั่งอย่างสบายใจ”',
+    quoteEn: '“I have the clarity and energy to carry today’s priorities across the finish line.”',
+    tipTh: 'เริ่มจากเรื่องที่สำคัญที่สุดก่อนเลย ตอนนี้สมองและหัวใจกำลังพร้อมสุดๆ ค่ะ',
+    tipEn: 'Tackle your most meaningful step first while your focus feels crisp.',
+  },
+  {
+    id: 'af-mom-3',
+    tone: 'momentum',
+    category: 'affirmation',
+    pillarTh: 'Affirmation เช้านี้',
+    pillarEn: 'Morning Affirmation',
+    quoteTh: '“ทุกความพยายามที่ฉันลงมือทำ กำลังดึงดูดจังหวะดีๆ เข้ามาในชีวิต”',
+    quoteEn: '“Every thoughtful effort I make invites good momentum into my day.”',
+    tipTh: 'รักษาความสม่ำเสมอที่น่ารักนี้ไว้ แล้วอย่าลืมยิ้มภูมิใจให้ตัวเองด้วยนะ',
+    tipEn: 'Keep this lovely rhythm flowing and remember to celebrate each milestone.',
+  },
+  {
+    id: 'af-mom-4',
+    tone: 'momentum',
+    category: 'affirmation',
+    pillarTh: 'Affirmation เช้านี้',
+    pillarEn: 'Morning Affirmation',
+    quoteTh: '“ฉันเติบโตและเก่งขึ้นในแบบของตัวเองทุกวัน และฉันภูมิใจในเส้นทางนี้”',
+    quoteEn: '“I grow stronger and wiser in my own way every day, and I am proud of my path.”',
+    tipTh: 'ลองนึกถึงหนึ่งอย่างที่วันนี้ทำได้ดีกว่าเมื่อก่อน จะยิ่งมีพลังใจพุ่งเลยค่ะ',
+    tipEn: 'Think of one thing you handle more smoothly now than a few months ago.',
+  },
+  {
+    id: 'af-mom-5',
+    tone: 'momentum',
+    category: 'affirmation',
+    pillarTh: 'Affirmation เช้านี้',
+    pillarEn: 'Morning Affirmation',
+    quoteTh: '“ความเบิกบานของฉันคือพลังบวกที่ช่วยเปิดทางให้ทุกอย่างราบรื่นขึ้น”',
+    quoteEn: '“My joyful spirit opens space for things to flow smoothly today.”',
+    tipTh: 'พกรอยยิ้มดีๆ นี้ไปด้วยทั้งวัน และแบ่งเวลาพักดื่มน้ำให้พลังอยู่ยาวๆ นะ',
+    tipEn: 'Carry this lightness with you and pace your breaks so the spark lasts.',
+  },
+  {
+    id: 'af-mom-6',
+    tone: 'momentum',
+    category: 'affirmation',
+    pillarTh: 'Affirmation เช้านี้',
+    pillarEn: 'Morning Affirmation',
+    quoteTh: '“ฉันกล้าลองสิ่งใหม่และสนุกกับการเรียนรู้ในวันนี้ได้อย่างมั่นใจ”',
+    quoteEn: '“I welcome new ideas and enjoy learning with warm confidence today.”',
+    tipTh: 'ถ้ามีไอเดียดีๆ แวบเข้ามาวันนี้ อย่าลืมรีบจดเก็บไว้ในสมุดบันทึกนะ',
+    tipEn: 'If a fresh idea sparks today, capture it right away in your journal.',
+  },
+  {
+    id: 'af-mom-7',
+    tone: 'momentum',
+    category: 'affirmation',
+    pillarTh: 'Affirmation เช้านี้',
+    pillarEn: 'Morning Affirmation',
+    quoteTh: '“ฉันดูแลทั้งความฝันและความสุขปัจจุบันไปพร้อมกันได้อย่างลงตัว”',
+    quoteEn: '“I nourish both my long-term dreams and my present joy in harmony.”',
+    tipTh: 'ลุยเป้าหมายเสร็จแล้ว อย่าลืมจัดรางวัลเล็กๆ ให้ตัวเองตอนเย็นด้วยนะคะ',
+    tipEn: 'After your focused session, save a cozy reward for yourself this evening.',
+  },
+  {
+    id: 'af-mom-8',
+    tone: 'momentum',
+    category: 'affirmation',
+    pillarTh: 'Affirmation เช้านี้',
+    pillarEn: 'Morning Affirmation',
+    quoteTh: '“วันนี้จะเป็นอีกหนึ่งวันที่เต็มไปด้วยเรื่องราวดีๆ ที่ฉันสร้างขึ้นเอง”',
+    quoteEn: '“Today will be another bright chapter shaped by my own kind choices.”',
+    tipTh: 'เริ่มก้าวแรกด้วยใจที่สนุกและสบายๆ พี่สาวกับน้องแมวคอยเชียร์อยู่ตรงนี้ค่ะ',
+    tipEn: 'Step into the day with joy — Sister and your cats are cheering right beside you.',
+  },
+];
+
+/* ========================================================================== *
+ * NEW LIBRARY 2: DAILY_INSPIRATIONS (Midday & Weekend — 8 per tone = 24)
+ * ========================================================================== */
+export const DAILY_INSPIRATIONS: MindfulNote[] = [
+  // --- COMPASSION ---
+  {
+    id: 'in-comp-1',
+    tone: 'compassion',
+    category: 'inspiration',
+    pillarTh: 'มุมมองจุดประกายเบาๆ',
+    pillarEn: 'Gentle Inspiration',
+    quoteTh: 'แม้แต่ต้นไม้ที่แข็งแรงที่สุด ก็มีฤดูที่ต้องผลัดใบเพื่อพักเก็บแรงเหมือนกันนะ',
+    quoteEn: 'Even the strongest trees have a quiet season to rest and gather strength.',
+    tipTh: 'ช่วงที่รู้สึกช้าลงไม่ได้แปลว่าหยุดโต แต่อาจเป็นช่วงที่รากกำลังแข็งแรงขึ้นอยู่ข้างใต้ก็ได้ค่ะ',
+    tipEn: 'Slower seasons are never wasted — roots often grow deepest when things look quiet.',
+  },
+  {
+    id: 'in-comp-2',
+    tone: 'compassion',
+    category: 'inspiration',
+    pillarTh: 'มุมมองจุดประกายเบาๆ',
+    pillarEn: 'Gentle Inspiration',
+    quoteTh: 'สายน้ำไม่เคยรีบร้อนพุ่งชนหิน แต่ค่อยๆ ไหลโอบล้อมจนผ่านไปได้เสมอ',
+    quoteEn: 'Water never forces its way through stone; it flows gently around and still reaches the sea.',
+    tipTh: 'ถ้าเรื่องตรงหน้าดูตึงเกินไป ลองถอยมามองอีกมุมแบบนุ่มนวลลงสักนิดดูนะ',
+    tipEn: 'When something feels stuck, stepping back for a softer angle often unlocks it.',
+  },
+  {
+    id: 'in-comp-3',
+    tone: 'compassion',
+    category: 'inspiration',
+    pillarTh: 'มุมมองจุดประกายเบาๆ',
+    pillarEn: 'Gentle Inspiration',
+    quoteTh: 'เพลงที่ไพเราะที่สุดไม่ได้มีแค่ตัวโน้ต แต่มี “จังหวะเงียบ” คั่นไว้ให้หายใจด้วย',
+    quoteEn: 'The loveliest music needs quiet rests between notes to sound harmonious.',
+    tipTh: 'การเว้นวรรคพักกลางวันหรือวันหยุด คือจังหวะเงียบที่ทำให้ชีวิตทั้งเพลงฟังสบายขึ้นค่ะ',
+    tipEn: 'Your midday or weekend pause is the rest that keeps the whole melody sweet.',
+  },
+  {
+    id: 'in-comp-4',
+    tone: 'compassion',
+    category: 'inspiration',
+    pillarTh: 'มุมมองจุดประกายเบาๆ',
+    pillarEn: 'Gentle Inspiration',
+    quoteTh: 'แสงแดดอ่อนๆ หลังฝนตกมักดูสวยกว่าเดิม เพราะเราเพิ่งผ่านท้องฟ้าครึ้มมา',
+    quoteEn: 'Soft sunlight after rain feels warmer because we just walked through grey clouds.',
+    tipTh: 'วันที่หนักหนาจะผ่านไปเสมอ และเธอจะได้เห็นความเข้มแข็งน่ารักๆ ของตัวเองชัดขึ้นนะ',
+    tipEn: 'Heavy stretches always clear, revealing quiet resilience you did not notice before.',
+  },
+  {
+    id: 'in-comp-5',
+    tone: 'compassion',
+    category: 'inspiration',
+    pillarTh: 'มุมมองจุดประกายเบาๆ',
+    pillarEn: 'Gentle Inspiration',
+    quoteTh: 'น้องแมวไม่เคยรู้สึกผิดเวลานอนกลางวัน เพราะมันรู้ว่าการพักคือส่วนหนึ่งของการมีชีวิต',
+    quoteEn: 'Cats never feel guilty about napping — they know rest is part of living well.',
+    tipTh: 'ลองเลียนแบบปรัชญาแมวสัก 10 นาที วางมือถือแล้วเหยียดตัวพักสายตาให้เต็มที่ดูสิ',
+    tipEn: 'Borrow a page from your cats for 10 minutes: stretch out and rest guilt-free.',
+  },
+  {
+    id: 'in-comp-6',
+    tone: 'compassion',
+    category: 'inspiration',
+    pillarTh: 'มุมมองจุดประกายเบาๆ',
+    pillarEn: 'Gentle Inspiration',
+    quoteTh: 'การค่อยๆ ซ่อมใจตัวเองทีละนิด สวยงามเหมือนงานคินสึงิที่เติมทองลงรอยร้าว',
+    quoteEn: 'Mending yourself slowly is like kintsugi — gentle care turns tired cracks into gold.',
+    tipTh: 'ทุกครั้งที่เธอเลือกดูแลตัวเองแทนที่จะฝืน เธอกำลังทำให้ใจแข็งแรงขึ้นอย่างอ่อนโยนเลยนะ',
+    tipEn: 'Each time you choose care over pushing through, your inner strength deepens.',
+  },
+  {
+    id: 'in-comp-7',
+    tone: 'compassion',
+    category: 'inspiration',
+    pillarTh: 'มุมมองจุดประกายเบาๆ',
+    pillarEn: 'Gentle Inspiration',
+    quoteTh: 'ไม่ต้องสว่างไสวเหมือนพระอาทิตย์ทุกวัน เป็นโคมไฟอุ่นๆ ให้ตัวเองก็พอแล้ว',
+    quoteEn: 'You do not have to blaze like the sun every day — being a warm bedside lamp is enough.',
+    tipTh: 'ใช้แสงที่มีวันนี้ดูแลแค่พื้นที่เล็กๆ รอบตัวให้สบายใจก็ยอดเยี่ยมแล้วค่ะ',
+    tipEn: 'Let today’s gentle glow simply light the cozy space right around you.',
+  },
+  {
+    id: 'in-comp-8',
+    tone: 'compassion',
+    category: 'inspiration',
+    pillarTh: 'มุมมองจุดประกายเบาๆ',
+    pillarEn: 'Gentle Inspiration',
+    quoteTh: 'การเปลี่ยนจังหวะจาก “เร่งให้เสร็จ” เป็น “ดูแลให้ไหว” คือภูมิปัญญาของคนรักตัวเอง',
+    quoteEn: 'Shifting from “rush to finish” to “pace what is sustainable” is deep self-wisdom.',
+    tipTh: 'ช่วงที่เหลือของวันนี้ ลองเลือกทำแค่สิ่งจำเป็นแล้วให้รางวัลตัวเองด้วยการพักนะ',
+    tipEn: 'Focus only on what truly matters for the rest of today, then unwind kindly.',
+  },
+
+  // --- GENTLE ---
+  {
+    id: 'in-gen-1',
+    tone: 'gentle',
+    category: 'inspiration',
+    pillarTh: 'มุมมองจุดประกายเบาๆ',
+    pillarEn: 'Gentle Inspiration',
+    quoteTh: 'ความสงสัยใคร่รู้เล็กๆ หนึ่งอย่าง มักเปลี่ยนวันธรรมดาให้สนุกขึ้นได้อย่างไม่น่าเชื่อ',
+    quoteEn: 'One tiny spark of curiosity can turn an ordinary afternoon surprisingly bright.',
+    tipTh: 'ลองสังเกตสิ่งใหม่ๆ รอบตัวสัก 1 อย่างวันนี้ เช่น เมนูใหม่ เพลงใหม่ หรือมุมมองใหม่ดูนะ',
+    tipEn: 'Try noticing one small new thing today — a fresh song, flavor, or detail outside.',
+  },
+  {
+    id: 'in-gen-2',
+    tone: 'gentle',
+    category: 'inspiration',
+    pillarTh: 'มุมมองจุดประกายเบาๆ',
+    pillarEn: 'Gentle Inspiration',
+    quoteTh: 'ไอเดียดีๆ มักไม่ได้มาตอนเรานั่งจ้องจอ แต่ชอบโผล่มาตอนเราลุกไปเดินหรือชงน้ำดื่ม',
+    quoteEn: 'Good ideas rarely arrive while staring hard at a screen — they visit during small walks.',
+    tipTh: 'ถ้าคิดอะไรไม่ออก ลองลุกเปลี่ยนอิริยาบถสัก 3 นาที ให้สมองได้หายใจกว้างๆ ดูสิ',
+    tipEn: 'If your thoughts feel foggy, stand up for 3 minutes and let your mind wander freely.',
+  },
+  {
+    id: 'in-gen-3',
+    tone: 'gentle',
+    category: 'inspiration',
+    pillarTh: 'มุมมองจุดประกายเบาๆ',
+    pillarEn: 'Gentle Inspiration',
+    quoteTh: 'ชีวิตที่สมดุลไม่ได้แปลว่าทุกวันต้องเท่ากันเป๊ะ แต่คือการรู้ว่าตอนไหนควรขยับและตอนไหนควรผ่อน',
+    quoteEn: 'Balance is not rigid perfection — it is knowing when to lean in and when to soften.',
+    tipTh: 'ลองฟังสัญญาณร่างกายตอนนี้ดูสิ ว่าช่วงบ่ายหรือวันหยุดนี้อยากเติมพลังแบบไหนที่สุด',
+    tipEn: 'Check in with your body right now: does it crave quiet rest or light movement?',
+  },
+  {
+    id: 'in-gen-4',
+    tone: 'gentle',
+    category: 'inspiration',
+    pillarTh: 'มุมมองจุดประกายเบาๆ',
+    pillarEn: 'Gentle Inspiration',
+    quoteTh: 'การจัดมุมเล็กๆ ให้เป็นระเบียบเพียง 5 นาที ช่วยให้ความคิดในหัวโล่งตามไปด้วยทันที',
+    quoteEn: 'Tidying one small corner for 5 minutes often clears surprising space in your mind.',
+    tipTh: 'ลองเก็บแก้วน้ำ กระดาษ หรือจัดโต๊ะตรงหน้าสักนิด จะรู้สึกสดชื่นขึ้นเหมือนรีเซ็ตวันใหม่เลย',
+    tipEn: 'Clear just one small surface near you and feel the instant mental refresh.',
+  },
+  {
+    id: 'in-gen-5',
+    tone: 'gentle',
+    category: 'inspiration',
+    pillarTh: 'มุมมองจุดประกายเบาๆ',
+    pillarEn: 'Gentle Inspiration',
+    quoteTh: 'เรื่องใหญ่แทบทั้งหมดบนโลก ล้วนถูกประกอบขึ้นจากเรื่องเล็กๆ ที่คนลงมือทำอย่างใจเย็น',
+    quoteEn: 'Almost everything meaningful is built from small pieces placed calmly over time.',
+    tipTh: 'ไม่ต้องมองภาพใหญ่จนท้อ แค่วาง “อิฐก้อนเล็ก” ของวันนี้ให้เรียบร้อยก็พอแล้วค่ะ',
+    tipEn: 'You only need to place today’s single small brick — the rest builds naturally.',
+  },
+  {
+    id: 'in-gen-6',
+    tone: 'gentle',
+    category: 'inspiration',
+    pillarTh: 'มุมมองจุดประกายเบาๆ',
+    pillarEn: 'Gentle Inspiration',
+    quoteTh: 'การเปลี่ยนคำว่า “ต้องทำ” เป็น “ฉันเลือกทำเพื่อตัวเอง” ทำให้ภาระกลายเป็นของขวัญได้ทันที',
+    quoteEn: 'Changing “I have to” into “I choose this for myself” turns chores into care.',
+    tipTh: 'ลองมองเป้าหมายหรือกิจวัตรวันนี้ว่าเป็นของขวัญที่เธอทำให้ตัวเองในอนาคตดูนะ',
+    tipEn: 'See one routine today as a quiet gift you are handing to future-you.',
+  },
+  {
+    id: 'in-gen-7',
+    tone: 'gentle',
+    category: 'inspiration',
+    pillarTh: 'มุมมองจุดประกายเบาๆ',
+    pillarEn: 'Gentle Inspiration',
+    quoteTh: 'บางครั้งคำตอบที่เราตามหา ไม่ได้อยู่ไกลเลย แค่รอให้เราเงียบพอที่จะได้ยินใจตัวเอง',
+    quoteEn: 'Sometimes the answer we search for simply waits for a quiet enough moment to be heard.',
+    tipTh: 'ลองให้เวลาเงียบๆ กับตัวเองสัก 2 นาทีโดยไม่ไถฟีดดูสิ ใจจะชัดขึ้นเยอะเลยค่ะ',
+    tipEn: 'Give yourself two screen-free minutes of quiet and notice what surfaces.',
+  },
+  {
+    id: 'in-gen-8',
+    tone: 'gentle',
+    category: 'inspiration',
+    pillarTh: 'มุมมองจุดประกายเบาๆ',
+    pillarEn: 'Gentle Inspiration',
+    quoteTh: 'ทุกครั้งที่ลองมองสิ่งเดิมด้วยสายตาของนักเดินทาง วันธรรมดาก็กลายเป็นทริปเล็กๆ ได้เสมอ',
+    quoteEn: 'Looking at familiar places with a traveler’s eyes turns an ordinary day into a mini journey.',
+    tipTh: 'ลองสังเกตแสงแดด ก้อนเมฆ หรือสีใบไม้ข้างนอกตอนนี้ดูนะ น่ารักกว่าที่คิดเลยค่ะ',
+    tipEn: 'Glance at the sky, clouds, or light outside for ten seconds and soak it in.',
+  },
+
+  // --- MOMENTUM ---
+  {
+    id: 'in-mom-1',
+    tone: 'momentum',
+    category: 'inspiration',
+    pillarTh: 'มุมมองจุดประกายเบาๆ',
+    pillarEn: 'Bright Inspiration',
+    quoteTh: 'ความกระตือรือร้นเล็กๆ ที่ลงมือทำทันที มีพลังมากกว่าแผนสมบูรณ์แบบที่เก็บไว้ในลิ้นชักเสมอ',
+    quoteEn: 'A small spark acted on today shines brighter than a perfect plan left waiting.',
+    tipTh: 'มีเรื่องไหนที่คิดอยากลองมานานไหม? วันนี้จังหวะดี ลองเริ่มเวอร์ชันเล็กๆ ดูเลยสิ!',
+    tipEn: 'Is there something you have wanted to try? Today is a great day for a playful first version.',
+  },
+  {
+    id: 'in-mom-2',
+    tone: 'momentum',
+    category: 'inspiration',
+    pillarTh: 'มุมมองจุดประกายเบาๆ',
+    pillarEn: 'Bright Inspiration',
+    quoteTh: 'พลังบวกเป็นสิ่งเดียวที่ยิ่งแบ่งปันให้คนอื่น ก็ยิ่งกลับมาเติมเต็มใจเรามากขึ้น',
+    quoteEn: 'Kindness and bright energy are the rare gifts that grow larger when shared.',
+    tipTh: 'ลองส่งข้อความชมเพื่อน ทักทายคนที่รัก หรือยิ้มให้คนรอบตัวสักนิดวันนี้ดูนะ',
+    tipEn: 'Send a warm compliment or a friendly hello to someone today and watch the ripple.',
+  },
+  {
+    id: 'in-mom-3',
+    tone: 'momentum',
+    category: 'inspiration',
+    pillarTh: 'มุมมองจุดประกายเบาๆ',
+    pillarEn: 'Bright Inspiration',
+    quoteTh: 'ความสุขที่สร้างสรรค์ที่สุด เกิดขึ้นตอนเราได้ทำสิ่งที่ชอบโดยไม่ต้องกังวลว่าจะเก่งแค่ไหน',
+    quoteEn: 'The purest creative joy happens when we play and explore without judging the result.',
+    tipTh: 'ถ้ามีเวลาว่าง ลองให้พื้นที่กับงานอดิเรกหรือโปรเจกต์สนุกๆ ที่ใจอยากทำดูนะคะ',
+    tipEn: 'Carve out a little time for a hobby or playful idea just for the joy of it.',
+  },
+  {
+    id: 'in-mom-4',
+    tone: 'momentum',
+    category: 'inspiration',
+    pillarTh: 'มุมมองจุดประกายเบาๆ',
+    pillarEn: 'Bright Inspiration',
+    quoteTh: 'อนาคตที่เราฝันถึงไม่ได้อยู่อีกหลายปีข้างหน้า แต่มันเริ่มก่อตัวจากสิ่งที่เราเลือกทำวันนี้เลย',
+    quoteEn: 'The future we dream of is not years away — it is quietly taking shape in today’s choices.',
+    tipTh: 'จดไอเดียหรือก้าวต่อไปของเป้าหมายที่ตื่นเต้นไว้ในสมุด จะได้เก็บไฟดีๆ นี้ไว้ต่อยอดนะ',
+    tipEn: 'Jot down one exciting next step while your clarity and inspiration feel high.',
+  },
+  {
+    id: 'in-mom-5',
+    tone: 'momentum',
+    category: 'inspiration',
+    pillarTh: 'มุมมองจุดประกายเบาๆ',
+    pillarEn: 'Bright Inspiration',
+    quoteTh: 'คนเราไม่ได้รอให้มั่นใจก่อนแล้วค่อยลงมือ แต่ความมั่นใจต่างหากที่งอกเงยจากการลงมือทำ',
+    quoteEn: 'Confidence rarely arrives before action — it blooms right after we take the first step.',
+    tipTh: 'ลองขยับเรื่องที่แอบท้าทายนิดหนึ่งสัก 10 นาทีวันนี้ เธอจะแปลกใจว่าตัวเองทำได้ดีแค่ไหน!',
+    tipEn: 'Spend 10 upbeat minutes on one slightly stretchy task and feel your confidence lift.',
+  },
+  {
+    id: 'in-mom-6',
+    tone: 'momentum',
+    category: 'inspiration',
+    pillarTh: 'มุมมองจุดประกายเบาๆ',
+    pillarEn: 'Bright Inspiration',
+    quoteTh: 'การเรียนรู้เรื่องใหม่วันละ 1% ทำให้ชีวิตไม่เคยหยุดสดชื่นและมีสีสันอยู่เสมอ',
+    quoteEn: 'Learning just 1% something new keeps life fresh, curious, and alive.',
+    tipTh: 'ลองเปิดอ่านบทความสั้นๆ ฟังพอดแคสต์ดีๆ หรือเก็บความรู้ใหม่สักเรื่องใส่คลังไอเดียดูสิ',
+    tipEn: 'Read a short article or listen to a quick insight and save one favorite takeaway.',
+  },
+  {
+    id: 'in-mom-7',
+    tone: 'momentum',
+    category: 'inspiration',
+    pillarTh: 'มุมมองจุดประกายเบาๆ',
+    pillarEn: 'Bright Inspiration',
+    quoteTh: 'ความสม่ำเสมอที่มีความสุข คือสูตรลับที่พาคนธรรมดาไปถึงจุดหมายที่งดงามที่สุด',
+    quoteEn: 'Joyful consistency is the quiet secret behind the most rewarding journeys.',
+    tipTh: 'ออกแบบจังหวะของสัปดาห์ให้มีทั้งช่วงโฟกัสและช่วงพักสนุกๆ พลังจะได้หมุนต่อเนื่องค่ะ',
+    tipEn: 'Weave both focused bursts and joyful breaks into your week to keep momentum glowing.',
+  },
+  {
+    id: 'in-mom-8',
+    tone: 'momentum',
+    category: 'inspiration',
+    pillarTh: 'มุมมองจุดประกายเบาๆ',
+    pillarEn: 'Bright Inspiration',
+    quoteTh: 'ความสำเร็จที่หอมหวานที่สุด คือการหันหลังกลับไปมองแล้วเห็นว่าเรายังรักตัวเองอยู่ครบถ้วน',
+    quoteEn: 'The sweetest success is looking back and seeing that you stayed kind to yourself all along.',
+    tipTh: 'วันนี้เก่งมากแล้ว อย่าลืมแวะชมตัวเองและเก็บความทรงจำดีๆ ไว้ในไดอารี่ด้วยนะคะ',
+    tipEn: 'Take a proud moment to appreciate how well you are balancing growth and kindness.',
+  },
+];
+
+/* ========================================================================== *
+ * NEW LIBRARY 3: DAILY_GRATITUDE_PROMPTS (Night — 8 per tone × 3 tones = 24)
+ * ========================================================================== */
+export const DAILY_GRATITUDE_PROMPTS: MindfulNote[] = [
+  // --- COMPASSION ---
+  {
+    id: 'gr-comp-1',
+    tone: 'compassion',
+    category: 'gratitude',
+    pillarTh: 'ชวนขอบคุณก่อนนอน',
+    pillarEn: 'Bedtime Gratitude',
+    quoteTh: 'วันนี้แม้จะเหนื่อย แต่มีสิ่งเล็กๆ สัก 1 อย่างที่ช่วยให้ใจเธออุ่นขึ้นบ้างไหมคะ?',
+    quoteEn: 'Even on a tiring day, was there one small thing that brought a bit of warmth?',
+    tipTh: 'อาจเป็นแค่หมอนนุ่มๆ น้ำอุ่นสักแก้ว หรือการที่ได้กลับถึงห้องอย่างปลอดภัย กดจดเก็บไว้ได้เลยนะ',
+    tipEn: 'Even a soft pillow, warm water, or getting home safely counts — tap below to save it.',
+  },
+  {
+    id: 'gr-comp-2',
+    tone: 'compassion',
+    category: 'gratitude',
+    pillarTh: 'ชวนขอบคุณก่อนนอน',
+    pillarEn: 'Bedtime Gratitude',
+    quoteTh: 'คืนนี้อยากขอบคุณตัวเองเรื่องไหนมากที่สุด ที่อดทนและประคองใจผ่านมาจนถึงตอนนี้?',
+    quoteEn: 'What is one thing you want to thank yourself for carrying gently through today?',
+    tipTh: 'การขอบคุณตัวเองในวันที่ล้า คืออ้อมกอดที่อ่อนโยนที่สุดก่อนหลับเลยค่ะ',
+    tipEn: 'Thanking yourself on a tired night is the warmest hug before sleep.',
+  },
+  {
+    id: 'gr-comp-3',
+    tone: 'compassion',
+    category: 'gratitude',
+    pillarTh: 'ชวนขอบคุณก่อนนอน',
+    pillarEn: 'Bedtime Gratitude',
+    quoteTh: 'วันนี้มีช่วงเวลาสั้นๆ กี่นาทีก็ได้ ที่เธอได้พักหายใจแล้วรู้สึกสบายตัวขึ้นบ้างไหม?',
+    quoteEn: 'Was there a brief moment today — even just a minute — where your body felt relieved?',
+    tipTh: 'เก็บช่วงเวลาสบายๆ เล็กน้อยนั้นไว้เป็นข้อความสั้นๆ ก่อนปิดไฟนอนกันนะ',
+    tipEn: 'Capture that small pocket of relief in a quick line before turning in.',
+  },
+  {
+    id: 'gr-comp-4',
+    tone: 'compassion',
+    category: 'gratitude',
+    pillarTh: 'ชวนขอบคุณก่อนนอน',
+    pillarEn: 'Bedtime Gratitude',
+    quoteTh: 'วันนี้ร่างกายส่วนไหนทำงานหนักเพื่อเธอมากที่สุด อยากส่งคำขอบคุณให้มันยังไงดีคะ?',
+    quoteEn: 'Which part of your body worked hardest for you today, and how would you thank it?',
+    tipTh: 'เช่น ขอบคุณดวงตา ขอบคุณขาที่พาเดิน หรือขอบคุณหัวใจที่ยังเต้นอย่างเข้มแข็งค่ะ',
+    tipEn: 'Maybe your tired eyes, your feet, or your heart for carrying you all day.',
+  },
+  {
+    id: 'gr-comp-5',
+    tone: 'compassion',
+    category: 'gratitude',
+    pillarTh: 'ชวนขอบคุณก่อนนอน',
+    pillarEn: 'Bedtime Gratitude',
+    quoteTh: 'มีใครหรือสิ่งรอบตัวอะไรไหม ที่ทำให้วันที่หนักหนานี้เบาลงได้แม้แต่นิดเดียว?',
+    quoteEn: 'Did anyone — or anything around you — make a heavy day even slightly lighter?',
+    tipTh: 'อาจเป็นข้อความสั้นๆ เพลงโปรด หรือน้องแมวที่นอนอยู่ข้างๆ ก็ได้นะ',
+    tipEn: 'A kind text, a comforting song, or a pet nearby all belong in your gratitude jar.',
+  },
+  {
+    id: 'gr-comp-6',
+    tone: 'compassion',
+    category: 'gratitude',
+    pillarTh: 'ชวนขอบคุณก่อนนอน',
+    pillarEn: 'Bedtime Gratitude',
+    quoteTh: 'มื้ออาหารหรือเครื่องดื่มแก้วไหนของวันนี้ ที่ช่วยเยียวยาความเหนื่อยให้เธอได้บ้าง?',
+    quoteEn: 'Which meal, snack, or drink comforted you even a little bit today?',
+    tipTh: 'การจำรสชาติอุ่นๆ ที่ช่วยเติมแรงให้เรา ทำให้ใจสงบลงก่อนนอนได้เร็วขึ้นค่ะ',
+    tipEn: 'Recalling one nourishing bite or sip helps your nervous system settle.',
+  },
+  {
+    id: 'gr-comp-7',
+    tone: 'compassion',
+    category: 'gratitude',
+    pillarTh: 'ชวนขอบคุณก่อนนอน',
+    pillarEn: 'Bedtime Gratitude',
+    quoteTh: 'วันนี้มีเรื่องหนักใจอะไรที่จบลงแล้ว และเธออยากขอบคุณที่มันผ่านพ้นไปเสียทีไหมคะ?',
+    quoteEn: 'Is there a hard moment from today that is finally over, and you are glad it passed?',
+    tipTh: 'วางเรื่องนั้นลงข้างเตียง ขอบคุณที่มันจบไปแล้ว แล้วให้คืนนี้เป็นพื้นที่พักผ่อนนะ',
+    tipEn: 'Leave it at the edge of the day, feel grateful it is behind you, and rest deeply.',
+  },
+  {
+    id: 'gr-comp-8',
+    tone: 'compassion',
+    category: 'gratitude',
+    pillarTh: 'ชวนขอบคุณก่อนนอน',
+    pillarEn: 'Bedtime Gratitude',
+    quoteTh: 'รอบตัวในห้องตอนนี้ มีสิ่งสบายๆ อะไรบ้างที่เธอรู้สึกขอบคุณที่มีอยู่คืนนี้?',
+    quoteEn: 'Looking around your room tonight, what simple comfort are you grateful to have?',
+    tipTh: 'ผ้าห่มอุ่นๆ พัดลมหรือแอร์เย็นๆ และพื้นที่ปลอดภัยของตัวเอง ล้วนน่าขอบคุณมากเลยค่ะ',
+    tipEn: 'A warm blanket, cool air, and a safe corner to sleep are quiet blessings.',
+  },
+
+  // --- GENTLE ---
+  {
+    id: 'gr-gen-1',
+    tone: 'gentle',
+    category: 'gratitude',
+    pillarTh: 'ชวนขอบคุณก่อนนอน',
+    pillarEn: 'Bedtime Gratitude',
+    quoteTh: 'วันนี้มีเรื่องน่ารักเล็กๆ อะไรบ้าง ที่ทำให้เธอเผลอยิ้มออกมาแม้เพียงเสี้ยววินาที?',
+    quoteEn: 'What tiny pleasant detail made you smile — even for half a second — today?',
+    tipTh: 'จดเก็บไว้สั้นๆ สัก 1 บรรทัด เอาไว้ย้อนอ่านในสรุปสัปดาห์วันหยุดกันนะคะ',
+    tipEn: 'Jot a single line so it shines back at you in this weekend’s summary.',
+  },
+  {
+    id: 'gr-gen-2',
+    tone: 'gentle',
+    category: 'gratitude',
+    pillarTh: 'ชวนขอบคุณก่อนนอน',
+    pillarEn: 'Bedtime Gratitude',
+    quoteTh: 'วันนี้มีใครสักคนที่ทำเรื่องดีๆ เล็กน้อยให้เธอ หรือพูดจาน่ารักด้วยไหมคะ?',
+    quoteEn: 'Did someone offer a small kindness or a warm word to you today?',
+    tipTh: 'การบันทึกน้ำใจเล็กๆ ที่ได้รับ ช่วยให้หัวใจอุ่นขึ้นก่อนหลับมากเลยค่ะ',
+    tipEn: 'Remembering small kindnesses fills the evening with quiet warmth.',
+  },
+  {
+    id: 'gr-gen-3',
+    tone: 'gentle',
+    category: 'gratitude',
+    pillarTh: 'ชวนขอบคุณก่อนนอน',
+    pillarEn: 'Bedtime Gratitude',
+    quoteTh: 'เรื่องธรรมดาอะไรของวันนี้ ที่ดำเนินไปอย่างราบรื่นจนเธอลืมสังเกตว่ามันดีแค่ไหน?',
+    quoteEn: 'What ordinary part of today went so smoothly you almost forgot to appreciate it?',
+    tipTh: 'บางทีวันที่ไม่มีเรื่องวุ่นวายนี่แหละ คือของขวัญที่แสนสบายใจที่สุดแล้วค่ะ',
+    tipEn: 'An uneventful, smooth stretch of hours is often a hidden gift.',
+  },
+  {
+    id: 'gr-gen-4',
+    tone: 'gentle',
+    category: 'gratitude',
+    pillarTh: 'ชวนขอบคุณก่อนนอน',
+    pillarEn: 'Bedtime Gratitude',
+    quoteTh: 'วันนี้มีของอร่อย เพลงเพราะ หรือภาพสบายตาอะไรที่อยากขอบคุณที่ได้เจอไหมคะ?',
+    quoteEn: 'Was there a tasty dish, a lovely song, or a peaceful sight you are glad you met today?',
+    tipTh: 'บันทึกความสุขผ่านประสาทสัมผัสทั้ง 5 เก็บไว้เป็นความทรงจำอุ่นๆ ของวันนี้นะ',
+    tipEn: 'Saving a tiny sensory joy makes ordinary days feel rich and memorable.',
+  },
+  {
+    id: 'gr-gen-5',
+    tone: 'gentle',
+    category: 'gratitude',
+    pillarTh: 'ชวนขอบคุณก่อนนอน',
+    pillarEn: 'Bedtime Gratitude',
+    quoteTh: 'นิสัยหรือการตัดสินใจเล็กๆ ข้อไหนของตัวเองวันนี้ ที่เธอรู้สึกขอบคุณที่เลือกทำ?',
+    quoteEn: 'Which small choice or habit you made today are you quietly thankful for?',
+    tipTh: 'เช่น การดื่มน้ำ การพักสายตา หรือการเลือกไม่เครียดกับเรื่องเล็กน้อยค่ะ',
+    tipEn: 'Drinking water, taking a pause, or choosing peace over worry all count.',
+  },
+  {
+    id: 'gr-gen-6',
+    tone: 'gentle',
+    category: 'gratitude',
+    pillarTh: 'ชวนขอบคุณก่อนนอน',
+    pillarEn: 'Bedtime Gratitude',
+    quoteTh: 'วันนี้เธอได้เรียนรู้อะไรใหม่ๆ หรือเข้าใจตัวเองมากขึ้นเรื่องไหนที่อยากขอบคุณไหมคะ?',
+    quoteEn: 'Did you learn a small lesson or understand yourself a little better today?',
+    tipTh: 'ทุกความเข้าใจเล็กๆ ที่เพิ่มขึ้น กำลังช่วยให้ชีวิตวันหน้าเบาสบายขึ้นค่ะ',
+    tipEn: 'Every gentle insight makes tomorrow a little clearer and lighter.',
+  },
+  {
+    id: 'gr-gen-7',
+    tone: 'gentle',
+    category: 'gratitude',
+    pillarTh: 'ชวนขอบคุณก่อนนอน',
+    pillarEn: 'Bedtime Gratitude',
+    quoteTh: 'สิ่งอำนวยความสะดวกเล็กๆ ชิ้นไหนวันนี้ ที่ช่วยประหยัดแรงหรือทำให้ชีวิตเธอง่ายขึ้น?',
+    quoteEn: 'What everyday tool or small convenience made your day noticeably easier?',
+    tipTh: 'การขอบคุณเรื่องใกล้ตัวทำให้เรามองเห็นความอุดมสมบูรณ์ที่มีอยู่แล้วรอบตัวค่ะ',
+    tipEn: 'Noticing everyday helpers reminds us how much support already surrounds us.',
+  },
+  {
+    id: 'gr-gen-8',
+    tone: 'gentle',
+    category: 'gratitude',
+    pillarTh: 'ชวนขอบคุณก่อนนอน',
+    pillarEn: 'Bedtime Gratitude',
+    quoteTh: 'ก่อนหลับคืนนี้ ถ้าส่งการ์ดขอบคุณสั้นๆ 1 ใบให้วันนี้ เธออยากเขียนคำว่าอะไรดีคะ?',
+    quoteEn: 'If you sent today a one-line thank-you postcard before sleep, what would it say?',
+    tipTh: 'พิมพ์แค่ประโยคเดียวสั้นๆ เก็บไว้พร้อมแท็ก #ขอบคุณ ได้เลยค่ะ',
+    tipEn: 'Write just one short sentence and tuck it safely into your #Gratitude log.',
+  },
+
+  // --- MOMENTUM ---
+  {
+    id: 'gr-mom-1',
+    tone: 'momentum',
+    category: 'gratitude',
+    pillarTh: 'ชวนขอบคุณก่อนนอน',
+    pillarEn: 'Bedtime Gratitude',
+    quoteTh: 'ชัยชนะเล็กๆ หรือเรื่องน่าภูมิใจเรื่องไหนของวันนี้ ที่เธออยากขอบคุณตัวเองมากที่สุด?',
+    quoteEn: 'Which win or proud moment from today are you most grateful to yourself for?',
+    tipTh: 'จดความภูมิใจนี้ไว้พร้อม #ขอบคุณ วันไหนหมดไฟเปิดมาอ่านจะยิ้มกว้างเลยค่ะ',
+    tipEn: 'Save this win with #Gratitude — future-you will beam reading it back.',
+  },
+  {
+    id: 'gr-mom-2',
+    tone: 'momentum',
+    category: 'gratitude',
+    pillarTh: 'ชวนขอบคุณก่อนนอน',
+    pillarEn: 'Bedtime Gratitude',
+    quoteTh: 'วันนี้มีช่วงเวลาไหนที่เธอรู้สึกอิ่มใจ สนุก หรือมีพลังล้นเหลือจนอยากเก็บใส่กล่องความทรงจำ?',
+    quoteEn: 'Which joyful or energized moment from today do you want to keep in your memory jar?',
+    tipTh: 'การทบทวนช่วงเวลาที่ใจฟูช่วยต่อยอดความสุขไปถึงเช้าพรุ่งนี้เลยนะ',
+    tipEn: 'Reliving a bright moment right before sleep carries warmth into tomorrow morning.',
+  },
+  {
+    id: 'gr-mom-3',
+    tone: 'momentum',
+    category: 'gratitude',
+    pillarTh: 'ชวนขอบคุณก่อนนอน',
+    pillarEn: 'Bedtime Gratitude',
+    quoteTh: 'มีใครบ้างไหมวันนี้ที่ช่วยเติมรอยยิ้มหรือร่วมสร้างจังหวะดีๆ ให้กับเธอ?',
+    quoteEn: 'Who added a smile or shared a wonderful moment with you today?',
+    tipTh: 'จดชื่อหรือเรื่องราวดีๆ ของเขาเก็บไว้ขอบคุณในใจก่อนนอนกันนะคะ',
+    tipEn: 'Capture their kindness in a quick line to celebrate the connection.',
+  },
+  {
+    id: 'gr-mom-4',
+    tone: 'momentum',
+    category: 'gratitude',
+    pillarTh: 'ชวนขอบคุณก่อนนอน',
+    pillarEn: 'Bedtime Gratitude',
+    quoteTh: 'โอกาสดีๆ หรือความบังเอิญน่ารักอะไรของวันนี้ ที่ทำให้เธอรู้สึกโชคดีจัง?',
+    quoteEn: 'What happy coincidence or good opportunity made you feel lucky today?',
+    tipTh: 'ยิ่งเราสังเกตและขอบคุณโชคดีเล็กๆ ใจเราก็ยิ่งดึงดูดเรื่องดีๆ เข้ามาได้ง่ายขึ้นค่ะ',
+    tipEn: 'Noticing small strokes of luck trains your eyes to spot even more of them.',
+  },
+  {
+    id: 'gr-mom-5',
+    tone: 'momentum',
+    category: 'gratitude',
+    pillarTh: 'ชวนขอบคุณก่อนนอน',
+    pillarEn: 'Bedtime Gratitude',
+    quoteTh: 'ทักษะหรือความตั้งใจข้อไหนของตัวเองวันนี้ ที่ช่วยให้ทุกอย่างผ่านไปได้อย่างงดงาม?',
+    quoteEn: 'Which strength or effort of yours helped today unfold so smoothly?',
+    tipTh: 'ขอบคุณความเก่งและความใส่ใจของตัวเองอย่างเต็มภาคภูมิได้เลยนะคนเก่ง',
+    tipEn: 'Give yourself sincere credit for the care and skill you brought today.',
+  },
+  {
+    id: 'gr-mom-6',
+    tone: 'momentum',
+    category: 'gratitude',
+    pillarTh: 'ชวนขอบคุณก่อนนอน',
+    pillarEn: 'Bedtime Gratitude',
+    quoteTh: 'วันนี้มีเรื่องดีๆ อะไรที่เกินความคาดหมาย จนทำให้หัวใจเธอฟูขึ้นมาบ้างคะ?',
+    quoteEn: 'What sweet surprise turned out even better than you expected today?',
+    tipTh: 'บันทึกเรื่องเซอร์ไพรส์ดีๆ นี้ไว้เป็นไฮไลต์ของสัปดาห์กันเลยค่ะ',
+    tipEn: 'Save that pleasant surprise so it becomes a bright highlight of your week.',
+  },
+  {
+    id: 'gr-mom-7',
+    tone: 'momentum',
+    category: 'gratitude',
+    pillarTh: 'ชวนขอบคุณก่อนนอน',
+    pillarEn: 'Bedtime Gratitude',
+    quoteTh: 'วันนี้เธอได้ส่งต่อรอยยิ้มหรือทำเรื่องดีๆ ให้ใครบ้างไหม ที่พอนึกถึงแล้วอิ่มใจ?',
+    quoteEn: 'Is there a kind thing you did for someone else today that still warms your heart?',
+    tipTh: 'ความสุขจากการเป็นผู้ให้เป็นพลังใจที่อบอุ่นและอยู่กับเรานานมากเลยนะ',
+    tipEn: 'Appreciating the warmth you gave out is just as nourishing as receiving it.',
+  },
+  {
+    id: 'gr-mom-8',
+    tone: 'momentum',
+    category: 'gratitude',
+    pillarTh: 'ชวนขอบคุณก่อนนอน',
+    pillarEn: 'Bedtime Gratitude',
+    quoteTh: 'คืนนี้มีเรื่องอะไรที่ทำให้เธอตื่นเต้นและอยากขอบคุณล่วงหน้าสำหรับวันพรุ่งนี้บ้างคะ?',
+    quoteEn: 'What is one lovely thing about tomorrow you are already looking forward to?',
+    tipTh: 'เข้านอนพร้อมความหวังดีๆ เล็กน้อย จะช่วยให้ตื่นพรุ่งนี้มาอย่างสดใสเลยค่ะ',
+    tipEn: 'Drifting off with gentle anticipation helps you wake up refreshed.',
+  },
+];
+
 /**
- * Picks today's mindful note aligned with the current emotional tone.
- * When offsetIndex === 0, returns the deterministic daily note for (dateKey, tone).
- * When offsetIndex > 0, rotates cleanly through tone-aligned notes
- * and then the wider library without repeating immediately.
+ * Picks a deterministic note from a dedicated pillar library matched to the current emotional tone.
  */
-export function getDailyMindfulNote(
+function pickFromPillarLibrary(
+  library: MindfulNote[],
+  dateKey: string,
+  tone: EmotionalTone,
+  offsetIndex: number,
+  salt: number
+): MindfulNote {
+  const toneMatched = library.filter((n) => n.tone === tone);
+  const others = library.filter((n) => n.tone !== tone);
+  const orderedPool = [...toneMatched, ...others];
+  const baseIdx = hashDateKey(dateKey, tone.length * 37 + salt) % Math.max(1, toneMatched.length);
+  const finalIdx = (baseIdx + Math.max(0, offsetIndex)) % orderedPool.length;
+  return orderedPool[finalIdx];
+}
+
+export function getDailyAffirmation(
   dateKey: string,
   tone: EmotionalTone,
   offsetIndex = 0
 ): MindfulNote {
-  const toneMatched = DAILY_MINDFUL_NOTES.filter((n) => n.tone === tone);
-  const others = DAILY_MINDFUL_NOTES.filter((n) => n.tone !== tone);
-  const orderedPool = [...toneMatched, ...others];
+  return pickFromPillarLibrary(DAILY_AFFIRMATIONS, dateKey, tone, offsetIndex, 101);
+}
 
-  const baseIdx = hashDateKey(dateKey, tone.length * 31 + 17) % toneMatched.length;
-  const finalIdx = (baseIdx + Math.max(0, offsetIndex)) % orderedPool.length;
-  return orderedPool[finalIdx];
+export function getDailyInspiration(
+  dateKey: string,
+  tone: EmotionalTone,
+  offsetIndex = 0
+): MindfulNote {
+  return pickFromPillarLibrary(DAILY_INSPIRATIONS, dateKey, tone, offsetIndex, 211);
+}
+
+export function getDailyGratitudePrompt(
+  dateKey: string,
+  tone: EmotionalTone,
+  offsetIndex = 0
+): MindfulNote {
+  return pickFromPillarLibrary(DAILY_GRATITUDE_PROMPTS, dateKey, tone, offsetIndex, 307);
+}
+
+export function getNextWeekAffirmation(
+  dateKey: string,
+  tone: EmotionalTone
+): MindfulNote {
+  return pickFromPillarLibrary(DAILY_AFFIRMATIONS, dateKey, tone, 1, 419);
+}
+
+/**
+ * Picks today's mindful note aligned with the current emotional tone (and optional time period)
+ * across all 6 pillars (Healing, Affirmation, Reflect, Inspiration, Motivation, Gratitude):
+ * - compassion (stressed/tired/low-sleep): Healing + Affirmation prioritized
+ * - gentle (neutral/steady): Reflect + Inspiration prioritized
+ * - momentum (calm/joyful): Motivation + Gratitude prioritized
+ */
+export function getDailyMindfulNote(
+  dateKey: string,
+  tone: EmotionalTone,
+  offsetIndex = 0,
+  period?: SisterPeriod
+): MindfulNote {
+  const allNotes: MindfulNote[] = [
+    ...DAILY_MINDFUL_NOTES,
+    ...DAILY_AFFIRMATIONS,
+    ...DAILY_INSPIRATIONS,
+    ...DAILY_GRATITUDE_PROMPTS,
+  ];
+
+  // Primary 2 categories per emotional tone (matches user emotional-tone mapping)
+  const primaryCatsByTone: Record<EmotionalTone, [SisterMindfulCategory, SisterMindfulCategory]> = {
+    compassion: ['healing', 'affirmation'],
+    gentle: ['reflect', 'inspiration'],
+    momentum: ['motivation', 'gratitude'],
+  };
+
+  // Optional period bonus category so morning favors Affirmation, midday/weekend Inspiration, night Gratitude
+  const periodBoostCat: SisterMindfulCategory | null =
+    period === 'morning'
+      ? 'affirmation'
+      : period === 'midday' || period === 'weekend'
+      ? 'inspiration'
+      : period === 'night'
+      ? 'gratitude'
+      : null;
+
+  const [catA, catB] = primaryCatsByTone[tone];
+  const toneMatched = allNotes.filter((n) => n.tone === tone);
+
+  const poolA = toneMatched.filter((n) => n.category === catA);
+  const poolB = toneMatched.filter((n) => n.category === catB);
+  const poolPeriod =
+    periodBoostCat && periodBoostCat !== catA && periodBoostCat !== catB
+      ? toneMatched.filter((n) => n.category === periodBoostCat)
+      : [];
+
+  // Interleave primary tone categories (+ period-boosted category if distinct) for balanced variety
+  const prioritized: MindfulNote[] = [];
+  const seenIds = new Set<string>();
+  const pushUnique = (item?: MindfulNote) => {
+    if (item && !seenIds.has(item.id)) {
+      seenIds.add(item.id);
+      prioritized.push(item);
+    }
+  };
+
+  const maxLen = Math.max(poolA.length, poolB.length, poolPeriod.length);
+  for (let i = 0; i < maxLen; i += 1) {
+    // When period matches one of the primary categories, lead with it
+    if (periodBoostCat === catB) {
+      pushUnique(poolB[i]);
+      pushUnique(poolA[i]);
+    } else {
+      pushUnique(poolA[i]);
+      pushUnique(poolB[i]);
+    }
+    if (poolPeriod.length > 0) {
+      pushUnique(poolPeriod[i]);
+    }
+  }
+
+  for (const n of toneMatched) pushUnique(n);
+  for (const n of allNotes) pushUnique(n);
+
+  const baseSpan = Math.max(1, Math.min(prioritized.length, poolA.length + poolB.length + poolPeriod.length));
+  const baseIdx =
+    hashDateKey(dateKey, tone.length * 31 + (period ? period.length * 13 : 0) + 17) % baseSpan;
+  const finalIdx = (baseIdx + Math.max(0, offsetIndex)) % prioritized.length;
+  return prioritized[finalIdx];
 }
 
 export interface SisterConversationMessage {
   primary: string;
   secondary?: string;
+  category?: SisterMindfulCategory;
+  pillarLabelTh?: string;
+  pillarLabelEn?: string;
+  isGratitudePrompt?: boolean;
 }
 
 /**
@@ -887,7 +1915,7 @@ export function getSisterConversation(params: {
     };
   }
 
-  if (chatOffset > 0 && chatOffset % 2 === 1 && !isRestDay) {
+  if (chatOffset > 0 && chatOffset % 2 === 0 && !isRestDay) {
     const dynamic = buildDynamicSisterMessage({
       period,
       tone,
@@ -906,11 +1934,16 @@ export function getSisterConversation(params: {
   const note = getDailyMindfulNote(
     dateKey,
     tone,
-    isRestDay ? chatOffset - 1 : Math.floor((chatOffset - 1) / 2)
+    isRestDay ? chatOffset - 1 : Math.floor((chatOffset - 1) / 2),
+    period
   );
   return {
     primary: isEn ? note.quoteEn : note.quoteTh,
     secondary: isEn ? note.tipEn : note.tipTh,
+    category: note.category,
+    pillarLabelTh: note.pillarTh,
+    pillarLabelEn: note.pillarEn,
+    isGratitudePrompt: note.category === 'gratitude',
   };
 }
 

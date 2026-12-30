@@ -30,7 +30,10 @@ import {
 } from '../utils/imageAttachment';
 import { addDaysYmd, getWeekdayOfYmd } from '../utils/recurrence';
 import {
+  MAX_ARTICLE_INLINE_IMAGES,
+  countInlineImagesInHtml,
   getArticleDisplaySummary,
+  hasRichHtmlContent,
   plainTextToRichHtml,
   sanitizeRichTextHtml,
   stripHtmlToPlainText,
@@ -243,7 +246,8 @@ export const EntryEditModal: React.FC<EntryEditModalProps> = ({
         ? `${trimmedTitle}\n${plainBody}`
         : trimmedTitle || plainBody
       : plainBody;
-    if (!trimmed && images.length === 0) return;
+    const hasArticleMedia = isArticleMode && hasRichHtmlContent(sanitizedHtml);
+    if (!trimmed && images.length === 0 && !hasArticleMedia) return;
 
     const amtNum = Number(expenseAmount);
     const validExpense = !Number.isNaN(amtNum) && amtNum > 0 ? amtNum : undefined;
@@ -639,9 +643,22 @@ export const EntryEditModal: React.FC<EntryEditModalProps> = ({
               <span>{pinned ? (isEn ? 'Pinned' : 'ปักหมุดแล้ว') : isEn ? 'Pin' : 'ปักหมุด'}</span>
             </button>
 
-            <label className="min-h-[36px] px-3 rounded-xl text-xs font-medium border border-black/10 dark:border-white/12 bg-white dark:bg-[#17211C] text-[#324039] dark:text-[#C5D1CA] flex items-center gap-1.5 cursor-pointer">
+            <label
+              onMouseDown={(e) => {
+                if (type === 'article') e.preventDefault();
+              }}
+              className="min-h-[36px] px-3 rounded-xl text-xs font-medium border border-black/10 dark:border-white/12 bg-white dark:bg-[#17211C] text-[#324039] dark:text-[#C5D1CA] flex items-center gap-1.5 cursor-pointer"
+            >
               <ImagePlus className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D]" />
-              <span>{isEn ? `Photo (${images.length}/4)` : `รูปภาพ (${images.length}/4)`}</span>
+              <span>
+                {type === 'article'
+                  ? isEn
+                    ? `Insert Photo (${countInlineImagesInHtml(contentHtml)}/${MAX_ARTICLE_INLINE_IMAGES})`
+                    : `แทรกรูป (${countInlineImagesInHtml(contentHtml)}/${MAX_ARTICLE_INLINE_IMAGES})`
+                  : isEn
+                  ? `Photo (${images.length}/4)`
+                  : `รูปภาพ (${images.length}/4)`}
+              </span>
               <input
                 type="file"
                 accept="image/*"
@@ -649,6 +666,24 @@ export const EntryEditModal: React.FC<EntryEditModalProps> = ({
                 className="hidden"
                 onChange={async (e) => {
                   if (!e.target.files) return;
+                  if (type === 'article') {
+                    const currentInline = countInlineImagesInHtml(contentHtml);
+                    const remaining = Math.max(0, MAX_ARTICLE_INLINE_IMAGES - currentInline);
+                    if (remaining > 0) {
+                      const imgs = await compressImageFiles(
+                        e.target.files,
+                        remaining,
+                        BUJO_IMAGE_MAX_WIDTH,
+                        BUJO_IMAGE_QUALITY,
+                        language
+                      );
+                      if (imgs.length > 0) {
+                        richEditorRef.current?.insertInlineImages(imgs);
+                      }
+                    }
+                    e.target.value = '';
+                    return;
+                  }
                   const imgs = await compressImageFiles(
                     e.target.files,
                     4,

@@ -1335,7 +1335,8 @@ function migrateState(rawInput: Partial<AppState> | null | undefined): AppState 
       typeof parsed.userName === 'string' && parsed.userName.trim()
         ? parsed.userName
         : initial.userName,
-    theme: parsed.theme === 'dark' ? 'dark' : 'light',
+    theme:
+      parsed.theme === 'dark' || parsed.theme === 'system' ? parsed.theme : 'light',
     points:
       typeof parsed.points === 'number' && Number.isFinite(parsed.points)
         ? Math.max(0, parsed.points)
@@ -2335,11 +2336,14 @@ export function useJournalStore() {
 
   useEffect(() => {
     const root = document.documentElement;
-    if (state.theme === 'dark') {
-      root.classList.add('dark');
-    } else {
-      root.classList.remove('dark');
-    }
+    const applyResolvedDarkClass = (isDark: boolean) => {
+      if (isDark) {
+        root.classList.add('dark');
+      } else {
+        root.classList.remove('dark');
+      }
+    };
+
     root.dataset.accent = state.accentTheme || 'forest';
     const resolvedFontSize: AppFontSize = isValidAppFontSize(state.fontSize)
       ? state.fontSize
@@ -2351,7 +2355,28 @@ export function useJournalStore() {
     } catch {
       // Ignore storage errors
     }
+
+    if (state.theme === 'system' && typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+      const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
+      applyResolvedDarkClass(mediaQuery.matches);
+      const handleMediaChange = (e: MediaQueryListEvent) => {
+        applyResolvedDarkClass(e.matches);
+      };
+      if (typeof mediaQuery.addEventListener === 'function') {
+        mediaQuery.addEventListener('change', handleMediaChange);
+        return () => mediaQuery.removeEventListener('change', handleMediaChange);
+      }
+      mediaQuery.addListener(handleMediaChange);
+      return () => mediaQuery.removeListener(handleMediaChange);
+    }
+
+    applyResolvedDarkClass(state.theme === 'dark');
+    return undefined;
   }, [state.theme, state.accentTheme, state.language, state.fontSize]);
+
+  const setTheme = useCallback((theme: AppState['theme']) => {
+    setState((prev) => ({ ...prev, theme }));
+  }, []);
 
   const toggleTheme = useCallback(() => {
     setState((prev) => ({
@@ -8393,6 +8418,7 @@ export function useJournalStore() {
     dismissRunawayAlert,
     welcomeAllCatsBack,
     toggleTheme,
+    setTheme,
     setLanguage,
     setFontSize,
     setAccentTheme,

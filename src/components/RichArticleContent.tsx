@@ -1,13 +1,32 @@
 import React, { useMemo } from 'react';
-import { sanitizeRichTextHtml } from '../utils/richTextHtml';
+import {
+  ARTICLE_HIGHLIGHT_COLORS,
+  ARTICLE_TEXT_COLORS,
+  matchArticleHighlightColorId,
+  matchArticleTextColorId,
+  normalizeSafeInlineImageSrc,
+  sanitizeRichTextHtml,
+} from '../utils/richTextHtml';
 
 interface RichArticleContentProps {
   html?: string;
   fallbackText?: string;
   className?: string;
+  onImageClick?: (src: string) => void;
 }
 
-function renderDomNodeToReact(node: Node, keyPrefix: string): React.ReactNode {
+const TEXT_COLOR_CLASS_MAP = new Map(
+  ARTICLE_TEXT_COLORS.map((c) => [c.id, c.readerClass])
+);
+const HIGHLIGHT_COLOR_CLASS_MAP = new Map(
+  ARTICLE_HIGHLIGHT_COLORS.map((c) => [c.id, c.readerClass])
+);
+
+function renderDomNodeToReact(
+  node: Node,
+  keyPrefix: string,
+  onImageClick?: (src: string) => void
+): React.ReactNode {
   if (node.nodeType === Node.TEXT_NODE) {
     return node.textContent;
   }
@@ -17,8 +36,25 @@ function renderDomNodeToReact(node: Node, keyPrefix: string): React.ReactNode {
 
   const el = node as HTMLElement;
   const tag = el.tagName.toLowerCase();
+
+  if (tag === 'img') {
+    const safeSrc = normalizeSafeInlineImageSrc(el.getAttribute('src'));
+    if (!safeSrc) return null;
+    return (
+      <img
+        key={keyPrefix}
+        src={safeSrc}
+        alt=""
+        onClick={onImageClick ? () => onImageClick(safeSrc) : undefined}
+        className={`rounded-xl my-3 max-w-full h-auto block border border-black/8 dark:border-white/10 ${
+          onImageClick ? 'cursor-pointer hover:opacity-95 transition-opacity' : ''
+        }`}
+      />
+    );
+  }
+
   const children = Array.from(el.childNodes).map((child, idx) =>
-    renderDomNodeToReact(child, `${keyPrefix}-${idx}`)
+    renderDomNodeToReact(child, `${keyPrefix}-${idx}`, onImageClick)
   );
 
   switch (tag) {
@@ -53,7 +89,7 @@ function renderDomNodeToReact(node: Node, keyPrefix: string): React.ReactNode {
     case 'b':
     case 'strong':
       return (
-        <strong key={keyPrefix} className="font-bold text-[#14201A] dark:text-white">
+        <strong key={keyPrefix} className="font-bold">
           {children}
         </strong>
       );
@@ -70,6 +106,24 @@ function renderDomNodeToReact(node: Node, keyPrefix: string): React.ReactNode {
           {children}
         </u>
       );
+    case 'span': {
+      const tc = matchArticleTextColorId(el.getAttribute('data-tc'));
+      const bg = matchArticleHighlightColorId(el.getAttribute('data-bg'));
+      const classes = [
+        tc ? TEXT_COLOR_CLASS_MAP.get(tc) || '' : '',
+        bg ? HIGHLIGHT_COLOR_CLASS_MAP.get(bg) || '' : '',
+      ]
+        .filter(Boolean)
+        .join(' ');
+      if (!classes) {
+        return <React.Fragment key={keyPrefix}>{children}</React.Fragment>;
+      }
+      return (
+        <span key={keyPrefix} className={classes}>
+          {children}
+        </span>
+      );
+    }
     case 'ul':
       return (
         <ul
@@ -101,12 +155,13 @@ function renderDomNodeToReact(node: Node, keyPrefix: string): React.ReactNode {
 
 /**
  * Safely renders sanitized article HTML into native React elements (no raw HTML injection)
- * so headings, bold, italic, underline, and bullet points look clean in both Light and Dark mode.
+ * including headings, bold, italic, underline, bullet lists, allowlisted colors/highlights, and inline images.
  */
 export const RichArticleContent: React.FC<RichArticleContentProps> = ({
   html,
   fallbackText,
   className = '',
+  onImageClick,
 }) => {
   const renderedNodes = useMemo(() => {
     const cleanHtml = sanitizeRichTextHtml(html || '');
@@ -116,9 +171,9 @@ export const RichArticleContent: React.FC<RichArticleContentProps> = ({
     const parser = new DOMParser();
     const doc = parser.parseFromString(cleanHtml, 'text/html');
     return Array.from(doc.body.childNodes).map((child, idx) =>
-      renderDomNodeToReact(child, `n-${idx}`)
+      renderDomNodeToReact(child, `n-${idx}`, onImageClick)
     );
-  }, [html]);
+  }, [html, onImageClick]);
 
   if (!renderedNodes) {
     if (!fallbackText) return null;
