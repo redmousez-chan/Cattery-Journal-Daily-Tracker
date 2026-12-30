@@ -178,7 +178,15 @@ export interface CompanionCat {
 
 export type CatSanctuaryScene = 'room' | 'bedroom' | 'garden' | 'study';
 
-export type BuJoEntryType = 'task' | 'event' | 'note' | 'idea' | 'dream' | 'meal' | 'priority';
+export type BuJoEntryType =
+  | 'task'
+  | 'event'
+  | 'note'
+  | 'article'
+  | 'idea'
+  | 'dream'
+  | 'meal'
+  | 'priority';
 export type BuJoStatus = 'open' | 'done' | 'migrated' | 'canceled';
 export type BuJoRecurrenceFreq = 'none' | 'daily' | 'weekly' | 'monthly';
 export type BuJoRecurrenceEndType = 'never' | 'count' | 'until';
@@ -189,8 +197,10 @@ export interface BuJoEntry {
   date: string; // YYYY-MM-DD
   type: BuJoEntryType;
   status: BuJoStatus;
+  title?: string; // Optional bold title for long-form articles / notes
   content: string;
-  topic: string; // e.g. 'ทั่วไป', 'ความฝัน', 'มื้ออาหาร', 'ไอเดีย', 'งาน'
+  contentHtml?: string; // Strictly sanitized HTML body for rich-text articles
+  topic: string; // e.g. 'ทั่วไป', 'ความฝัน', 'มื้ออาหาร', 'ไอเดีย', 'งาน', 'บทความ'
   tags?: string[]; // Multi-tag organization & search
   dimension?: LifeDimension;
   time?: string; // HH:mm

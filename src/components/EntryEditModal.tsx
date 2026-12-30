@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
   Check,
@@ -29,6 +29,16 @@ import {
   compressImageFiles,
 } from '../utils/imageAttachment';
 import { addDaysYmd, getWeekdayOfYmd } from '../utils/recurrence';
+import {
+  getArticleDisplaySummary,
+  plainTextToRichHtml,
+  sanitizeRichTextHtml,
+  stripHtmlToPlainText,
+} from '../utils/richTextHtml';
+import {
+  RichArticleEditor,
+  type RichArticleEditorImperative,
+} from './RichArticleEditor';
 import { TimePickerInput } from './TimePickerInput';
 import {
   ReminderRecurrencePanel,
@@ -55,7 +65,9 @@ interface EntryEditModalProps {
     patch: Partial<
       Pick<
         BuJoEntry,
+        | 'title'
         | 'content'
+        | 'contentHtml'
         | 'type'
         | 'date'
         | 'time'
@@ -88,6 +100,7 @@ interface EntryEditModalProps {
 const EDIT_TYPES: { id: BuJoEntryType; emoji: string; labelTh: string; labelEn: string }[] = [
   { id: 'task', emoji: '✅', labelTh: 'งาน', labelEn: 'Task' },
   { id: 'priority', emoji: '⭐', labelTh: 'สำคัญ', labelEn: 'Priority' },
+  { id: 'article', emoji: '📖', labelTh: 'บทความ', labelEn: 'Article' },
   { id: 'event', emoji: '📅', labelTh: 'นัดหมาย', labelEn: 'Event' },
   { id: 'meal', emoji: '🍲', labelTh: 'มื้ออาหาร', labelEn: 'Meal' },
   { id: 'dream', emoji: '🌙', labelTh: 'ความฝัน', labelEn: 'Dream' },
@@ -110,7 +123,10 @@ export const EntryEditModal: React.FC<EntryEditModalProps> = ({
 }) => {
   const isEn = language === 'en';
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [title, setTitle] = useState('');
   const [content, setContent] = useState('');
+  const [contentHtml, setContentHtml] = useState('');
+  const [editorSeedHtml, setEditorSeedHtml] = useState('');
   const [type, setType] = useState<BuJoEntryType>('note');
   const [folder, setFolder] = useState('หน้าหลัก');
   const [date, setDate] = useState('');
@@ -131,10 +147,21 @@ export const EntryEditModal: React.FC<EntryEditModalProps> = ({
   const [recurrenceUntil, setRecurrenceUntil] = useState<string>('');
   const [images, setImages] = useState<string[]>([]);
 
+  const richEditorRef = useRef<RichArticleEditorImperative | null>(null);
+
   useEffect(() => {
     if (!entry) return;
     setConfirmDelete(false);
+    const summary = getArticleDisplaySummary(entry);
+    const seedHtml = entry.contentHtml
+      ? sanitizeRichTextHtml(entry.contentHtml)
+      : entry.type === 'article'
+      ? plainTextToRichHtml(summary.previewText || entry.content)
+      : '';
+    setTitle(entry.title || (entry.type === 'article' ? summary.title : ''));
     setContent(entry.content);
+    setContentHtml(seedHtml);
+    setEditorSeedHtml(seedHtml);
     setType(entry.type);
     setFolder(entry.folder || 'หน้าหลัก');
     setDate(entry.date);
@@ -205,7 +232,17 @@ export const EntryEditModal: React.FC<EntryEditModalProps> = ({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const trimmed = content.trim();
+    const isArticleMode = type === 'article';
+    const sanitizedHtml = isArticleMode
+      ? sanitizeRichTextHtml(richEditorRef.current?.getSanitizedHtml() || contentHtml)
+      : '';
+    const plainBody = isArticleMode ? stripHtmlToPlainText(sanitizedHtml) : content.trim();
+    const trimmedTitle = title.trim();
+    const trimmed = isArticleMode
+      ? trimmedTitle && plainBody
+        ? `${trimmedTitle}\n${plainBody}`
+        : trimmedTitle || plainBody
+      : plainBody;
     if (!trimmed && images.length === 0) return;
 
     const amtNum = Number(expenseAmount);
@@ -229,12 +266,14 @@ export const EntryEditModal: React.FC<EntryEditModalProps> = ({
     const resolvedTime = reminderTime || (type === 'event' ? eventTime : '08:00');
 
     onSave(entry.id, {
+      title: isArticleMode ? trimmedTitle || undefined : undefined,
       content: trimmed || entry.content,
+      contentHtml: isArticleMode ? sanitizedHtml || undefined : undefined,
       type,
       date: resolvedDate,
       time: type === 'event' ? eventTime || resolvedTime : reminderEnabled ? resolvedTime : entry.time,
       folder,
-      topic: type === 'event' ? 'นัดหมาย' : folder,
+      topic: type === 'event' ? 'นัดหมาย' : type === 'article' ? 'บทความ' : folder,
       dimension: inferDimensionFromFolder(folder),
       pinned,
       tags: finalTags,
@@ -338,6 +377,17 @@ export const EntryEditModal: React.FC<EntryEditModalProps> = ({
               key={t.id}
               type="button"
               onClick={() => {
+                if (t.id === 'article' && type !== 'article') {
+                  const seed = contentHtml || plainTextToRichHtml(content);
+                  setContentHtml(seed);
+                  setEditorSeedHtml(seed);
+                } else if (t.id !== 'article' && type === 'article') {
+                  const latestPlain = stripHtmlToPlainText(
+                    richEditorRef.current?.getSanitizedHtml() || contentHtml
+                  );
+                  const merged = [title.trim(), latestPlain].filter(Boolean).join('\n');
+                  if (merged) setContent(merged);
+                }
                 setType(t.id);
                 if (t.id === 'meal') setExpenseCategory('อาหารและเครื่องดื่ม');
               }}
@@ -377,14 +427,37 @@ export const EntryEditModal: React.FC<EntryEditModalProps> = ({
           </div>
         )}
 
-        {/* Content input */}
-        <textarea
-          rows={3}
-          value={content}
-          onChange={(e) => setContent(e.target.value)}
-          placeholder={isEn ? 'Edit your entry...' : 'แก้ไขข้อความบันทึก...'}
-          className="w-full rounded-2xl border border-black/12 dark:border-white/15 bg-[#FAF8F4] dark:bg-[#101714] px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-[#2F6B4F]"
-        />
+        {/* Content input (Rich Article Editor when type === 'article', else standard textarea) */}
+        {type === 'article' ? (
+          <div className="rounded-2xl border border-black/12 dark:border-white/15 bg-[#FAF8F4] dark:bg-[#101714] px-4 py-3 space-y-2.5">
+            <input
+              type="text"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder={isEn ? 'Article title...' : 'หัวข้อบทความ...'}
+              aria-label={isEn ? 'Article title' : 'หัวข้อบทความ'}
+              className="w-full bg-transparent text-lg font-bold text-[#1A2620] dark:text-white placeholder:text-[#98A69D] outline-none"
+            />
+            <RichArticleEditor
+              ref={richEditorRef}
+              initialHtml={editorSeedHtml}
+              placeholder={isEn ? 'Edit your article...' : 'แก้ไขเนื้อหาบทความ...'}
+              isEn={isEn}
+              onChangeHtml={(html, plain) => {
+                setContentHtml(html);
+                setContent(plain);
+              }}
+            />
+          </div>
+        ) : (
+          <textarea
+            rows={3}
+            value={content}
+            onChange={(e) => setContent(e.target.value)}
+            placeholder={isEn ? 'Edit your entry...' : 'แก้ไขข้อความบันทึก...'}
+            className="w-full rounded-2xl border border-black/12 dark:border-white/15 bg-[#FAF8F4] dark:bg-[#101714] px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-[#2F6B4F]"
+          />
+        )}
 
         {/* Folder + Date row */}
         <div

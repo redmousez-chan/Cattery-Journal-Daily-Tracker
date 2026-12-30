@@ -18,6 +18,7 @@ import {
   sortGoalsByPriorityAndDimension,
 } from '../data/dimensions';
 import { getLogicalTodayDate } from '../utils/logicalDate';
+import { getArticleDisplaySummary } from '../utils/richTextHtml';
 import type { AppState, DashboardWidgetId, Goal } from '../types/journal';
 import type { PlannerLaunchTarget } from './DashboardView';
 import type { TimePeriod } from './TimeAssistantModal';
@@ -699,7 +700,9 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
               </p>
             ) : (
               <div className="divide-y divide-black/6 dark:divide-white/8">
-                {searchResults.matchedNotes.map((entry) => (
+                {searchResults.matchedNotes.map((entry) => {
+                  const articleSummary = getArticleDisplaySummary(entry);
+                  return (
                   <button
                     key={entry.id}
                     type="button"
@@ -707,16 +710,31 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
                       onClose();
                       onOpenPlannerTarget({
                         horizon: 'notes',
-                        searchQuery: searchQuery.trim() || entry.content.slice(0, 18),
+                        searchQuery:
+                          searchQuery.trim() ||
+                          (articleSummary.title || entry.content).slice(0, 18),
                         folder: entry.folder || 'หน้าหลัก',
                       });
                     }}
                     className="w-full py-2.5 px-2.5 flex items-center justify-between gap-2 hover:bg-[#FAF8F4] dark:hover:bg-white/5 rounded-xl text-left"
                   >
                     <div className="min-w-0">
-                      <div className="text-[15px] font-semibold text-[#1A1A1A] dark:text-white leading-snug break-words">
-                        {entry.content}
-                      </div>
+                      {articleSummary.isArticle ? (
+                        <>
+                          <div className="text-[15px] font-bold text-[#1A1A1A] dark:text-white leading-snug break-words">
+                            📖 {articleSummary.title || (isEn ? 'Article' : 'บทความ')}
+                          </div>
+                          {articleSummary.previewText && (
+                            <div className="text-[13px] text-[#4B5850] dark:text-[#BCC8C0] leading-snug line-clamp-2 break-words mt-0.5">
+                              {articleSummary.previewText}
+                            </div>
+                          )}
+                        </>
+                      ) : (
+                        <div className="text-[15px] font-semibold text-[#1A1A1A] dark:text-white leading-snug break-words">
+                          {entry.content}
+                        </div>
+                      )}
                       <div className="text-[13px] text-[#5E6B63] dark:text-[#98A69D] leading-snug break-words">
                         {entry.date} · {getFolderLabel(entry.folder || 'หน้าหลัก', state.language)}
                         {entry.tags && entry.tags.length > 0 && (
@@ -729,7 +747,8 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
                     </div>
                     <ChevronRight className="w-4 h-4 text-[#5E6B63] shrink-0" />
                   </button>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>

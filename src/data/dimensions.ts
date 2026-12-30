@@ -1542,6 +1542,7 @@ export function inferAutoTags(input: {
   if (input.type === 'meal') tags.add('มื้ออาหาร');
   else if (input.type === 'dream') tags.add('ความฝัน');
   else if (input.type === 'idea') tags.add('ไอเดีย');
+  else if (input.type === 'article') tags.add('บทความ');
   else if (input.type === 'priority') tags.add('สำคัญ');
   else if (input.type === 'event') tags.add('นัดหมาย');
   else if (input.type === 'task') tags.add('ต้องทำ');
@@ -1625,6 +1626,7 @@ export function inferAutoTags(input: {
 }
 
 export type JournalCategoryGroupId =
+  | 'article'
   | 'meal'
   | 'dream'
   | 'idea'
@@ -1645,6 +1647,16 @@ export interface JournalCategoryTheme {
 }
 
 export const JOURNAL_CATEGORY_THEMES: Record<JournalCategoryGroupId, JournalCategoryTheme> = {
+  article: {
+    id: 'article',
+    emoji: '📖',
+    labelTh: 'บทความ & บันทึกยาว',
+    labelEn: 'Articles & Long Notes',
+    accentHex: '#2F6B4F',
+    surfaceClass: 'bg-[#F5FAF7] dark:bg-[#14201A]',
+    borderClass: 'border-[#BDD8C9]/75 dark:border-[#2F6B4F]/35',
+    badgeTextClass: 'text-[#245940] dark:text-[#7AC49D]',
+  },
   meal: {
     id: 'meal',
     emoji: '🍲',
@@ -1723,7 +1735,11 @@ export function getJournalCategoryGroup(entry: {
   topic?: string;
   tags?: string[];
   expenseAmount?: number;
+  contentHtml?: string;
 }): JournalCategoryGroupId {
+  if (entry.type === 'article' || (entry.contentHtml && entry.contentHtml.trim().length > 0)) {
+    return 'article';
+  }
   if (entry.type === 'meal') return 'meal';
   if (entry.type === 'dream') return 'dream';
   if (entry.type === 'idea') return 'idea';

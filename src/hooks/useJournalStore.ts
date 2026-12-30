@@ -4184,7 +4184,12 @@ export function useJournalStore() {
           workingState = noSpendLink.nextState;
           firedEvents.push(...noSpendLink.triggered);
         }
-        if (entry.type === 'note' || entry.type === 'dream' || entry.type === 'idea') {
+        if (
+          entry.type === 'note' ||
+          entry.type === 'article' ||
+          entry.type === 'dream' ||
+          entry.type === 'idea'
+        ) {
           const journalLink = applySmartAutoLink(workingState, entryDateKey, 'journal_mood');
           workingState = journalLink.nextState;
           firedEvents.push(...journalLink.triggered);
@@ -4208,7 +4213,9 @@ export function useJournalStore() {
       patch: Partial<
         Pick<
           BuJoEntry,
+          | 'title'
           | 'content'
+          | 'contentHtml'
           | 'type'
           | 'date'
           | 'topic'

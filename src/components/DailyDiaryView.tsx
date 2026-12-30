@@ -42,6 +42,8 @@ import {
 } from '../data/dimensions';
 import { getLogicalTodayKey } from '../utils/logicalDate';
 import { getDailyJournalNotes } from '../utils/journalMetrics';
+import { getArticleDisplaySummary } from '../utils/richTextHtml';
+import { ArticleReaderModal } from './ArticleReaderModal';
 import { SATURDAY_SISTER_CARDS } from '../data/tarotDeckData';
 import {
   HEALTH_DIARY_NOTE_TAG,
@@ -1015,6 +1017,7 @@ interface DailyDiaryViewProps {
     summaryText?: string;
   };
   onOpenQuickNote?: (dateKey: string) => void;
+  onEditEntry?: (entry: BuJoEntry) => void;
   onPreviewImage?: (src: string) => void;
   onActionToast?: (title: string, detail?: string) => void;
   isPro?: boolean;
@@ -1210,6 +1213,7 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
   onSaveWeatherSnapshot,
   onSaveHealthToDiary,
   onOpenQuickNote,
+  onEditEntry,
   onPreviewImage,
   onActionToast,
   isPro = true,
@@ -1288,6 +1292,7 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
 
   const [weather, setWeather] = useState<WeatherSnapshot | null>(null);
   const [exportBusy, setExportBusy] = useState(false);
+  const [readingArticle, setReadingArticle] = useState<BuJoEntry | null>(null);
 
   // Unified Save & PDF Export Modal state
   const [showSaveModal, setShowSaveModal] = useState(false);
@@ -2886,9 +2891,12 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
       ny += 28;
 
       const drawCanvasEntry = (entry: BuJoEntry) => {
+        const summary = getArticleDisplaySummary(entry);
         const icon =
           entry.status === 'done'
             ? '☑'
+            : summary.isArticle
+            ? '📖'
             : entry.type === 'meal'
             ? '🍲'
             : entry.type === 'dream'
@@ -2904,7 +2912,7 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
         const textMaxW = cardW - (timeLabel ? leftPad + 136 : leftPad + 64);
 
         ctx.font = '400 21px "IBM Plex Sans Thai", sans-serif';
-        const lines = splitWrappedLines(ctx, entry.content, textMaxW, 4);
+        const lines = splitWrappedLines(ctx, summary.plainFullText || entry.content, textMaxW, 4);
         const textBlockH = Math.max(44, lines.length * 30 + 18);
 
         if (timeLabel) {
@@ -4377,9 +4385,12 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
     if (!showNotes) return null;
 
     const renderDiaryEntryCard = (entry: BuJoEntry, showTimelineTime: boolean) => {
+      const articleSummary = getArticleDisplaySummary(entry);
       const icon =
         entry.status === 'done'
           ? '☑'
+          : articleSummary.isArticle
+          ? '📖'
           : entry.type === 'meal'
           ? '🍲'
           : entry.type === 'dream'
@@ -4395,10 +4406,15 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
       return (
         <div
           key={entry.id}
+          onClick={articleSummary.isArticle ? () => setReadingArticle(entry) : undefined}
           className={
             isMagazine
-              ? 'py-2.5 border-b border-black/10 dark:border-white/10 last:border-b-0 space-y-2.5'
+              ? `py-2.5 border-b border-black/10 dark:border-white/10 last:border-b-0 space-y-2.5 ${
+                  articleSummary.isArticle ? 'cursor-pointer' : ''
+                }`
               : `rounded-xl px-3 py-2.5 space-y-2.5 border transition-colors ${
+                  articleSummary.isArticle ? 'cursor-pointer hover:border-[#2F6B4F]/45 ' : ''
+                }${
                   entry.type === 'dream'
                     ? 'bg-[#F8F4FD]/85 dark:bg-[#201829]/80 border-[#DEC9F2]/75 dark:border-purple-400/20'
                     : 'bg-white/75 dark:bg-white/[0.04] border-black/6 dark:border-white/8'
@@ -4439,15 +4455,33 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
                   )}
                 </div>
               ) : null}
-              <p
-                className={`text-sm leading-relaxed break-words whitespace-pre-wrap ${
-                  entry.status === 'done'
-                    ? 'line-through text-[#6D7A72] dark:text-[#8E9B93]'
-                    : 'text-[#1A2620] dark:text-[#EDF2EE]'
-                }`}
-              >
-                {entry.content}
-              </p>
+              {articleSummary.isArticle ? (
+                <div className="space-y-1">
+                  {articleSummary.title && (
+                    <h4 className="text-[15px] font-bold text-[#1A2620] dark:text-white leading-snug break-words">
+                      {articleSummary.title}
+                    </h4>
+                  )}
+                  {articleSummary.previewText && (
+                    <p className="text-sm leading-relaxed text-[#4B5850] dark:text-[#C5D1CA] line-clamp-3 break-words whitespace-pre-line">
+                      {articleSummary.previewText}
+                    </p>
+                  )}
+                  <span className="inline-block text-[11px] font-semibold text-[#2F6B4F] dark:text-[#7AC49D]">
+                    {isEn ? 'Read full article →' : 'แตะเพื่ออ่านบทความเต็ม →'}
+                  </span>
+                </div>
+              ) : (
+                <p
+                  className={`text-sm leading-relaxed break-words whitespace-pre-wrap ${
+                    entry.status === 'done'
+                      ? 'line-through text-[#6D7A72] dark:text-[#8E9B93]'
+                      : 'text-[#1A2620] dark:text-[#EDF2EE]'
+                  }`}
+                >
+                  {entry.content}
+                </p>
+              )}
             </div>
           </div>
 
@@ -6114,6 +6148,20 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
           </div>
         );
       })()}
+      <ArticleReaderModal
+        entry={readingArticle}
+        language={language}
+        onClose={() => setReadingArticle(null)}
+        onEdit={
+          onEditEntry
+            ? (target) => {
+                setReadingArticle(null);
+                onEditEntry(target);
+              }
+            : undefined
+        }
+        onPreviewImage={onPreviewImage}
+      />
     </div>
   );
 };

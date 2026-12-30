@@ -55,6 +55,8 @@ import {
   type UnifiedShoppingDisplayItem,
 } from '../utils/shoppingMatcher';
 import { EntryEditModal } from './EntryEditModal';
+import { RichArticleContent } from './RichArticleContent';
+import { getArticleDisplaySummary, isRichArticleEntry } from '../utils/richTextHtml';
 import type { PageTipId } from '../utils/pageTips';
 import type {
   AppLanguage,
@@ -1975,6 +1977,10 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
   };
 
   const openEditEntrySmart = (entry: BuJoEntry) => {
+    if (isRichArticleEntry(entry)) {
+      setEditingEntry(entry);
+      return;
+    }
     const entryFolder = normalizeVaultFolderName(entry.folder) || 'หน้าหลัก';
     const entryCfg = folderDatabases[entryFolder] || getDefaultFolderConfig(entryFolder);
     if (isCollectionTemplate(entryCfg.templateId)) {
@@ -4008,7 +4014,14 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
               : folderDatabases[entryFolder] || getDefaultFolderConfig(entryFolder);
             const entryFields = getEffectiveFolderFields(entryCfg);
             const isDone = entry.status === 'done';
-            const { title: cardTitle, note: cardNote } = splitEntryTitleAndNote(entry.content);
+            const articleSummary = getArticleDisplaySummary(entry);
+            const fallbackSplit = splitEntryTitleAndNote(entry.content);
+            const cardTitle = articleSummary.isArticle
+              ? articleSummary.title || fallbackSplit.title
+              : fallbackSplit.title;
+            const cardNote = articleSummary.isArticle
+              ? articleSummary.previewText
+              : fallbackSplit.note;
             const coverPhoto = entry.images && entry.images.length > 0 ? entry.images[0] : null;
             const photoCount = entry.images?.length || 0;
             const externalCoverUrl = !coverPhoto
@@ -4031,7 +4044,7 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
               ? String(entry.customProps?.[creatorField.id] || '').trim()
               : '';
             const subtitleText = cardNote || creatorVal;
-            const fallbackIcon = entryCfg.icon || '🖼️';
+            const fallbackIcon = articleSummary.isArticle ? '📖' : entryCfg.icon || '🖼️';
 
             return (
               <article
@@ -4193,7 +4206,14 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
               : folderDatabases[entryFolder] || getDefaultFolderConfig(entryFolder);
             const entryFields = getEffectiveFolderFields(entryCfg);
             const isDone = entry.status === 'done';
-            const { title: rowTitle, note: rowNote } = splitEntryTitleAndNote(entry.content);
+            const articleSummary = getArticleDisplaySummary(entry);
+            const fallbackSplit = splitEntryTitleAndNote(entry.content);
+            const rowTitle = articleSummary.isArticle
+              ? articleSummary.title || fallbackSplit.title
+              : fallbackSplit.title;
+            const rowNote = articleSummary.isArticle
+              ? articleSummary.previewText
+              : fallbackSplit.note;
             const uploadedThumb = entry.images && entry.images.length > 0 ? entry.images[0] : null;
             const externalThumb = !uploadedThumb
               ? getEntryExternalCoverUrl(entry, entryFields)
@@ -4224,7 +4244,7 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
                 f.id !== creatorField?.id
             );
             const compactDetailLine = [creatorVal, rowNote].filter(Boolean).join(' · ');
-            const fallbackIcon = entryCfg.icon || '📝';
+            const fallbackIcon = articleSummary.isArticle ? '📖' : entryCfg.icon || '📝';
 
             return (
               <div
@@ -4280,7 +4300,7 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
                         {rowTitle}
                       </div>
                       {compactDetailLine && (
-                        <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] leading-snug mt-0.5 break-words">
+                        <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] leading-snug mt-0.5 line-clamp-2 break-words">
                           {compactDetailLine}
                         </div>
                       )}
@@ -5228,7 +5248,14 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
         const detailFolder = detailEntry.folder || 'หน้าหลัก';
         const detailCfg = folderDatabases[detailFolder] || getDefaultFolderConfig(detailFolder);
         const detailFields = getEffectiveFolderFields(detailCfg);
-        const { title: detailTitle, note: detailNote } = splitEntryTitleAndNote(detailEntry.content);
+        const detailArticleSummary = getArticleDisplaySummary(detailEntry);
+        const detailFallbackSplit = splitEntryTitleAndNote(detailEntry.content);
+        const detailTitle = detailArticleSummary.isArticle
+          ? detailArticleSummary.title || detailFallbackSplit.title
+          : detailFallbackSplit.title;
+        const detailNote = detailArticleSummary.isArticle
+          ? detailArticleSummary.previewText
+          : detailFallbackSplit.note;
         const imgs = detailEntry.images || [];
         const safeImgIdx = imgs.length > 0 ? Math.min(detailImageIndex, imgs.length - 1) : 0;
         const detailExternalCoverUrl =
@@ -5380,12 +5407,19 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
                   )}
                 </div>
 
-                {/* Impression / Full Review Note */}
-                {detailNote && (
+                {/* Impression / Full Review Note or Formatted Rich Article */}
+                {detailArticleSummary.isArticle ? (
+                  <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/6 dark:border-white/8 p-4">
+                    <RichArticleContent
+                      html={detailEntry.contentHtml}
+                      fallbackText={detailNote || detailEntry.content}
+                    />
+                  </div>
+                ) : detailNote ? (
                   <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/6 dark:border-white/8 p-3.5 text-sm text-[#2A3630] dark:text-[#DDE7E1] leading-relaxed whitespace-pre-wrap break-words">
                     {detailNote}
                   </div>
-                )}
+                ) : null}
 
                 {/* Other Filled Fields (Author / Channel / Platform / Price / Custom) */}
                 {otherFields.some((f) => {

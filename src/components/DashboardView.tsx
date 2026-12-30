@@ -102,6 +102,8 @@ import type {
 import { CatLivingRoom } from './CatLivingRoom';
 import { CatHouseRulesPanel } from './CatHouseRulesGuide';
 import { UnifiedCatAvatar } from './UnifiedCatAvatar';
+import { ArticleReaderModal } from './ArticleReaderModal';
+import { getArticleDisplaySummary } from '../utils/richTextHtml';
 import {
   resolveCatDisplayProfile,
   resolveFamilyGoalCatDisplayProfile,
@@ -500,6 +502,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const [mindfulOffset, setMindfulOffset] = useState(0);
   const [heroHeartBurst, setHeroHeartBurst] = useState<{ catId: string; tick: number } | null>(null);
   const [risingHearts, setRisingHearts] = useState<{ id: number; goalId: string }[]>([]);
+  const [readingArticle, setReadingArticle] = useState<BuJoEntry | null>(null);
 
   // Restore Dashboard Daily Sister card if a previous version saved a dismissal key
   useEffect(() => {
@@ -2248,6 +2251,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           const previewEntries = todayJournalEntries.slice(0, 3);
           const remainingCount = Math.max(0, todayJournalEntries.length - previewEntries.length);
           const shortCategoryLabels: Record<string, { th: string; en: string }> = {
+            article: { th: 'บทความ', en: 'Article' },
             meal: { th: 'มื้ออาหาร', en: 'Meal' },
             dream: { th: 'บันทึกความฝัน', en: 'Dream' },
             idea: { th: 'ไอเดีย', en: 'Idea' },
@@ -2329,24 +2333,46 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                         en: theme.labelEn,
                       };
                       const cleanedContent = entry.content.trim();
+                      const articleSummary = getArticleDisplaySummary(entry);
 
                       return (
                         <button
                           key={entry.id}
                           type="button"
-                          onClick={() => onOpenPlannerTarget({ horizon: 'day', date: todayKey })}
+                          onClick={() => {
+                            if (articleSummary.isArticle) {
+                              setReadingArticle(entry);
+                            } else {
+                              onOpenPlannerTarget({ horizon: 'day', date: todayKey });
+                            }
+                          }}
                           className="w-full px-3 py-2.5 flex items-start justify-between gap-2.5 text-left hover:bg-black/[0.025] dark:hover:bg-white/[0.04] transition-colors"
                         >
                           <div className="min-w-0 flex-1 flex items-start gap-2">
                             <span className="text-base leading-snug shrink-0" aria-hidden="true">
                               {theme.emoji}
                             </span>
-                            <div className="min-w-0 flex-1 text-xs sm:text-[13px] leading-relaxed text-[#1A2620] dark:text-[#EDF2EE] line-clamp-2 break-words">
-                              <span className={`font-semibold ${theme.badgeTextClass}`}>
-                                {isEn ? shortCat.en : shortCat.th}:
-                              </span>{' '}
-                              <span>{cleanedContent}</span>
-                            </div>
+                            {articleSummary.isArticle ? (
+                              <div className="min-w-0 flex-1 space-y-0.5">
+                                {articleSummary.title && (
+                                  <div className="text-xs sm:text-[13px] font-bold text-[#1A2620] dark:text-white leading-snug line-clamp-1 break-words">
+                                    {articleSummary.title}
+                                  </div>
+                                )}
+                                {articleSummary.previewText && (
+                                  <p className="text-xs leading-relaxed text-[#5E6B63] dark:text-[#A4B3AA] line-clamp-2 break-words">
+                                    {articleSummary.previewText}
+                                  </p>
+                                )}
+                              </div>
+                            ) : (
+                              <div className="min-w-0 flex-1 text-xs sm:text-[13px] leading-relaxed text-[#1A2620] dark:text-[#EDF2EE] line-clamp-2 break-words">
+                                <span className={`font-semibold ${theme.badgeTextClass}`}>
+                                  {isEn ? shortCat.en : shortCat.th}:
+                                </span>{' '}
+                                <span>{cleanedContent}</span>
+                              </div>
+                            )}
                           </div>
                           {entry.expenseAmount && entry.expenseAmount > 0 && (
                             <span className="text-[11px] font-mono-num font-bold text-[#8E4A7D] dark:text-[#DFA0CE] whitespace-nowrap shrink-0 mt-0.5">
@@ -4501,6 +4527,15 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </div>
         </div>
       )}
+      <ArticleReaderModal
+        entry={readingArticle}
+        language={state.language}
+        onClose={() => setReadingArticle(null)}
+        onEdit={(target) => {
+          setReadingArticle(null);
+          onOpenPlannerTarget({ horizon: 'day', date: target.date || todayKey });
+        }}
+      />
     </div>
   );
 };

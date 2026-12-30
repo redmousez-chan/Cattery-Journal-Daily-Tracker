@@ -37,11 +37,13 @@ import {
 } from 'lucide-react';
 import { NotionNotesWorkspace } from './NotionNotesWorkspace';
 import { EntryEditModal } from './EntryEditModal';
+import { ArticleReaderModal } from './ArticleReaderModal';
 import { PlannerLedgerWorkspace } from './PlannerLedgerWorkspace';
 import { PlannerMoodWorkspace } from './PlannerMoodWorkspace';
 import { DailyDiaryView } from './DailyDiaryView';
 import { AppointmentsView } from './AppointmentsView';
 import { SubEmotionPicker } from './SubEmotionPicker';
+import { getArticleDisplaySummary } from '../utils/richTextHtml';
 import { UnifiedSwipeCard } from './UnifiedSwipeCard';
 import { MinimalPlannerBoard } from './MinimalPlannerBoard';
 import { PageTipBanner } from './PageTipBanner';
@@ -311,6 +313,7 @@ const BUJO_TYPES: {
 }[] = [
   { id: 'task', symbol: '•', emoji: '✅', labelTh: 'งาน', labelEn: 'Task' },
   { id: 'priority', symbol: '★', emoji: '⭐', labelTh: 'สำคัญ', labelEn: 'Priority' },
+  { id: 'article', symbol: '§', emoji: '📖', labelTh: 'บทความ', labelEn: 'Article' },
   { id: 'event', symbol: '○', emoji: '📅', labelTh: 'นัดหมาย', labelEn: 'Event' },
   { id: 'meal', symbol: '◈', emoji: '🍲', labelTh: 'มื้ออาหาร', labelEn: 'Meal' },
   { id: 'dream', symbol: '☾', emoji: '🌙', labelTh: 'ความฝัน', labelEn: 'Dream' },
@@ -319,6 +322,7 @@ const BUJO_TYPES: {
 ];
 
 const GROUP_DISPLAY_ORDER: JournalCategoryGroupId[] = [
+  'article',
   'meal',
   'dream',
   'idea',
@@ -505,6 +509,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
   const [notesInitialFolderNonce, setNotesInitialFolderNonce] = useState(0);
   const [activeNotesTipId, setActiveNotesTipId] = useState<PageTipId | null>(null);
   const [editingEntry, setEditingEntry] = useState<BuJoEntry | null>(null);
+  const [readingArticle, setReadingArticle] = useState<BuJoEntry | null>(null);
   const [showCompletedTasks, setShowCompletedTasks] = useState(false);
   const [reschedulePendingId, setReschedulePendingId] = useState<string | null>(null);
   const [reschedulePendingDate, setReschedulePendingDate] = useState('');
@@ -2820,6 +2825,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
               }
               onSaveHealthToDiary={onSaveHealthToDiary}
               onOpenQuickNote={onOpenQuickNote}
+              onEditEntry={(entry) => setEditingEntry(entry)}
               onPreviewImage={setPreviewImage}
               onActionToast={onActionToast}
               isPro={isPro}
@@ -3939,6 +3945,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                             const mealMeta = detectedMeal
                               ? MEAL_PERIOD_OPTIONS.find((m) => m.id === detectedMeal)
                               : undefined;
+                            const articleSummary = getArticleDisplaySummary(entry);
 
                             return (
                               <LongPressCard
@@ -3946,25 +3953,50 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                                 onLongPress={() => setEditingEntry(entry)}
                                 className="py-2.5 first:pt-1 last:pb-0.5 space-y-2 select-none cursor-pointer"
                               >
-                                <div className="flex items-start justify-between gap-3">
+                                <div
+                                  onClick={() => {
+                                    if (articleSummary.isArticle) {
+                                      setReadingArticle(entry);
+                                    }
+                                  }}
+                                  className="flex items-start justify-between gap-3"
+                                >
                                   <div className="min-w-0 flex-1 space-y-1">
-                                    <div className="text-sm leading-relaxed text-[#1A2620] dark:text-[#EDF2EE]">
-                                      {mealMeta && (
-                                        <span
-                                          className={`font-semibold mr-1.5 ${theme.badgeTextClass}`}
-                                        >
-                                          {mealMeta.emoji} {isEn ? mealMeta.labelEn : mealMeta.labelTh} ·
+                                    {articleSummary.isArticle ? (
+                                      <div className="space-y-1">
+                                        {articleSummary.title && (
+                                          <div className="text-[15px] font-bold text-[#1A2620] dark:text-white leading-snug break-words">
+                                            {articleSummary.title}
+                                          </div>
+                                        )}
+                                        {articleSummary.previewText && (
+                                          <p className="text-sm leading-relaxed text-[#4B5850] dark:text-[#BCC8C0] line-clamp-3 break-words whitespace-pre-line">
+                                            {articleSummary.previewText}
+                                          </p>
+                                        )}
+                                        <span className="inline-block text-[11px] font-semibold text-[#2F6B4F] dark:text-[#7AC49D]">
+                                          {isEn ? 'Read full article →' : 'แตะเพื่ออ่านบทความเต็ม →'}
                                         </span>
-                                      )}
-                                      <span className="font-medium">
-                                        {mealMeta
-                                          ? entry.content.replace(
-                                              /^(มื้อเช้า|มื้อกลางวัน|มื้อเย็น|ของว่าง|Breakfast|Lunch|Dinner|Snack)\s*:\s*/i,
-                                              ''
-                                            )
-                                          : entry.content}
-                                      </span>
-                                    </div>
+                                      </div>
+                                    ) : (
+                                      <div className="text-sm leading-relaxed text-[#1A2620] dark:text-[#EDF2EE]">
+                                        {mealMeta && (
+                                          <span
+                                            className={`font-semibold mr-1.5 ${theme.badgeTextClass}`}
+                                          >
+                                            {mealMeta.emoji} {isEn ? mealMeta.labelEn : mealMeta.labelTh} ·
+                                          </span>
+                                        )}
+                                        <span className="font-medium">
+                                          {mealMeta
+                                            ? entry.content.replace(
+                                                /^(มื้อเช้า|มื้อกลางวัน|มื้อเย็น|ของว่าง|Breakfast|Lunch|Dinner|Snack)\s*:\s*/i,
+                                                ''
+                                              )
+                                            : entry.content}
+                                        </span>
+                                      </div>
+                                    )}
 
                                     <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
                                       {entry.expenseAmount && entry.expenseAmount > 0 && (
@@ -5133,6 +5165,17 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
           onDeleteBuJoEntry(id);
           onActionToast?.(isEn ? 'Entry deleted' : 'ลบรายการแล้ว');
         }}
+      />
+
+      <ArticleReaderModal
+        entry={readingArticle}
+        language={state.language}
+        onClose={() => setReadingArticle(null)}
+        onEdit={(target) => {
+          setReadingArticle(null);
+          setEditingEntry(target);
+        }}
+        onPreviewImage={(src) => setPreviewImage(src)}
       />
 
       {/* Confirmation Dialog before mutating Google Calendar */}

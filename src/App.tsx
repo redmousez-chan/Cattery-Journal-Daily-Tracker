@@ -7688,6 +7688,10 @@ export default function App() {
               ? isEn
                 ? 'Event saved'
                 : 'บันทึกนัดหมายแล้ว'
+              : entry.type === 'article'
+              ? isEn
+                ? 'Article saved'
+                : 'บันทึกบทความแล้ว'
               : entry.type === 'task' || entry.type === 'priority'
               ? isEn
                 ? 'Task added'
@@ -7701,7 +7705,7 @@ export default function App() {
               ? isEn
                 ? `Auto-logged ฿${saved.expenseAmount.toLocaleString('en-US')} (${saved.expenseCategory})`
                 : `เพิ่มรายจ่าย ฿${saved.expenseAmount.toLocaleString('th-TH')} (${saved.expenseCategory})`
-              : entry.content.slice(0, 48),
+              : (entry.title || entry.content).slice(0, 48),
             {
               label: skipReminder
                 ? isEn
