@@ -104,7 +104,7 @@
         },
         "sharedGoals": {
           "type": "array",
-          "description": "Shared Family Co-op goals, per-member contributions, historical target/completion snapshots, and member change requests (max 100)."
+          "description": "Shared Family Co-op goals, per-member contributions, historical target/completion snapshots, and member change requests (capped at 5 active shared goals per room)."
         },
         "cheers": {
           "type": "array",
@@ -218,7 +218,7 @@
     },
     "FamilyJoinRequest": {
       "title": "FamilyJoinRequest",
-      "description": "Pending join request created by a verified user with a valid 6-character invite code, awaiting Host approval before access to the FamilyRoom is granted.",
+      "description": "Pending join request created by an authenticated user (including Free guest members via Anonymous Auth) with a valid 6-character invite code, awaiting Host approval before access to the FamilyRoom is granted.",
       "type": "object",
       "properties": {
         "uid": {

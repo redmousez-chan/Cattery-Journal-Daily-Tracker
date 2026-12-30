@@ -9,6 +9,10 @@ export type ProPaywallReason =
   | 'export'
   | 'tarot'
   | 'diary'
+  | 'collections'
+  | 'focus'
+  | 'themes'
+  | 'family'
   | 'achievements'
   | 'shop'
   | 'sync'
@@ -16,6 +20,30 @@ export type ProPaywallReason =
 
 export const FREE_MAX_GOALS = 5;
 export const FREE_MAX_STARTER_CATS = 5;
+export const FREE_MAX_COLLECTIONS = 2;
+export const FREE_MAX_COLLECTION_ITEMS = 15;
+export const FAMILY_MAX_GOALS = 5;
+export const MAX_FAMILY_GOALS = FAMILY_MAX_GOALS;
+
+/**
+ * Counts total personal goals against the Free 5-goal quota, including BOTH active
+ * goals AND completed / Hall of Fame goals so finishing a goal never bypasses the Free cap.
+ */
+export function countPersonalGoalsForQuota(
+  goals: ReadonlyArray<{ id: string }>,
+  cats?: ReadonlyArray<{ isSecret?: boolean; inHallOfFame?: boolean; goalId?: string }>
+): number {
+  const goalIds = new Set(goals.map((g) => g.id));
+  let total = goals.length;
+  if (cats) {
+    for (const c of cats) {
+      if (!c.isSecret && c.inHallOfFame && (!c.goalId || !goalIds.has(c.goalId))) {
+        total += 1;
+      }
+    }
+  }
+  return total;
+}
 
 export const PRO_PRODUCT_ID = 'cattery_pro_lifetime';
 export const PRO_PRICE_THB = '฿149';
@@ -38,16 +66,15 @@ export interface ProPurchaseReceipt {
 
 /**
  * Reads the hidden Developer Pro Access switch state.
- * Defaults to `true` for all users so every feature (including Health Connect & Sync) is unlocked immediately.
+ * Defaults to `false` (Free mode) unless Developer Mode is unlocked and explicitly toggled ON.
  */
 export function readDevProAccessOverride(): boolean {
   try {
-    if (typeof window === 'undefined') return true;
-    const raw = window.localStorage.getItem(DEV_PRO_ACCESS_KEY);
-    if (raw === '0') return false;
-    return true;
+    if (typeof window === 'undefined') return false;
+    if (!readDevModeStored()) return false;
+    return window.localStorage.getItem(DEV_PRO_ACCESS_KEY) === '1';
   } catch {
-    return true;
+    return false;
   }
 }
 
@@ -55,18 +82,24 @@ export function writeDevProAccessOverride(enabled: boolean): void {
   try {
     if (typeof window === 'undefined') return;
     window.localStorage.setItem(DEV_PRO_ACCESS_KEY, enabled ? '1' : '0');
-    writeIsProStored(enabled);
   } catch {
     // ignore storage errors
   }
 }
 
 /**
- * All Cattery Journal features are unlocked (isPro = true) by default for every user.
- * Only returns false if explicitly toggled OFF via the hidden Developer Pro Access switch.
+ * Defaults to Free (`false`) for all new users.
+ * Returns `true` only when a verified purchase receipt exists or hidden Developer Pro Access is explicitly enabled.
  */
 export function readIsProStored(): boolean {
-  return readDevProAccessOverride();
+  try {
+    if (typeof window === 'undefined') return false;
+    if (readDevProAccessOverride()) return true;
+    const storedFlag = window.localStorage.getItem(PRO_ENTITLEMENT_KEY) === '1';
+    return storedFlag && Boolean(readProReceipt());
+  } catch {
+    return false;
+  }
 }
 
 function writeIsProStored(isPro: boolean): void {
@@ -187,10 +220,8 @@ export async function purchaseCatteryPro(): Promise<ProPurchaseResult> {
 
   return {
     success: false,
-    messageTh:
-      'กรุณาดำเนินการสั่งซื้อ Cattery Pro ผ่านแอป Cattery Journal บน Google Play Store เท่านั้นค่ะ',
-    messageEn:
-      'Please complete your Cattery Pro purchase through the Cattery Journal app on Google Play Store.',
+    messageTh: 'ระบบชำระเงินกำลังจะเปิดให้บริการเร็วๆ นี้ค่ะ ขอบคุณที่สนใจสนับสนุน Cattery Pro นะคะ',
+    messageEn: 'The payment system is coming soon. Thank you for your interest in Cattery Pro!',
   };
 }
 
@@ -238,18 +269,37 @@ export async function restoreCatteryProPurchase(): Promise<{
 
   return {
     restored: false,
-    messageTh:
-      'กรุณากู้คืนสิทธิ์ Cattery Pro ผ่านแอป Cattery Journal บน Google Play Store เท่านั้นค่ะ',
-    messageEn:
-      'Please restore your Cattery Pro purchase through the Cattery Journal app on Google Play Store.',
+    messageTh: 'ระบบชำระเงินและการกู้คืนสิทธิ์กำลังจะเปิดให้บริการเร็วๆ นี้ค่ะ',
+    messageEn: 'Payment and purchase restoration will be available soon.',
   };
 }
 
 /**
- * Returns the active Pro entitlement without revoking access via external billing checks.
- * All features remain unlocked by default (true) unless toggled off in hidden Developer Mode.
+ * Reconciles Pro entitlement with native Google Play Billing when available,
+ * falling back cleanly to the stored entitlement (default: false / Free).
  */
 export async function reconcileProEntitlementWithNativeBilling(): Promise<boolean> {
+  const bridge = getPlayBillingBridge();
+  if (bridge?.restorePurchases) {
+    try {
+      const res = await bridge.restorePurchases();
+      if (res?.hasPro === true) {
+        const platform = getCurrentPlatform();
+        const existing = readProReceipt();
+        if (!existing) {
+          saveProReceipt({
+            productId: PRO_PRODUCT_ID,
+            purchasedAt: new Date().toISOString(),
+            platform: platform === 'ios' ? 'ios' : 'android',
+          });
+        }
+        writeIsProStored(true);
+        return true;
+      }
+    } catch {
+      // ignore transient billing lookup errors
+    }
+  }
   return readIsProStored();
 }
 

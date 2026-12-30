@@ -2728,6 +2728,8 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
               selectTimelineHorizon('day');
             }}
             onActiveTipChange={setActiveNotesTipId}
+            isPro={isPro}
+            onRequestPro={onRequestPro}
             onActionToast={onActionToast}
           />
         </div>

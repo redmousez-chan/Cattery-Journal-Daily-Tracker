@@ -99,6 +99,7 @@ import { PageTipBanner } from './PageTipBanner';
 import {
   FREE_MAX_GOALS,
   FREE_MAX_STARTER_CATS,
+  countPersonalGoalsForQuota,
   countUnlockedStarterCats,
   type ProPaywallReason,
 } from '../services/proEntitlement';
@@ -2268,10 +2269,6 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                   <button
                     type="button"
                     onClick={() => {
-                      if (!isPro) {
-                        onRequestPro?.('shop');
-                        return;
-                      }
                       markShopViewedInSession();
                       setShowShopModal(true);
                       setSelectedShopItemId((prev) => prev || CAT_ROOM_SHOP_ITEMS[0]?.id || null);
@@ -4366,8 +4363,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                             {!isUnlocked && ownedPersonal.length === 0 && (() => {
                               const atFreeGoalCap =
                                 !isPro &&
-                                goals.filter((g) => !g.completedAt && !g.completionOutcome).length >=
-                                  FREE_MAX_GOALS;
+                                countPersonalGoalsForQuota(goals, cats) >= FREE_MAX_GOALS;
                               return (
                                 <button
                                   type="button"
@@ -5163,12 +5159,9 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                 shopCoins={availableMilestoneCoins}
                 showShopBadge={showShopAffordableBadge}
                 onOpenShop={() => {
-                  if (!isPro) {
-                    onRequestPro?.('shop');
-                    return;
-                  }
                   markShopViewedInSession();
                   setShowShopModal(true);
+                  setSelectedShopItemId((prev) => prev || CAT_ROOM_SHOP_ITEMS[0]?.id || null);
                 }}
                 language={language}
                 visualMoodIcons
@@ -5189,6 +5182,33 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                   {presentCatsCount}/{presentCatsCount}
                 </span>
               </button>
+
+              {!isPro && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    markShopViewedInSession();
+                    setShowShopModal(true);
+                    setSelectedShopItemId((prev) => prev || CAT_ROOM_SHOP_ITEMS[0]?.id || null);
+                  }}
+                  className="w-full px-3.5 py-2.5 rounded-2xl bg-[#FFF9EC] dark:bg-[#2B2314]/85 border border-[#D99B38]/45 hover:border-[#B5721A] text-left flex items-center justify-between gap-2.5 transition-colors cursor-pointer"
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <span className="w-8 h-8 rounded-xl bg-[#D99B38]/20 text-[#9A6012] dark:text-[#F0B45A] flex items-center justify-center shrink-0">
+                      <Coins className="w-4 h-4" />
+                    </span>
+                    <span className="text-xs font-semibold text-[#1A2620] dark:text-[#F4ECE4] leading-snug break-words">
+                      {isEn
+                        ? `You've earned ${availableMilestoneCoins.toLocaleString('en-US')} coins — upgrade to Pro to start decorating your Cat House`
+                        : `คุณมีเหรียญสะสมแล้ว ${availableMilestoneCoins.toLocaleString('th-TH')} เหรียญ — อัปเกรด Pro เพื่อเริ่มแต่งบ้านแมว`}
+                    </span>
+                  </div>
+                  <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-amber-600 text-white text-[10px] font-bold whitespace-nowrap shrink-0">
+                    <Crown className="w-3 h-3" />
+                    <span>PRO</span>
+                  </span>
+                </button>
+              )}
             </div>
           );
         }
@@ -7363,7 +7383,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
       )}
 
       {/* Shared Cat Room & Park Shop Modal (Single shared modal for both Private House & Shared Park) */}
-      {showShopModal && isPro && (
+      {showShopModal && (
         <div
           className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
           onClick={() => {
@@ -7378,14 +7398,17 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
             className="w-full sm:max-w-xl max-h-[88dvh] flex flex-col overflow-hidden bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/12 rounded-t-3xl sm:rounded-3xl shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            {/* Sticky Header (Drag Handle + Title + Coins + Close X) */}
-            <div className="shrink-0 px-5 sm:px-6 pt-4 pb-3 border-b border-black/8 dark:border-white/10 space-y-2.5">
+            {/* Sticky Header (Drag Handle + Full Title + Coins + Compact Clock Icon + Close X) */}
+            <div className="shrink-0 px-4 sm:px-6 pt-3.5 pb-3 border-b border-black/8 dark:border-white/10 space-y-2">
               <div className="w-10 h-1.5 rounded-full bg-black/15 dark:bg-white/20 mx-auto sm:hidden" />
 
               <div data-no-elderly-wrap="true" className="flex items-center justify-between gap-2">
-                <h2 className="flex-1 min-w-0 text-base sm:text-lg font-semibold flex items-center gap-2">
+                <h2 className="flex-1 min-w-0 text-base sm:text-lg font-semibold flex items-center gap-1.5">
                   <ShoppingBag className="w-4 h-4 text-[#B5721A] dark:text-[#F0B45A] shrink-0" />
-                  <span className="truncate">{isEn ? 'Shop & Home Decor' : 'ร้านค้า & ของแต่งบ้าน'}</span>
+                  <span className="whitespace-nowrap">{isEn ? 'Cat Shop' : 'ร้านค้า'}</span>
+                  <span className="hidden sm:inline text-sm font-medium text-[#5E6B63] dark:text-[#98A69D] truncate">
+                    · {isEn ? 'Home Decor' : 'ของแต่งบ้าน'}
+                  </span>
                 </h2>
                 <div data-no-elderly-wrap="true" className="inline-flex items-center gap-1.5 shrink-0">
                   <div
@@ -7400,14 +7423,12 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                       type="button"
                       data-elderly-compact="true"
                       data-senior-keep-size="true"
-                      data-minimal-icon-only="true"
                       onClick={() => onOpenRewardHistory('coins')}
                       aria-label={isEn ? 'Coin & Treat History' : 'ประวัติเหรียญและขนมแมว'}
                       title={isEn ? 'Coin & Treat History' : 'ประวัติเหรียญและขนมแมว'}
-                      className="min-h-[34px] px-2.5 rounded-xl bg-[#F4F8F5] dark:bg-[#1A2B22] border border-[#CFE2D6] dark:border-[#2C4637] text-[#23593E] dark:text-[#86CEA6] hover:bg-[#E7F3EC] dark:hover:bg-[#21362A] text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors"
+                      className="min-h-[34px] min-w-[34px] w-[34px] h-[34px] rounded-xl bg-[#F4F8F5] dark:bg-[#1A2B22] border border-[#CFE2D6] dark:border-[#2C4637] text-[#23593E] dark:text-[#86CEA6] hover:bg-[#E7F3EC] dark:hover:bg-[#21362A] inline-flex items-center justify-center shrink-0 transition-colors cursor-pointer"
                     >
-                      <History className="w-3 h-3 shrink-0" />
-                      <span data-senior-keep-size="true">{isEn ? 'History' : 'ประวัติ'}</span>
+                      <History className="w-4 h-4 shrink-0" />
                     </button>
                   )}
                   <button
@@ -7418,7 +7439,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                       setSelectedShopItemId(null);
                     }}
                     aria-label={isEn ? 'Close shop' : 'ปิดร้านค้า'}
-                    className="min-h-[36px] min-w-[36px] rounded-xl flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer shrink-0"
+                    className="min-h-[34px] min-w-[34px] w-[34px] h-[34px] rounded-xl flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer shrink-0"
                   >
                     <X className="w-4 h-4" />
                   </button>
@@ -7427,63 +7448,109 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
             </div>
 
             {/* Single-layer Scrollable Content Body */}
-            <div className="flex-1 overflow-y-auto overscroll-contain p-5 sm:p-6 pb-safe space-y-4">
-            {shopFeedback && (
+            <div className="flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6 pb-safe space-y-4">
+            {shopFeedback && isPro && (
               <div className="px-3.5 py-2.5 rounded-xl bg-[#2F6B4F]/10 text-[#2F6B4F] dark:text-[#7AC49D] text-xs font-medium flex items-center justify-between gap-2">
                 <span>{shopFeedback}</span>
               </div>
             )}
 
-            {/* 21-Item Visual Grid (single-layer modal scroll — no nested scroll trap) */}
             <div
-              data-senior-shop-grid="true"
-              className="grid grid-cols-3 sm:grid-cols-4 gap-2 sm:gap-2.5"
+              className={`relative space-y-4 ${
+                !isPro ? 'max-h-[380px] overflow-hidden rounded-2xl' : ''
+              }`}
             >
-              {CAT_ROOM_SHOP_ITEMS.map((item) => {
-                const isOwned = ownedRoomItems.includes(item.id);
-                const isPlacedRoom = placedRoomItems.includes(item.id);
-                const isPlacedPark = placedParkItems.includes(item.id);
-                const isPlacedAnywhere = isPlacedRoom || isPlacedPark;
-                const canAfford = availableMilestoneCoins >= item.priceCoins;
-                const isInspected = selectedShopItemId === item.id;
-                const itemName = isEn ? item.nameEn : item.nameTh;
-                const dedicatedScene = getItemDedicatedScene(item.id);
-                const sceneUnlocked = isDedicatedSceneUnlocked(dedicatedScene);
-                const sceneLabel = getSceneLabel(dedicatedScene);
-                const isLockedForPurchase = !isOwned && !sceneUnlocked;
+              {/* 21-Item Visual Grid (blurred teaser for Free users) */}
+              <div
+                data-senior-shop-grid="true"
+                aria-hidden={!isPro}
+                className={`grid grid-cols-3 sm:grid-cols-4 gap-2 sm:gap-2.5 ${
+                  !isPro ? 'blur-md pointer-events-none select-none opacity-85' : ''
+                }`}
+              >
+                {CAT_ROOM_SHOP_ITEMS.map((item) => {
+                  const isOwned = ownedRoomItems.includes(item.id);
+                  const isPlacedRoom = placedRoomItems.includes(item.id);
+                  const isPlacedPark = placedParkItems.includes(item.id);
+                  const isPlacedAnywhere = isPlacedRoom || isPlacedPark;
+                  const canAfford = availableMilestoneCoins >= item.priceCoins;
+                  const isInspected = selectedShopItemId === item.id;
+                  const itemName = isEn ? item.nameEn : item.nameTh;
+                  const dedicatedScene = getItemDedicatedScene(item.id);
+                  const sceneUnlocked = isDedicatedSceneUnlocked(dedicatedScene);
+                  const sceneLabel = getSceneLabel(dedicatedScene);
+                  const isLockedForPurchase = !isOwned && !sceneUnlocked;
 
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    data-senior-shop-item="true"
-                    onClick={() => setSelectedShopItemId(item.id)}
-                    className={`relative rounded-2xl border px-1.5 py-2 flex flex-col items-center justify-center gap-1.5 text-center transition-all active:scale-[0.98] min-h-[98px] ${
-                      isInspected
-                        ? 'ring-2 ring-[#2F6B4F] border-[#2F6B4F] bg-[#2F6B4F]/10'
-                        : isLockedForPurchase
-                        ? 'bg-black/[0.025] dark:bg-white/[0.02] border-dashed border-black/12 dark:border-white/12 opacity-75 hover:opacity-100'
-                        : isPlacedAnywhere
-                        ? 'bg-[#2F6B4F]/8 border-[#2F6B4F]/40 dark:bg-[#2F6B4F]/18'
-                        : isOwned
-                        ? 'bg-[#FAF8F4] dark:bg-white/[0.05] border-[#2F6B4F]/25'
-                        : canAfford
-                        ? 'bg-[#FAF8F4]/70 dark:bg-white/[0.02] border-black/8 dark:border-white/10 hover:border-[#B5721A]/50'
-                        : 'bg-transparent border-black/8 dark:border-white/10 opacity-75 hover:opacity-100'
-                    }`}
-                    aria-label={`${itemName} (${sceneLabel})`}
-                  >
-                    <ShopItemIllustration itemId={item.id} size={62} />
-                    <span className="text-[11px] font-semibold leading-tight line-clamp-2 w-full">
-                      {itemName}
-                    </span>
-                  </button>
-                );
-              })}
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      tabIndex={isPro ? 0 : -1}
+                      data-senior-shop-item="true"
+                      onClick={() => isPro && setSelectedShopItemId(item.id)}
+                      className={`relative rounded-2xl border px-1.5 py-2 flex flex-col items-center justify-center gap-1 text-center transition-all active:scale-[0.98] min-h-[100px] ${
+                        isInspected && isPro
+                          ? 'ring-2 ring-[#2F6B4F] border-[#2F6B4F] bg-[#2F6B4F]/10'
+                          : isLockedForPurchase
+                          ? 'bg-black/[0.025] dark:bg-white/[0.02] border-dashed border-black/12 dark:border-white/12 opacity-75 hover:opacity-100'
+                          : isPlacedAnywhere
+                          ? 'bg-[#2F6B4F]/8 border-[#2F6B4F]/40 dark:bg-[#2F6B4F]/18'
+                          : isOwned
+                          ? 'bg-[#FAF8F4] dark:bg-white/[0.05] border-[#2F6B4F]/25'
+                          : canAfford
+                          ? 'bg-[#FAF8F4]/70 dark:bg-white/[0.02] border-black/8 dark:border-white/10 hover:border-[#B5721A]/50'
+                          : 'bg-transparent border-black/8 dark:border-white/10 opacity-75 hover:opacity-100'
+                      }`}
+                      aria-label={`${itemName} (${sceneLabel})`}
+                    >
+                      <ShopItemIllustration itemId={item.id} size={56} />
+                      <span className="text-xs font-semibold leading-tight break-words w-full">
+                        {itemName}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Free Blurred Teaser Overlay Card */}
+              {!isPro && (
+                <div className="absolute inset-0 z-10 flex items-center justify-center p-3 sm:p-5">
+                  <div className="w-full max-w-sm rounded-3xl bg-white/95 dark:bg-[#17211C]/95 backdrop-blur-md border border-[#D99B38]/55 shadow-2xl p-5 text-center space-y-3">
+                    <div className="w-12 h-12 rounded-2xl bg-amber-500/15 text-[#B5721A] dark:text-[#F0B45A] flex items-center justify-center mx-auto">
+                      <Lock className="w-6 h-6" />
+                    </div>
+                    <h3 className="text-base font-bold text-[#1A2620] dark:text-[#F4ECE4]">
+                      {isEn
+                        ? 'Unlock Cat Shop with Cattery Pro'
+                        : '🔒 ปลดล็อกร้านค้าด้วย Cattery Pro'}
+                    </h3>
+                    <p className="text-xs sm:text-sm text-[#5E6B63] dark:text-[#B8C7BE] leading-relaxed break-words">
+                      {isEn
+                        ? `You've earned ${availableMilestoneCoins.toLocaleString('en-US')} coins — upgrade to Pro to view and unlock Cat House decor`
+                        : `คุณมีเหรียญสะสมแล้ว ${availableMilestoneCoins.toLocaleString('th-TH')} เหรียญ — อัปเกรด Pro เพื่อเปิดดูและแลกซื้อของแต่งบ้านแมว`}
+                    </p>
+                  </div>
+                </div>
+              )}
             </div>
 
-            {/* Selected Shop Item Inspector & Dedicated Room / Shared Park Placement Selector */}
-            {(() => {
+            {/* Selected Shop Item Inspector (Pro) OR Upgrade CTA (Free) */}
+            {!isPro ? (
+              <div className="sticky bottom-0 pt-2 pb-1 bg-gradient-to-t from-white via-white/95 to-transparent dark:from-[#17211C] dark:via-[#17211C]/95">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowShopModal(false);
+                    setSelectedShopItemId(null);
+                    onRequestPro?.('shop');
+                  }}
+                  className="w-full min-h-[48px] px-5 rounded-2xl bg-gradient-to-r from-[#B5721A] to-[#D99B38] hover:from-[#965C12] hover:to-[#C0862A] text-white text-sm font-bold shadow-md inline-flex items-center justify-center gap-2 transition-all active:scale-[0.99] cursor-pointer"
+                >
+                  <Crown className="w-4 h-4 shrink-0" />
+                  <span>{isEn ? 'Upgrade to Cattery Pro' : 'อัปเกรด Cattery Pro'}</span>
+                </button>
+              </div>
+            ) : (() => {
               const activeItem =
                 CAT_ROOM_SHOP_ITEMS.find((i) => i.id === selectedShopItemId) ||
                 CAT_ROOM_SHOP_ITEMS[0];
@@ -7501,14 +7568,14 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
               const sceneLabel = getSceneLabel(dedicatedScene);
 
               return (
-                <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/[0.04] border border-black/8 dark:border-white/10 p-4 space-y-3">
-                  <div data-senior-shop-detail="true" className="flex items-center gap-3.5">
-                    <div className="w-20 h-20 p-1 rounded-2xl bg-white dark:bg-[#17211C] border border-black/6 dark:border-white/10 flex items-center justify-center overflow-hidden shrink-0">
-                      <ShopItemIllustration itemId={activeItem.id} size={74} />
+                <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/[0.04] border border-black/8 dark:border-white/10 p-3.5 sm:p-4 space-y-3">
+                  <div data-senior-shop-detail="true" className="flex items-start gap-2.5 sm:gap-3">
+                    <div className="w-14 h-14 sm:w-16 sm:h-16 p-1 rounded-2xl bg-white dark:bg-[#17211C] border border-black/6 dark:border-white/10 flex items-center justify-center overflow-hidden shrink-0">
+                      <ShopItemIllustration itemId={activeItem.id} size={52} />
                     </div>
                     <div data-senior-shop-info="true" className="min-w-0 flex-1 space-y-1.5">
                       <div className="flex flex-wrap items-center justify-between gap-1.5">
-                        <h3 className="text-sm sm:text-base font-semibold break-words">{itemName}</h3>
+                        <h3 className="text-sm sm:text-base font-semibold break-words leading-snug">{itemName}</h3>
                         {!isOwned && (
                           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-amber-500/12 text-xs font-mono-num font-semibold text-[#9A6012] dark:text-[#F0B45A] shrink-0">
                             <Coins className="w-3 h-3 shrink-0" />

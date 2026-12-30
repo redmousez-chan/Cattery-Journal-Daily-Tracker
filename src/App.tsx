@@ -111,6 +111,7 @@ import {
   isCapacitorNativePlatform,
   pullJournalFromCloud,
   pushJournalToCloud,
+  signInAnonymousGuest,
   signInCloudGoogle,
   signOutCloud,
   subscribeCloudAuth,
@@ -173,10 +174,16 @@ import { FocusTimerView, type FocusTimerLaunchPreset } from './components/FocusT
 import { FamilyMembersStatusModal } from './components/FamilyMemberStatusWidgets';
 import { OnboardingModal } from './components/OnboardingModal';
 import { FirstTimeFontSizeModal } from './components/FirstTimeFontSizeModal';
+import { CatteryProModal } from './components/CatteryProModal';
 import {
+  FAMILY_MAX_GOALS,
   FREE_MAX_GOALS,
+  MAX_FAMILY_GOALS,
+  countPersonalGoalsForQuota,
+  purchaseCatteryPro,
   readDevModeStored,
   readIsProStored,
+  restoreCatteryProPurchase,
   writeDevModeStored,
   writeDevProAccessOverride,
   type ProPaywallReason,
@@ -245,6 +252,7 @@ import {
   buildSharedCoopGoal,
   cancelCloudFamilyJoinRequest,
   applyDeleteFamilyGoal,
+  applyRenewFamilyGoal,
   applyResolveFamilyGoalChangeRequest,
   applySubmitFamilyGoalChangeRequest,
   applyUpdateFamilyGoal,
@@ -476,16 +484,6 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<MainTab>('dashboard');
   const [customizeMode, setCustomizeMode] = useState(false);
   const [themePreset, setThemePreset] = useState<AppThemePreset>(() => readStoredThemePreset());
-
-  useEffect(() => {
-    applyThemePresetToDocument(themePreset);
-  }, [themePreset]);
-
-  const handleSetThemePreset = useCallback((nextPreset: AppThemePreset) => {
-    setThemePreset(nextPreset);
-    saveStoredThemePreset(nextPreset);
-    applyThemePresetToDocument(nextPreset);
-  }, []);
 
   const [minimalMode, setMinimalMode] = useState<boolean>(() => readStoredMinimalMode());
 
@@ -934,11 +932,33 @@ export default function App() {
   isDemoModeRef.current = isDemoMode;
   const [isPro, setIsPro] = useState<boolean>(() => readIsProStored());
   const [devModeUnlocked, setDevModeUnlocked] = useState<boolean>(() => readDevModeStored());
+  const [proPaywallOpen, setProPaywallOpen] = useState(false);
+  const [proPaywallReason, setProPaywallReason] = useState<ProPaywallReason>('general');
 
   // Automatically unlock (or lock) the exclusive Cattery Pro Gift Cat (Crystal Cat) whenever Pro entitlement changes
   useEffect(() => {
     syncProGiftCat(isPro);
   }, [isPro, syncProGiftCat]);
+
+  const effectiveThemePreset: AppThemePreset = isPro ? themePreset : 'classic';
+
+  useEffect(() => {
+    applyThemePresetToDocument(effectiveThemePreset);
+  }, [effectiveThemePreset]);
+
+  const handleSetThemePreset = useCallback(
+    (nextPreset: AppThemePreset) => {
+      if (!isPro && nextPreset !== 'classic') {
+        setProPaywallReason('themes');
+        setProPaywallOpen(true);
+        return;
+      }
+      setThemePreset(nextPreset);
+      saveStoredThemePreset(nextPreset);
+      applyThemePresetToDocument(nextPreset);
+    },
+    [isPro]
+  );
   const cloudSyncBusyRef = useRef(false);
   const skipNextAutoPushRef = useRef(false);
   const lastSyncedSignatureRef = useRef<string | null>(null);
@@ -1770,14 +1790,13 @@ export default function App() {
   }, [state.language]);
 
   const availableMilestoneCoins = useMemo(() => {
-    if (!isPro) return 0;
     const summary = computeMilestones(state);
     const spent = (state.ownedCatRoomItems || []).reduce(
       (sum, id) => sum + (CAT_ROOM_SHOP_MAP[id]?.priceCoins || 0),
       0
     );
     return Math.max(0, summary.totalCoinsEarned - spent);
-  }, [state, isPro]);
+  }, [state]);
 
   useEffect(() => {
     const unsubscribe = initGoogleWorkspaceAuth();
@@ -2173,10 +2192,15 @@ export default function App() {
 
   const handleCreateFamilyRoom = useCallback(
     async (roomName: string, useCloud: boolean) => {
+      if (!isPro) {
+        setProPaywallReason('family');
+        setProPaywallOpen(true);
+        return;
+      }
       const ownerProfile = buildCurrentMemberProfile('owner');
       skipFamilyAutoDiscoverRef.current = false;
       if (useCloud) {
-        if (!cloudUser) {
+        if (!cloudUser || cloudUser.isAnonymous) {
           throw new Error(
             state.language === 'en'
               ? 'Please sign in with your Google account before creating a cloud-synced Family Space.'
@@ -2220,6 +2244,7 @@ export default function App() {
       buildCurrentMemberProfile,
       cloudUser,
       effectiveFamilyUid,
+      isPro,
       setFamilyRoomLink,
       setLocalFamilyRoom,
       showActionToast,
@@ -2228,34 +2253,67 @@ export default function App() {
   );
 
   const handleJoinFamilyRoom = useCallback(
-    async (inviteCode: string) => {
+    async (inviteCode: string, nickname?: string) => {
+      const cleanNick = (nickname || '').trim();
+      if (cleanNick && cleanNick !== (state.userName || '').trim()) {
+        updateUserName(cleanNick);
+      }
       let user = cloudUser;
       if (!user) {
         try {
-          user = await signInCloudGoogle();
-        } catch (signInErr) {
-          const rawCode =
-            signInErr && typeof signInErr === 'object' && 'code' in signInErr
-              ? String((signInErr as { code?: unknown }).code)
+          user = await signInAnonymousGuest(cleanNick || state.userName);
+        } catch (anonErr) {
+          const anonCode =
+            anonErr && typeof anonErr === 'object' && 'code' in anonErr
+              ? String((anonErr as { code?: unknown }).code)
               : '';
-          if (rawCode !== 'auth/popup-closed-by-user' && rawCode !== 'auth/cancelled-popup-request') {
-            const rawMsg =
-              signInErr instanceof Error
-                ? signInErr.message
-                : String(signInErr || 'Google Sign-In failed');
-            const formatted = formatFirebaseAuthError(signInErr, state.language === 'en');
-            setAuthErrorDialog({
-              title: formatted.title,
-              message: rawMsg || formatted.detail,
-            });
+          if (
+            anonCode === 'auth/operation-not-allowed' ||
+            anonCode === 'auth/admin-restricted-operation'
+          ) {
+            try {
+              user = await signInCloudGoogle();
+            } catch (signInErr) {
+              const rawCode =
+                signInErr && typeof signInErr === 'object' && 'code' in signInErr
+                  ? String((signInErr as { code?: unknown }).code)
+                  : '';
+              if (rawCode !== 'auth/popup-closed-by-user' && rawCode !== 'auth/cancelled-popup-request') {
+                const rawMsg =
+                  signInErr instanceof Error
+                    ? signInErr.message
+                    : String(signInErr || 'Google Sign-In failed');
+                const formatted = formatFirebaseAuthError(signInErr, state.language === 'en');
+                setAuthErrorDialog({
+                  title: formatted.title,
+                  message: rawMsg || formatted.detail,
+                });
+                showActionToast(formatted.title, formatted.detail);
+              }
+              return;
+            }
+          } else {
+            const formatted = formatFirebaseAuthError(anonErr, state.language === 'en');
             showActionToast(formatted.title, formatted.detail);
+            throw anonErr;
           }
-          return;
         }
         setCloudUser(user);
-        setCloudSyncMeta({ cloudSyncEnabled: true, cloudAccountEmail: user.email });
+        if (!user.isAnonymous && isPro) {
+          setCloudSyncMeta({ cloudSyncEnabled: true, cloudAccountEmail: user.email });
+        }
       }
-      const memberProfile = buildCurrentMemberProfile('member');
+      const baseProfile = buildCurrentMemberProfile('member');
+      const memberProfile = {
+        ...baseProfile,
+        uid: user.uid,
+        displayName:
+          cleanNick ||
+          (state.userName && state.userName.trim()) ||
+          user.displayName ||
+          baseProfile.displayName ||
+          (state.language === 'en' ? 'Family Member' : 'สมาชิกบ้าน'),
+      };
       skipFamilyAutoDiscoverRef.current = false;
       const cleanCode = normalizeInviteCode(inviteCode);
       const result = await requestJoinCloudFamilyRoomByCode(
@@ -2292,11 +2350,14 @@ export default function App() {
     [
       buildCurrentMemberProfile,
       cloudUser,
+      isPro,
       setCloudSyncMeta,
       setFamilyRoomLink,
       setPendingFamilyJoin,
       showActionToast,
       state.language,
+      state.userName,
+      updateUserName,
     ]
   );
 
@@ -2513,8 +2574,8 @@ export default function App() {
         state.userName ||
         (state.language === 'en' ? 'Family Member' : 'สมาชิกบ้าน');
       const todayKey = getLogicalTodayKey(state.customDayStart);
+      // Family goal cats may duplicate members' personal cat breeds — only avoid other active family goals' coats
       const existingUnlockedCoats: CatCoat[] = [
-        ...state.cats.filter((c) => c.unlocked && !c.isSecret).map((c) => c.coat),
         ...(activeFamilyRoom.sharedGoals || [])
           .filter((g) => g.id !== goalId && g.currentTotal > 0 && g.catCoat)
           .map((g) => g.catCoat),
@@ -3571,11 +3632,71 @@ export default function App() {
     ]
   );
 
+  const handleRenewFamilyGoal = useCallback(
+    async (goalId: string) => {
+      if (!activeFamilyRoom) return;
+      const targetGoal = (activeFamilyRoom.sharedGoals || []).find((g) => g.id === goalId);
+      if (!targetGoal) return;
+      const todayKey = getLogicalTodayKey(state.customDayStart);
+      const { nextRoom, renewedGoal } = applyRenewFamilyGoal(
+        activeFamilyRoom,
+        goalId,
+        todayKey
+      );
+      if (!renewedGoal) return;
+
+      if (isFamilyCloudMode && cloudFamilyRoom) {
+        setCloudFamilyRoom(nextRoom);
+        try {
+          const committed = await transactCloudRoomExtras(
+            cloudFamilyRoom.roomId,
+            (currentRoom) => {
+              const txRes = applyRenewFamilyGoal(currentRoom, goalId, todayKey);
+              if (!txRes.renewedGoal) return null;
+              return { sharedGoals: txRes.nextRoom.sharedGoals };
+            },
+            state.language
+          );
+          if (committed) setCloudFamilyRoom(committed);
+        } catch {
+          // keep optimistic state
+        }
+      } else {
+        setLocalFamilyRoom(nextRoom);
+      }
+
+      showActionToast(
+        state.language === 'en' ? 'Renewed family goal! 🔄' : 'ต่ออายุเป้าหมายครอบครัวแล้ว! 🔄',
+        renewedGoal.title
+      );
+    },
+    [
+      activeFamilyRoom,
+      cloudFamilyRoom,
+      isFamilyCloudMode,
+      setLocalFamilyRoom,
+      showActionToast,
+      state.customDayStart,
+      state.language,
+    ]
+  );
+
   const handleDeleteFamilyGoal = useCallback(
     async (goalId: string) => {
       if (!activeFamilyRoom) return;
       const targetGoal = (activeFamilyRoom.sharedGoals || []).find((g) => g.id === goalId);
       if (!targetGoal) return;
+      if (targetGoal.completed) {
+        showActionToast(
+          state.language === 'en'
+            ? 'Completed family goals stay in your home'
+            : 'เป้าหมายครอบครัวที่ทำสำเร็จแล้วจะเก็บไว้ในห้องนี้',
+          state.language === 'en'
+            ? 'Tap "Renew Goal" to start a new round together!'
+            : 'กด "ต่ออายุเป้าหมายเดิม" เพื่อเริ่มรอบใหม่ด้วยกันได้เลยนะ'
+        );
+        return;
+      }
       if (!canManageFamilyGoal(targetGoal, activeFamilyRoom, effectiveFamilyUid)) {
         showActionToast(
           state.language === 'en'
@@ -3871,7 +3992,7 @@ export default function App() {
         return;
       }
       const targetUser = explicitUser || cloudUser;
-      if (!targetUser || cloudSyncBusyRef.current) return;
+      if (!targetUser || targetUser.isAnonymous || cloudSyncBusyRef.current) return;
 
       if (typeof navigator !== 'undefined' && !navigator.onLine) {
         setCloudPendingOfflineSync(true);
@@ -3941,7 +4062,7 @@ export default function App() {
         return;
       }
       const targetUser = explicitUser || cloudUser;
-      if (!targetUser || cloudSyncBusyRef.current) return;
+      if (!targetUser || targetUser.isAnonymous || cloudSyncBusyRef.current) return;
 
       cloudSyncBusyRef.current = true;
       setCloudSyncBusy(true);
@@ -4268,7 +4389,7 @@ export default function App() {
 
   // Real-time cross-device listener (Cloud Firestore users/{uid}) for instant phone <-> tablet sync
   useEffect(() => {
-    if (!isPro || !cloudUser || !state.cloudSyncEnabled || isDemoMode) return;
+    if (!isPro || !cloudUser || cloudUser.isAnonymous || !state.cloudSyncEnabled || isDemoMode) return;
 
     let unsub: (() => void) | null = null;
     try {
@@ -4321,7 +4442,7 @@ export default function App() {
 
   // Debounced auto-push to Firestore when signed in & Auto-Sync is enabled
   useEffect(() => {
-    if (!isPro || !cloudUser || !state.cloudSyncEnabled || isDemoMode) return;
+    if (!isPro || !cloudUser || cloudUser.isAnonymous || !state.cloudSyncEnabled || isDemoMode) return;
 
     if (skipNextAutoPushRef.current) {
       lastSyncedSignatureRef.current = syncContentSignature;
@@ -4354,7 +4475,7 @@ export default function App() {
 
   // Automatically sync pending offline edits as soon as connection returns
   useEffect(() => {
-    if (isPro && isOnline && cloudUser && state.cloudSyncEnabled && cloudPendingOfflineSync && !isDemoMode) {
+    if (isPro && isOnline && cloudUser && !cloudUser.isAnonymous && state.cloudSyncEnabled && cloudPendingOfflineSync && !isDemoMode) {
       void handleSyncCloudNow(true);
     }
   }, [isPro, isOnline, cloudUser, state.cloudSyncEnabled, cloudPendingOfflineSync, isDemoMode, handleSyncCloudNow]);
@@ -4937,6 +5058,7 @@ export default function App() {
     activeTab,
     language: state.language,
     rewardHistoryModalFilter,
+    proPaywallOpen,
   });
   backStateRef.current = {
     authErrorDialog,
@@ -4972,11 +5094,13 @@ export default function App() {
     activeTab,
     language: state.language,
     rewardHistoryModalFilter,
+    proPaywallOpen,
   };
 
   const closeTopmostLayer = useCallback((): boolean => {
     const s = backStateRef.current;
     // Highest-priority global dialogs / reveal overlays
+    if (s.proPaywallOpen) { setProPaywallOpen(false); return true; }
     if (s.rewardHistoryModalFilter !== null) { setRewardHistoryModalFilter(null); return true; }
     if (s.authErrorDialog) { setAuthErrorDialog(null); return true; }
     if (s.sharePayload) { setSharePayload(null); return true; }
@@ -5658,29 +5782,53 @@ export default function App() {
   );
   const allAlertedCats = [...runawayAlertItems, ...warningAlertItems];
 
-  // Pro paywall popup has been removed — all features are unlocked by default
-  const openProPaywall = (_reason: ProPaywallReason = 'general') => {
-    void _reason;
+  const openProPaywall = (reason: ProPaywallReason = 'general') => {
+    setProPaywallReason(reason);
+    setProPaywallOpen(true);
+  };
+
+  const handlePurchasePro = async () => {
+    const res = await purchaseCatteryPro();
+    if (res.success) {
+      setIsPro(true);
+      showActionToast(
+        isEn ? 'Cattery Pro Activated' : 'ปลดล็อก Cattery Pro แล้ว',
+        isEn ? res.messageEn : res.messageTh
+      );
+    }
+    return res;
+  };
+
+  const handleRestorePro = async () => {
+    const res = await restoreCatteryProPurchase();
+    if (res.restored) {
+      setIsPro(true);
+      showActionToast(
+        isEn ? 'Cattery Pro Restored' : 'กู้คืนสิทธิ์ Cattery Pro แล้ว',
+        isEn ? res.messageEn : res.messageTh
+      );
+    }
+    return res;
   };
 
   const handleToggleDevProAccess = (enabled: boolean) => {
     writeDevProAccessOverride(enabled);
-    setIsPro(enabled);
+    setIsPro(enabled || readIsProStored());
     showActionToast(
       enabled
         ? isEn
           ? 'Developer Pro Access: ON'
           : 'เปิดใช้งานสิทธิ์ Pro แล้ว (โหมดนักพัฒนา)'
         : isEn
-        ? 'Developer Pro Access: OFF (Free Test)'
-        : 'สลับเป็นโหมด Free เพื่อทดสอบแล้ว',
+        ? 'Developer Pro Access: OFF (Free Mode)'
+        : 'สลับกลับเป็นโหมด Free แล้ว',
       enabled
         ? isEn
-          ? 'All features (Health Connect, Sync, Unlimited Goals) are unlocked.'
-          : 'ปลดล็อกฟีเจอร์ทั้งหมดรวมถึง Health Connect และการซิงก์ข้อมูลแล้ว'
+          ? 'All Pro features (Health Connect, Sync, Unlimited Goals) are unlocked for testing.'
+          : 'ปลดล็อกฟีเจอร์ Pro ทั้งหมดสำหรับการทดสอบแล้ว'
         : isEn
-        ? 'Testing Free-tier UI states (no blocking purchase popup).'
-        : 'กำลังทดสอบการแสดงผลแบบ Free (ไม่มีหน้าต่างบล็อกการสั่งซื้อ)'
+        ? 'Returned to standard Free-tier access with Cattery Pro paywall active.'
+        : 'กลับสู่สิทธิ์ Free ตามปกติ พร้อมแสดงหน้าแนะนำ Cattery Pro เมื่อแตะฟีเจอร์ที่ล็อกไว้'
     );
   };
 
@@ -5697,15 +5845,22 @@ export default function App() {
 
   const handleDisableDevMode = () => {
     writeDevModeStored(false);
+    writeDevProAccessOverride(false);
     setDevModeUnlocked(false);
-    writeDevProAccessOverride(true);
-    setIsPro(true);
+    const effectivePro = readIsProStored();
+    setIsPro(effectivePro);
     if (isDemoMode) {
       handleExitDemoMode();
     }
     showActionToast(
       isEn ? 'Developer Mode Hidden' : 'ปิดโหมดนักพัฒนาแล้ว',
-      isEn ? 'Returned to standard mode with full Pro access.' : 'ซ่อนเมนูนักพัฒนาแล้ว (คงสิทธิ์ใช้งานครบทุกฟีเจอร์ตามปกติ)'
+      effectivePro
+        ? isEn
+          ? 'Developer menu hidden. Your purchased Cattery Pro access remains active.'
+          : 'ซ่อนเมนูนักพัฒนาแล้ว (คงสิทธิ์ Cattery Pro ที่สั่งซื้อไว้ตามปกติ)'
+        : isEn
+        ? 'Developer menu hidden and reset to standard Free mode.'
+        : 'ซ่อนเมนูนักพัฒนาและรีเซ็ตสิทธิ์กลับเป็นโหมด Free แล้ว'
     );
   };
 
@@ -5718,10 +5873,25 @@ export default function App() {
     const isFamilyTarget = Boolean(
       forceFamily || (activeTab === 'goals' && goalsScopeView === 'family')
     );
-    const activePersonalGoalsCount = state.goals.filter(
-      (g) => !g.completedAt && !g.completionOutcome
-    ).length;
-    if (!isPro && !isFamilyTarget && activePersonalGoalsCount >= FREE_MAX_GOALS) {
+    if (isFamilyTarget) {
+      if (!isPro) {
+        openProPaywall('family');
+        return;
+      }
+      if ((activeFamilyRoom?.sharedGoals?.length || 0) >= FAMILY_MAX_GOALS) {
+        showActionToast(
+          isEn
+            ? `Quota reached (${FAMILY_MAX_GOALS}/${FAMILY_MAX_GOALS} goals)`
+            : `ครบโควตา ${FAMILY_MAX_GOALS} เป้าหมายแล้ว`,
+          isEn
+            ? 'Renew a completed goal or create more in Personal Goals!'
+            : 'กดต่ออายุเป้าหมายเดิม หรือสร้างเป้าหมายส่วนตัวเพิ่มได้นะ'
+        );
+        return;
+      }
+    }
+    const totalPersonalGoalsCount = countPersonalGoalsForQuota(state.goals, state.cats);
+    if (!isPro && !isFamilyTarget && totalPersonalGoalsCount >= FREE_MAX_GOALS) {
       openProPaywall('goals');
       return;
     }
@@ -6161,6 +6331,21 @@ export default function App() {
             onScopeChange={setGoalsScopeView}
             onOpenFamilyManage={openFamilyManagement}
             onCreateFamilyGoal={() => {
+              if (!isPro) {
+                openProPaywall('family');
+                return;
+              }
+              if ((activeFamilyRoom?.sharedGoals?.length || 0) >= FAMILY_MAX_GOALS) {
+                showActionToast(
+                  isEn
+                    ? `Quota reached (${FAMILY_MAX_GOALS}/${FAMILY_MAX_GOALS} goals)`
+                    : `ครบโควตา ${FAMILY_MAX_GOALS} เป้าหมายแล้ว`,
+                  isEn
+                    ? 'Renew a completed goal or create more in Personal Goals!'
+                    : 'กดต่ออายุเป้าหมายเดิม หรือสร้างเป้าหมายส่วนตัวเพิ่มได้นะ'
+                );
+                return;
+              }
               setEditingGoal(null);
               setOnboardingDim('relationships');
               setOnboardingDefaultFamily(true);
@@ -6168,6 +6353,7 @@ export default function App() {
             }}
             onLogFamilyGoalProgress={(goalId, delta) => handleLogFamilyGoalProgress(goalId, delta)}
             onUpdateFamilyGoal={handleUpdateFamilyGoal}
+            onRenewFamilyGoal={handleRenewFamilyGoal}
             onDeleteFamilyGoal={handleDeleteFamilyGoal}
             onSubmitFamilyGoalChangeRequest={handleSubmitFamilyGoalChangeRequest}
             onResolveFamilyGoalChangeRequest={handleResolveFamilyGoalChangeRequest}
@@ -6846,7 +7032,7 @@ export default function App() {
 
       {/* Adaptive + Quick Action Sheet (Classic solid accent-matched vs Pastel Stationery dashed cards) */}
       {fabOpen && (() => {
-        const isPastelPreset = themePreset === 'pastel';
+        const isPastelPreset = effectiveThemePreset === 'pastel';
         const isLargeFontSheet =
           state.fontSize === 'large' ||
           state.fontSize === 'xlarge' ||
@@ -7019,8 +7205,7 @@ export default function App() {
                 {(() => {
                   const atFreeGoalCap =
                     !isPro &&
-                    state.goals.filter((g) => !g.completedAt && !g.completionOutcome).length >=
-                      FREE_MAX_GOALS;
+                    countPersonalGoalsForQuota(state.goals, state.cats) >= FREE_MAX_GOALS;
                   return (
                     <button
                       type="button"
@@ -7506,6 +7691,21 @@ export default function App() {
         }}
         onSaveGoal={(g) => {
           if (g.isFamilyShared) {
+            if (!isPro) {
+              openProPaywall('family');
+              return;
+            }
+            if ((activeFamilyRoom?.sharedGoals?.length || 0) >= FAMILY_MAX_GOALS) {
+              showActionToast(
+                isEn
+                  ? `Quota reached (${FAMILY_MAX_GOALS}/${FAMILY_MAX_GOALS} goals)`
+                  : `ครบโควตา ${FAMILY_MAX_GOALS} เป้าหมายแล้ว`,
+                isEn
+                  ? 'Renew a completed goal or create more in Personal Goals!'
+                  : 'กดต่ออายุเป้าหมายเดิม หรือสร้างเป้าหมายส่วนตัวเพิ่มได้นะ'
+              );
+              return;
+            }
             const creatorName =
               state.userName || cloudUser?.displayName || (isEn ? 'Me' : 'ฉัน');
             const resolvedCatName =
@@ -7536,7 +7736,10 @@ export default function App() {
               state.language
             );
             if (activeFamilyRoom) {
-              const nextGoals = [newShared, ...(activeFamilyRoom.sharedGoals || [])];
+              const nextGoals = [newShared, ...(activeFamilyRoom.sharedGoals || [])].slice(
+                0,
+                MAX_FAMILY_GOALS
+              );
               if (isFamilyCloudMode && cloudFamilyRoom) {
                 setCloudFamilyRoom((prev) =>
                   prev
@@ -7547,7 +7750,10 @@ export default function App() {
                   const liveGoals = (currentRoom.sharedGoals || []).filter(
                     (item) => item.id !== newShared.id
                   );
-                  return { sharedGoals: [newShared, ...liveGoals].slice(0, 100) };
+                  if (liveGoals.length >= MAX_FAMILY_GOALS) {
+                    return { sharedGoals: liveGoals };
+                  }
+                  return { sharedGoals: [newShared, ...liveGoals].slice(0, MAX_FAMILY_GOALS) };
                 }).catch(() => {});
               } else {
                 setLocalFamilyRoom((prev) =>
@@ -7564,7 +7770,7 @@ export default function App() {
                 ownerProfile,
                 state.language
               );
-              freshRoom.sharedGoals = [newShared, ...freshRoom.sharedGoals];
+              freshRoom.sharedGoals = [newShared, ...freshRoom.sharedGoals].slice(0, MAX_FAMILY_GOALS);
               setLocalFamilyRoom(freshRoom);
             }
             setGoalsScopeView('family');
@@ -7573,6 +7779,10 @@ export default function App() {
               isEn ? 'Added to your Shared Goals & Cat Park!' : 'บันทึกเข้าแท็บเป้าหมายร่วมครอบครัวเรียบร้อยแล้ว!'
             );
           } else {
+            if (!isPro && countPersonalGoalsForQuota(state.goals, state.cats) >= FREE_MAX_GOALS) {
+              openProPaywall('goals');
+              return;
+            }
             addGoal({
               ...g,
               ...(onboardingBindCatId ? { bindToCatId: onboardingBindCatId } : {}),
@@ -8118,7 +8328,7 @@ export default function App() {
         onSetLanguage={handleSetLanguage}
         onSetFontSize={setFontSize}
         onSetAccentTheme={setAccentTheme}
-        themePreset={themePreset}
+        themePreset={effectiveThemePreset}
         onSetThemePreset={handleSetThemePreset}
         minimalMode={minimalMode}
         onSetMinimalMode={handleSetMinimalMode}
@@ -8164,7 +8374,7 @@ export default function App() {
         }
         nativeHealthSyncBusy={nativeHealthSyncBusy}
         isAndroidNativeHealthConnect={isAndroidNativeHealthConnect}
-        cloudUser={cloudUser}
+        cloudUser={cloudUser && !cloudUser.isAnonymous ? cloudUser : null}
         cloudSyncBusy={cloudSyncBusy}
         cloudSyncError={cloudSyncError}
         cloudPendingOfflineSync={cloudPendingOfflineSync}
@@ -8297,10 +8507,23 @@ export default function App() {
         onClose={() => setLuckyColorsModalOpen(false)}
       />
 
+      <CatteryProModal
+        isOpen={proPaywallOpen}
+        reason={proPaywallReason}
+        isPro={isPro}
+        availableCoins={availableMilestoneCoins}
+        language={state.language}
+        onClose={() => setProPaywallOpen(false)}
+        onPurchasePro={handlePurchasePro}
+        onRestorePro={handleRestorePro}
+      />
+
       <FocusTimerView
         isOpen={focusTimerOpen}
         language={state.language}
         minimalMode={minimalMode}
+        isPro={isPro}
+        onRequestPro={openProPaywall}
         cats={state.cats}
         goals={state.goals}
         todoList={state.todoList}

@@ -1275,10 +1275,7 @@ export const PlannerLedgerWorkspace: React.FC<PlannerLedgerWorkspaceProps> = ({
                           : 'เพิ่มการคุมงบนี้เป็นเป้าหมายการเงิน เพื่อสะสมแต้มและปลดล็อกน้องแมวสามสี!'}
                       </span>
                       {(() => {
-                        const atFreeGoalCap =
-                          !isPro &&
-                          goals.filter((g) => !g.completedAt && !g.completionOutcome).length >=
-                            FREE_MAX_GOALS;
+                        const atFreeGoalCap = !isPro && goals.length >= FREE_MAX_GOALS;
                         return (
                           <button
                             type="button"

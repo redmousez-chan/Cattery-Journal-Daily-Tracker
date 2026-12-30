@@ -94,7 +94,9 @@ import {
   type FeatureShortcutId,
 } from '../utils/featureShortcuts';
 import {
+  FAMILY_MAX_GOALS,
   FREE_MAX_GOALS,
+  countPersonalGoalsForQuota,
   type ProPaywallReason,
 } from '../services/proEntitlement';
 import {
@@ -393,7 +395,7 @@ interface PrivacySettingsModalProps {
   onUpdateFamilyPrivacy?: (patch: Partial<FamilyPrivacySettings>) => void;
   onCreateFamilyRoom?: (roomName: string, useCloud: boolean) => Promise<void>;
   onRenameFamilyRoom?: (roomName: string) => Promise<void>;
-  onJoinFamilyRoom?: (inviteCode: string) => Promise<void>;
+  onJoinFamilyRoom?: (inviteCode: string, nickname?: string) => Promise<void>;
   onCancelPendingFamilyJoin?: () => Promise<void>;
   onApproveFamilyJoinRequest?: (request: FamilyJoinRequest) => Promise<void>;
   onRejectFamilyJoinRequest?: (request: FamilyJoinRequest) => Promise<void>;
@@ -603,6 +605,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
   );
   const [editingRoomName, setEditingRoomName] = useState(false);
   const [roomNameDraft, setRoomNameDraft] = useState('');
+  const [showFamilyRules, setShowFamilyRules] = useState(false);
   const [settingsDisplayName, setSettingsDisplayName] = useState(state.userName || '');
   const [settingsFamilyCode, setSettingsFamilyCode] = useState('');
   const [settingsFamilyBusy, setSettingsFamilyBusy] = useState(false);
@@ -3343,11 +3346,11 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                       <div className="text-[10px] text-[#5E6B63] dark:text-[#98A69D] mt-0.5">
                         {isPro
                           ? isEn
-                            ? 'Active · Full Pro features unlocked'
-                            : 'เปิดอยู่ (ค่าเริ่มต้น) · ปลดล็อกทุกฟีเจอร์'
+                            ? 'Active · Pro features unlocked for testing'
+                            : 'เปิดอยู่ · ปลดล็อกฟีเจอร์ Pro เพื่อทดสอบ'
                           : isEn
-                          ? 'Off · Testing Free mode'
-                          : 'ปิดอยู่ · กำลังทดสอบโหมด Free'}
+                          ? 'Off (Default) · Standard Free mode'
+                          : 'ปิดอยู่ (ค่าเริ่มต้น) · โหมด Free ตามปกติ'}
                       </div>
                     </div>
                     <button
@@ -3784,15 +3787,23 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                             </div>
                           </button>
 
-                          {/* Option 2: Pastel Stationery */}
+                          {/* Option 2: Pastel Stationery (Pro) */}
                           <button
                             type="button"
                             role="radio"
-                            aria-checked={themePreset === 'pastel'}
-                            onClick={() => onSetThemePreset('pastel')}
-                            className={`p-3 rounded-2xl border-2 border-dashed text-left transition-all active:scale-[0.99] flex flex-col gap-2 ${
-                              themePreset === 'pastel'
+                            aria-checked={isPro && themePreset === 'pastel'}
+                            onClick={() => {
+                              if (!isPro) {
+                                onRequestPro?.('themes');
+                                return;
+                              }
+                              onSetThemePreset('pastel');
+                            }}
+                            className={`p-3 rounded-2xl border-2 border-dashed text-left transition-all active:scale-[0.99] flex flex-col gap-2 cursor-pointer ${
+                              isPro && themePreset === 'pastel'
                                 ? 'border-[var(--accent)] bg-[#FFFBF2] dark:bg-[#21251E] shadow-xs ring-2 ring-[var(--accent-soft)]'
+                                : !isPro
+                                ? 'border-amber-400/55 dark:border-amber-500/35 bg-amber-50/45 dark:bg-amber-950/15 hover:border-amber-500'
                                 : 'border-[#D9CEBA] dark:border-white/20 bg-[#FCF9F2] dark:bg-[#19201C] hover:border-[var(--accent-border)]'
                             }`}
                           >
@@ -3801,8 +3812,14 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                               data-no-elderly-wrap="true"
                             >
                               <div className="min-w-0 flex-1">
-                                <div className="text-xs sm:text-sm font-bold text-[#1A2620] dark:text-white leading-snug break-words">
-                                  {isEn ? 'Pastel Stationery' : 'สมุดโน้ตพาสเทล'}
+                                <div className="text-xs sm:text-sm font-bold text-[#1A2620] dark:text-white leading-snug break-words flex items-center gap-1.5 flex-wrap">
+                                  <span>{isEn ? 'Pastel Stationery' : 'สมุดโน้ตพาสเทล'}</span>
+                                  {!isPro && (
+                                    <span className="inline-flex items-center gap-0.5 text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-amber-500 text-white">
+                                      <Lock className="w-2.5 h-2.5" />
+                                      PRO
+                                    </span>
+                                  )}
                                 </div>
                                 <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] leading-snug mt-0.5 break-words">
                                   {isEn
@@ -3810,14 +3827,18 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                                     : 'การ์ดพาสเทลแยกหมวด ขอบเส้นประน่ารัก'}
                                 </div>
                               </div>
-                              {themePreset === 'pastel' && (
+                              {isPro && themePreset === 'pastel' ? (
                                 <span
                                   className="w-5 h-5 rounded-full text-white flex items-center justify-center shrink-0 mt-0.5"
                                   style={{ backgroundColor: activeAccentForPreset.hex }}
                                 >
                                   <Check className="w-3.5 h-3.5" strokeWidth={2.5} />
                                 </span>
-                              )}
+                              ) : !isPro ? (
+                                <span className="w-5 h-5 rounded-full bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300 flex items-center justify-center shrink-0 mt-0.5">
+                                  <Lock className="w-3 h-3" />
+                                </span>
+                              ) : null}
                             </div>
                             <div className="flex items-center gap-1.5 pt-0.5" aria-hidden="true">
                               <span className="w-4 h-4 rounded-full bg-[#FFF4EC] border-2 border-dashed border-[#EEBA8F]" title="อารมณ์" />
@@ -5138,8 +5159,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                       {onOpenNewGoal && (() => {
                         const atFreeGoalCap =
                           !isPro &&
-                          state.goals.filter((g) => !g.completedAt && !g.completionOutcome).length >=
-                            FREE_MAX_GOALS;
+                          countPersonalGoalsForQuota(state.goals, state.cats) >= FREE_MAX_GOALS;
                         return (
                           <button
                             type="button"
@@ -7631,7 +7651,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                           )}
                         </div>
 
-                        {/* Developer Pro Access Toggle (Default: true) */}
+                        {/* Developer Pro Access Toggle (Default: false / Free) */}
                         {onToggleDevProAccess && (
                           <div className="p-3.5 rounded-xl bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/12 flex items-center justify-between gap-3">
                             <div className="min-w-0 space-y-0.5">
@@ -7642,8 +7662,8 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                               </div>
                               <p className="text-xs text-[#5E6B63] dark:text-[#98A69D]">
                                 {isEn
-                                  ? 'Defaults to ON (true) so all features are unlocked. Toggle OFF only to preview Free mode.'
-                                  : 'ตั้งค่าเริ่มต้นเป็น เปิด (true) ไว้เสมอ ใช้สลับปิดเพื่อทดสอบการแสดงผลโหมด Free ในอนาคต'}
+                                  ? 'Defaults to OFF (Free mode). Toggle ON temporarily to test Pro features; turning off Dev Mode resets back to Free.'
+                                  : 'ค่าเริ่มต้นเป็น ปิด (โหมด Free) ใช้เปิดชั่วคราวเพื่อทดสอบฟีเจอร์ Pro และจะรีเซ็ตกลับเป็น Free เมื่อปิดโหมดนักพัฒนา'}
                               </p>
                             </div>
                             <button
@@ -7773,9 +7793,24 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                         <Users className="w-5 h-5" />
                       </div>
                       <div className="flex-1 min-w-0">
-                        <h3 className="text-base font-semibold break-words">
-                          {isEn ? 'Family Space Settings' : 'ตั้งค่าพื้นที่ครอบครัว'}
-                        </h3>
+                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                          <h3 className="text-base font-semibold break-words">
+                            {isEn ? 'Family Space Settings' : 'ตั้งค่าพื้นที่ครอบครัว'}
+                          </h3>
+                          <button
+                            type="button"
+                            onClick={() => setShowFamilyRules((v) => !v)}
+                            aria-expanded={showFamilyRules}
+                            className={`min-h-[32px] px-2.5 rounded-xl border text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap cursor-pointer transition-colors ${
+                              showFamilyRules
+                                ? 'bg-amber-600 text-white border-amber-600'
+                                : 'bg-[#FFF9ED] dark:bg-[#211C13] border-amber-400/45 text-amber-900 dark:text-amber-200 hover:border-amber-500'
+                            }`}
+                          >
+                            <HelpCircle className="w-3.5 h-3.5 shrink-0" />
+                            <span>{isEn ? 'Rules' : 'กติกา'}</span>
+                          </button>
+                        </div>
                         <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 leading-relaxed break-words">
                           {isEn
                             ? 'Create or join a cozy home to track shared goals, exchange daily warmth, and unlock 3 Family Secret Cats—while personal diaries & finances remain strictly private.'
@@ -7784,6 +7819,24 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                       </div>
                     </div>
                   </div>
+
+                  {showFamilyRules && (
+                    <div className="rounded-2xl bg-[#FFF9ED] dark:bg-[#211C13] border border-amber-400/45 px-4 py-3 text-xs text-[#425249] dark:text-[#C5D1CA] leading-relaxed space-y-1">
+                      <div className="font-semibold text-amber-900 dark:text-amber-200">
+                        🏡 {isEn ? 'Family Goals Guide' : 'กติกาเป้าหมายครอบครัว'}
+                      </div>
+                      <p>
+                        {isEn
+                          ? `Each Family Space has up to ${FAMILY_MAX_GOALS} shared goals total (including completed ones), regardless of how many Pro members are in the room. Once completed, tap "Renew Goal" to keep going together — and invited members can join and check in for free!`
+                          : `แต่ละห้องครอบครัวมีเป้าหมายร่วมกันได้สูงสุด ${FAMILY_MAX_GOALS} ข้อ (นับรวมที่ทำจบแล้ว) ไม่ว่าในห้องจะมีสมาชิก Pro กี่คนก็ตาม เมื่อทำจบแล้วสามารถกด "ต่ออายุเป้าหมายเดิม" เพื่อลุยต่อด้วยกันได้ — ส่วนสมาชิกที่ถูกชวนเข้าร่วมและเช็กอินได้ฟรีเลย!`}
+                      </p>
+                      <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
+                        {isEn
+                          ? '🐾 Note: Family goal cat breeds can duplicate your personal cats.'
+                          : '🐾 หมายเหตุ: สายพันธุ์น้องแมวประจำเป้าหมายครอบครัวสามารถซ้ำกับน้องแมวส่วนตัวได้นะ'}
+                      </p>
+                    </div>
+                  )}
 
                   {/* Lightweight Profile: Display Name & Avatar */}
                   <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/[0.04] border border-black/8 dark:border-white/10 p-4 space-y-3">
@@ -8568,90 +8621,146 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                         );
                       })()}
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/[0.04] border border-black/8 dark:border-white/10 p-4 space-y-2.5">
-                          <div className="text-xs font-semibold flex items-center gap-1.5">
-                            <Plus className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D]" />
-                            <span>{isEn ? 'Create Family Space' : 'สร้างบ้านครอบครัวใหม่'}</span>
-                          </div>
-                          <input
-                            type="text"
-                            maxLength={80}
-                            value={settingsFamilyName}
-                            onChange={(e) => setSettingsFamilyName(e.target.value)}
-                            className="w-full min-h-[40px] px-3 rounded-xl bg-white dark:bg-[#101714] border border-black/10 dark:border-white/15 text-xs outline-none focus:border-[#2F6B4F]"
-                          />
-                          {familyCreateError && (
-                            <div
-                              role="alert"
-                              className="w-full rounded-xl bg-rose-500/10 border border-rose-500/30 px-3 py-2 text-xs sm:text-sm font-semibold text-rose-700 dark:text-rose-300 leading-relaxed break-words"
-                            >
-                              {familyCreateError}
+                        <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/[0.04] border border-black/8 dark:border-white/10 p-4 space-y-2.5 flex flex-col justify-between">
+                          <div className="space-y-2.5">
+                            <div className="text-xs font-semibold flex items-center justify-between gap-1.5">
+                              <span className="flex items-center gap-1.5">
+                                <Plus className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D]" />
+                                <span>{isEn ? 'Create Family Space' : 'สร้างบ้านครอบครัวใหม่'}</span>
+                              </span>
+                              {!isPro && (
+                                <span className="inline-flex items-center gap-0.5 text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-amber-500 text-white">
+                                  <Lock className="w-2.5 h-2.5" />
+                                  PRO
+                                </span>
+                              )}
                             </div>
+                            <input
+                              type="text"
+                              maxLength={80}
+                              value={settingsFamilyName}
+                              onChange={(e) => setSettingsFamilyName(e.target.value)}
+                              placeholder={isEn ? 'Our Cat House' : 'ตั้งชื่อบ้านของเรา'}
+                              className="w-full min-h-[40px] px-3 rounded-xl bg-white dark:bg-[#101714] border border-black/10 dark:border-white/15 text-xs outline-none focus:border-[#2F6B4F]"
+                            />
+                            {!isPro && (
+                              <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] leading-snug">
+                                {isEn
+                                  ? 'Host-Pays: 1 Pro host can create a room and invite Free members to join together.'
+                                  : 'โฮสต์จ่ายคนเดียว: ผู้ใช้ Pro สร้างห้องแล้วชวนสมาชิกสายฟรีเข้าร่วมได้ทันที'}
+                              </p>
+                            )}
+                            {familyCreateError && (
+                              <div
+                                role="alert"
+                                className="w-full rounded-xl bg-rose-500/10 border border-rose-500/30 px-3 py-2 text-xs sm:text-sm font-semibold text-rose-700 dark:text-rose-300 leading-relaxed break-words"
+                              >
+                                {familyCreateError}
+                              </div>
+                            )}
+                          </div>
+                          {!isPro ? (
+                            <button
+                              type="button"
+                              onClick={() => onRequestPro?.('family')}
+                              className="w-full min-h-[40px] rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                            >
+                              <Lock className="w-3.5 h-3.5" />
+                              <span>{isEn ? 'Upgrade Pro to Create Space' : 'อัปเกรด Pro เพื่อสร้างบ้านครอบครัว'}</span>
+                            </button>
+                          ) : !cloudUser ? (
+                            <button
+                              type="button"
+                              disabled={settingsFamilyBusy || !onSignInCloud}
+                              onClick={() => {
+                                if (onSignInCloud) void onSignInCloud();
+                              }}
+                              className="w-full min-h-[40px] rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                            >
+                              <Cloud className="w-3.5 h-3.5" />
+                              <span>
+                                {isEn
+                                  ? 'Sign in with Google to Create Space'
+                                  : 'เข้าสู่ระบบ Google เพื่อสร้างบ้าน'}
+                              </span>
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={settingsFamilyBusy || !onCreateFamilyRoom}
+                              onClick={async () => {
+                                if (!onCreateFamilyRoom) return;
+                                setFamilyCreateError('');
+                                setSettingsFamilyBusy(true);
+                                try {
+                                  await onCreateFamilyRoom(
+                                    settingsFamilyName.trim() || (isEn ? 'Our Cat House' : 'บ้านแมวของเรา'),
+                                    true
+                                  );
+                                  notify(
+                                    isEn ? 'Created your Family Space!' : 'สร้างบ้านครอบครัวเรียบร้อยแล้ว!'
+                                  );
+                                } catch (err) {
+                                  const msg = toFriendlySettingsError(
+                                    err,
+                                    'ไม่สามารถสร้างบ้านครอบครัวได้ในขณะนี้ กรุณาลองใหม่อีกครั้งค่ะ',
+                                    'Could not create a Family Space right now. Please try again.',
+                                    isEn
+                                  );
+                                  setFamilyCreateError(msg);
+                                  notify(msg);
+                                } finally {
+                                  setSettingsFamilyBusy(false);
+                                }
+                              }}
+                              className="w-full min-h-[40px] rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
+                            >
+                              {isEn ? 'Create Cloud Space & Get Code' : 'สร้างบ้าน & รับรหัสเชิญ'}
+                            </button>
                           )}
-                          <button
-                            type="button"
-                            disabled={settingsFamilyBusy || !onCreateFamilyRoom}
-                            onClick={async () => {
-                              if (!onCreateFamilyRoom) return;
-                              setFamilyCreateError('');
-                              setSettingsFamilyBusy(true);
-                              try {
-                                await onCreateFamilyRoom(
-                                  settingsFamilyName.trim() || (isEn ? 'Our Cat House' : 'บ้านแมวของเรา'),
-                                  Boolean(cloudUser)
-                                );
-                                notify(
-                                  isEn ? 'Created your Family Space!' : 'สร้างบ้านครอบครัวเรียบร้อยแล้ว!'
-                                );
-                              } catch (err) {
-                                const msg = toFriendlySettingsError(
-                                  err,
-                                  'ไม่สามารถสร้างบ้านครอบครัวได้ในขณะนี้ กรุณาลองใหม่อีกครั้งค่ะ',
-                                  'Could not create a Family Space right now. Please try again.',
-                                  isEn
-                                );
-                                setFamilyCreateError(msg);
-                                notify(msg);
-                              } finally {
-                                setSettingsFamilyBusy(false);
-                              }
-                            }}
-                            className="w-full min-h-[40px] rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs font-semibold disabled:opacity-50"
-                          >
-                            {cloudUser
-                              ? isEn
-                                ? 'Create Cloud Space'
-                                : 'สร้างบ้าน & รับรหัสเชิญ'
-                              : isEn
-                              ? 'Create Local Space'
-                              : 'สร้างบ้านในเครื่องนี้'}
-                          </button>
                         </div>
 
-                        <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/[0.04] border border-black/8 dark:border-white/10 p-4 space-y-2.5">
-                          <div className="text-xs font-semibold flex items-center gap-1.5">
-                            <KeyRound className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                            <span>{isEn ? 'Request to Join (6-digit Code)' : 'ขอเข้าร่วมด้วยรหัส 6 หลัก'}</span>
-                          </div>
-                          <input
-                            type="text"
-                            maxLength={12}
-                            value={settingsFamilyCode}
-                            onChange={(e) => {
-                              setSettingsFamilyCode(normalizeInviteCode(e.target.value));
-                              if (familyJoinError) setFamilyJoinError('');
-                            }}
-                            placeholder="CAT7K9"
-                            className="w-full min-h-[40px] px-3 rounded-xl bg-white dark:bg-[#101714] border border-black/10 dark:border-white/15 text-xs font-mono-num uppercase tracking-wider outline-none focus:border-[#2F6B4F]"
-                          />
-                          {familyJoinError && (
-                            <div
-                              role="alert"
-                              className="w-full rounded-xl bg-rose-500/10 border border-rose-500/30 px-3 py-2 text-xs sm:text-sm font-semibold text-rose-700 dark:text-rose-300 leading-relaxed break-words"
-                            >
-                              {familyJoinError}
+                        <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/[0.04] border border-black/8 dark:border-white/10 p-4 space-y-2.5 flex flex-col justify-between">
+                          <div className="space-y-2.5">
+                            <div className="text-xs font-semibold flex items-center justify-between gap-1.5">
+                              <span className="flex items-center gap-1.5">
+                                <KeyRound className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                                <span>{isEn ? 'Join with Invite Code' : 'เข้าร่วมด้วยรหัส 6 หลัก'}</span>
+                              </span>
+                              {!isPro && (
+                                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300">
+                                  {isEn ? 'Free' : 'เข้าฟรี'}
+                                </span>
+                              )}
                             </div>
-                          )}
+                            <input
+                              type="text"
+                              maxLength={40}
+                              value={settingsDisplayName}
+                              onChange={(e) => setSettingsDisplayName(e.target.value)}
+                              placeholder={isEn ? 'Your nickname (e.g. Mint)' : 'ชื่อเล่นของคุณ (เช่น มิ้นท์)'}
+                              className="w-full min-h-[40px] px-3 rounded-xl bg-white dark:bg-[#101714] border border-black/10 dark:border-white/15 text-xs outline-none focus:border-[#2F6B4F]"
+                            />
+                            <input
+                              type="text"
+                              maxLength={12}
+                              value={settingsFamilyCode}
+                              onChange={(e) => {
+                                setSettingsFamilyCode(normalizeInviteCode(e.target.value));
+                                if (familyJoinError) setFamilyJoinError('');
+                              }}
+                              placeholder="CAT7K9"
+                              className="w-full min-h-[40px] px-3 rounded-xl bg-white dark:bg-[#101714] border border-black/10 dark:border-white/15 text-xs font-mono-num uppercase tracking-wider outline-none focus:border-[#2F6B4F]"
+                            />
+                            {familyJoinError && (
+                              <div
+                                role="alert"
+                                className="w-full rounded-xl bg-rose-500/10 border border-rose-500/30 px-3 py-2 text-xs sm:text-sm font-semibold text-rose-700 dark:text-rose-300 leading-relaxed break-words"
+                              >
+                                {familyJoinError}
+                              </div>
+                            )}
+                          </div>
                           <button
                             type="button"
                             disabled={
@@ -8664,7 +8773,10 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                               setFamilyJoinError('');
                               setSettingsFamilyBusy(true);
                               try {
-                                await onJoinFamilyRoom(normalizeInviteCode(settingsFamilyCode));
+                                await onJoinFamilyRoom(
+                                  normalizeInviteCode(settingsFamilyCode),
+                                  settingsDisplayName.trim() || undefined
+                                );
                                 setSettingsFamilyCode('');
                               } catch (err) {
                                 const msg = toFriendlySettingsError(
@@ -8679,7 +8791,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                                 setSettingsFamilyBusy(false);
                               }
                             }}
-                            className="w-full min-h-[40px] rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold disabled:opacity-50"
+                            className="w-full min-h-[40px] rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
                           >
                             {isEn ? 'Request to Join' : 'ขอเข้าร่วมบ้าน'}
                           </button>

@@ -9,7 +9,7 @@ import {
   Target,
   X,
 } from 'lucide-react';
-import { FREE_MAX_GOALS } from '../services/proEntitlement';
+import { FREE_MAX_GOALS, countPersonalGoalsForQuota } from '../services/proEntitlement';
 import {
   DIMENSION_MAP,
   getCanonicalCatDimension,
@@ -223,7 +223,7 @@ export const CatComparisonWorkspace: React.FC<CatComparisonWorkspaceProps> = ({
         </p>
         {onOpenOnboarding && (() => {
           const atFreeGoalCap =
-            !isPro && goals.filter((g) => isActivePersonalGoal(g)).length >= FREE_MAX_GOALS;
+            !isPro && countPersonalGoalsForQuota(goals, cats) >= FREE_MAX_GOALS;
           return (
             <button
               type="button"

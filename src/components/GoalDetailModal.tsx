@@ -9,6 +9,7 @@ import {
   MessageSquarePlus,
   Minus,
   Pencil,
+  RotateCcw,
   Share2,
   Sparkles,
   Trash2,
@@ -84,6 +85,7 @@ interface GoalDetailModalProps {
   onLogGoalProgress: (goalId: string, amount: number) => void;
   onLogFamilyProgress?: (goalId: string, delta: number) => void | Promise<void>;
   onUpdateFamilyGoal?: (goalId: string, patch: FamilyGoalEditPatch) => void | Promise<void>;
+  onRenewFamilyGoal?: (goalId: string) => void | Promise<void>;
   onDeleteFamilyGoal?: (goalId: string) => void | Promise<void>;
   onSubmitFamilyGoalChangeRequest?: (
     goalId: string,
@@ -118,6 +120,7 @@ export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({
   onLogGoalProgress,
   onLogFamilyProgress,
   onUpdateFamilyGoal,
+  onRenewFamilyGoal,
   onDeleteFamilyGoal,
   onSubmitFamilyGoalChangeRequest,
   onResolveFamilyGoalChangeRequest,
@@ -438,6 +441,16 @@ export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({
               </div>
 
               <div className="flex items-center gap-1 shrink-0">
+                {familyGoal.completed && onRenewFamilyGoal && (
+                  <button
+                    type="button"
+                    onClick={() => void onRenewFamilyGoal(familyGoal.id)}
+                    className="min-h-[36px] px-2.5 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5 shrink-0" />
+                    <span>{isEn ? 'Renew Goal' : 'ต่ออายุเป้าหมายเดิม'}</span>
+                  </button>
+                )}
                 {canManage && onUpdateFamilyGoal && (
                   <button
                     type="button"
@@ -454,7 +467,7 @@ export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({
                     <span>{isEn ? 'Edit' : 'แก้ไข'}</span>
                   </button>
                 )}
-                {canManage && onDeleteFamilyGoal && (
+                {canManage && onDeleteFamilyGoal && !familyGoal.completed && (
                   <button
                     type="button"
                     onClick={() => {

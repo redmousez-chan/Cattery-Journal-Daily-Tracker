@@ -101,7 +101,11 @@ import {
   getPeriodAssistantAlert,
   isPrePeriodPmsWindow,
 } from '../utils/periodTracker';
-import { FREE_MAX_GOALS, type ProPaywallReason } from '../services/proEntitlement';
+import {
+  FREE_MAX_GOALS,
+  countPersonalGoalsForQuota,
+  type ProPaywallReason,
+} from '../services/proEntitlement';
 import { computeWeekendWeeklySummary } from '../utils/weekendWeeklySummary';
 import { WeekendWeeklySummaryCard } from './WeekendWeeklySummaryCard';
 import {
@@ -1403,7 +1407,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
       firstActiveDate,
       isDemoMode,
       isPro,
-      availableCoins: isPro ? availableCoins : 0,
+      availableCoins,
       ownedCatRoomItemsCount,
     },
   });
@@ -5234,7 +5238,9 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                                       </div>
                                     </div>
                                     {onCreateSuggestedGoal && (() => {
-                                      const atFreeGoalCap = !isPro && activeGoals.length >= FREE_MAX_GOALS;
+                                      const atFreeGoalCap =
+                                        !isPro &&
+                                        countPersonalGoalsForQuota(goals, cats) >= FREE_MAX_GOALS;
                                       return (
                                         <button
                                           type="button"

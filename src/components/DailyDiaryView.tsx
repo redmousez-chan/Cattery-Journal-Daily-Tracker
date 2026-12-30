@@ -3610,6 +3610,10 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
       if (ok) setShowSaveModal(false);
       return;
     }
+    if (!isPro) {
+      onRequestPro?.('export');
+      return;
+    }
     const ok = await handleExportDiaryPdf();
     if (ok) {
       setShowSaveModal(false);
@@ -5812,8 +5816,13 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
                   </span>
                   <div className="min-w-0 flex-1 space-y-0.5">
                     <div className="flex flex-wrap items-center justify-between gap-1.5">
-                      <span className="text-sm font-bold text-[#1A2620] dark:text-white leading-snug break-words">
-                        {isEn ? 'Daily Image (PNG)' : 'รูปภาพรายวัน (PNG)'}
+                      <span className="text-sm font-bold text-[#1A2620] dark:text-white leading-snug break-words flex items-center gap-1.5">
+                        <span>{isEn ? 'Daily Image (PNG)' : 'รูปภาพรายวัน (PNG)'}</span>
+                        {!isPro && (
+                          <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300">
+                            {isEn ? 'Free' : 'ฟรี'}
+                          </span>
+                        )}
                       </span>
                       <span className="text-[11px] font-medium px-2 py-0.5 rounded-lg bg-white/80 dark:bg-black/25 text-[#2F6B4F] dark:text-[#7AC49D]">
                         {fullDateLabel}
@@ -5827,32 +5836,47 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
                   </div>
                 </button>
 
-                {/* Option 2: Weekly PDF */}
+                {/* Option 2: Weekly PDF (Pro) */}
                 <button
                   type="button"
                   role="radio"
-                  aria-checked={exportMode === 'weekly_pdf'}
+                  aria-checked={isPro && exportMode === 'weekly_pdf'}
                   disabled={exportBusy}
-                  onClick={() => setExportMode('weekly_pdf')}
+                  onClick={() => {
+                    if (!isPro) {
+                      onRequestPro?.('export');
+                      return;
+                    }
+                    setExportMode('weekly_pdf');
+                  }}
                   className={`w-full text-left p-3.5 rounded-2xl border transition-all flex items-start gap-3 ${
-                    exportMode === 'weekly_pdf'
+                    isPro && exportMode === 'weekly_pdf'
                       ? 'border-[#2F6B4F] bg-[#EEF7F1] dark:bg-[#172B21] ring-1 ring-[#2F6B4F]/30'
+                      : !isPro
+                      ? 'border-amber-300/60 dark:border-amber-500/30 bg-amber-50/40 dark:bg-amber-950/15 hover:border-amber-400'
                       : 'border-black/10 dark:border-white/12 bg-[#FAF8F4] dark:bg-white/[0.03] hover:border-[#2F6B4F]/50'
                   } disabled:opacity-60`}
                 >
                   <span
                     className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
-                      exportMode === 'weekly_pdf'
+                      isPro && exportMode === 'weekly_pdf'
                         ? 'bg-[#2F6B4F] text-white'
+                        : !isPro
+                        ? 'bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300'
                         : 'bg-black/5 dark:bg-white/10 text-[#5E6B63] dark:text-[#98A69D]'
                     }`}
                   >
-                    <CalendarRange className="w-4 h-4" />
+                    {!isPro ? <Lock className="w-4 h-4" /> : <CalendarRange className="w-4 h-4" />}
                   </span>
                   <div className="min-w-0 flex-1 space-y-0.5">
                     <div className="flex flex-wrap items-center justify-between gap-1.5">
-                      <span className="text-sm font-bold text-[#1A2620] dark:text-white leading-snug break-words">
-                        {isEn ? 'Weekly PDF' : 'PDF รายสัปดาห์'}
+                      <span className="text-sm font-bold text-[#1A2620] dark:text-white leading-snug break-words flex items-center gap-1.5">
+                        <span>{isEn ? 'Weekly PDF' : 'PDF รายสัปดาห์'}</span>
+                        {!isPro && (
+                          <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-amber-500 text-white">
+                            PRO
+                          </span>
+                        )}
                       </span>
                       <span className="text-[11px] font-medium px-2 py-0.5 rounded-lg bg-white/80 dark:bg-black/25 text-[#2F6B4F] dark:text-[#7AC49D]">
                         {weeklyRangeLabel}
@@ -5866,32 +5890,47 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
                   </div>
                 </button>
 
-                {/* Option 3: Monthly PDF */}
+                {/* Option 3: Monthly PDF (Pro) */}
                 <button
                   type="button"
                   role="radio"
-                  aria-checked={exportMode === 'monthly_pdf'}
+                  aria-checked={isPro && exportMode === 'monthly_pdf'}
                   disabled={exportBusy}
-                  onClick={() => setExportMode('monthly_pdf')}
+                  onClick={() => {
+                    if (!isPro) {
+                      onRequestPro?.('export');
+                      return;
+                    }
+                    setExportMode('monthly_pdf');
+                  }}
                   className={`w-full text-left p-3.5 rounded-2xl border transition-all flex items-start gap-3 ${
-                    exportMode === 'monthly_pdf'
+                    isPro && exportMode === 'monthly_pdf'
                       ? 'border-[#2F6B4F] bg-[#EEF7F1] dark:bg-[#172B21] ring-1 ring-[#2F6B4F]/30'
+                      : !isPro
+                      ? 'border-amber-300/60 dark:border-amber-500/30 bg-amber-50/40 dark:bg-amber-950/15 hover:border-amber-400'
                       : 'border-black/10 dark:border-white/12 bg-[#FAF8F4] dark:bg-white/[0.03] hover:border-[#2F6B4F]/50'
                   } disabled:opacity-60`}
                 >
                   <span
                     className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
-                      exportMode === 'monthly_pdf'
+                      isPro && exportMode === 'monthly_pdf'
                         ? 'bg-[#2F6B4F] text-white'
+                        : !isPro
+                        ? 'bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300'
                         : 'bg-black/5 dark:bg-white/10 text-[#5E6B63] dark:text-[#98A69D]'
                     }`}
                   >
-                    <CalendarDays className="w-4 h-4" />
+                    {!isPro ? <Lock className="w-4 h-4" /> : <CalendarDays className="w-4 h-4" />}
                   </span>
                   <div className="min-w-0 flex-1 space-y-0.5">
                     <div className="flex flex-wrap items-center justify-between gap-1.5">
-                      <span className="text-sm font-bold text-[#1A2620] dark:text-white leading-snug break-words">
-                        {isEn ? 'Monthly PDF' : 'PDF รายเดือน'}
+                      <span className="text-sm font-bold text-[#1A2620] dark:text-white leading-snug break-words flex items-center gap-1.5">
+                        <span>{isEn ? 'Monthly PDF' : 'PDF รายเดือน'}</span>
+                        {!isPro && (
+                          <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-amber-500 text-white">
+                            PRO
+                          </span>
+                        )}
                       </span>
                       <span className="text-[11px] font-medium px-2 py-0.5 rounded-lg bg-white/80 dark:bg-black/25 text-[#2F6B4F] dark:text-[#7AC49D]">
                         {monthlyRangeLabel}
@@ -5906,8 +5945,8 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
                 </button>
               </div>
 
-              {/* 2. Additional PDF Options (Only visible in Weekly or Monthly PDF mode) */}
-              {isPdfMode && (
+              {/* 2. Additional PDF Options (Only visible in Weekly or Monthly PDF mode for Pro) */}
+              {isPro && isPdfMode && (
                 <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/[0.04] border border-black/8 dark:border-white/10 p-3.5 space-y-3.5">
                   <div className="text-xs font-semibold text-[#5E6B63] dark:text-[#98A69D] flex items-center gap-1.5">
                     <FileText className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />

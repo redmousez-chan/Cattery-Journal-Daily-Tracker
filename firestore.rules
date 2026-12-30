@@ -309,7 +309,7 @@ service cloud.firestore {
 
     // Collection: /familyInvites/{inviteCode} — Exact-code invite lookup (never listable)
     match /familyInvites/{inviteCode} {
-      allow get: if isVerifiedUser() && isValidInviteCode(inviteCode);
+      allow get: if isSignedIn() && isValidInviteCode(inviteCode);
       allow list: if false;
 
       allow create: if isVerifiedUser()
@@ -322,7 +322,7 @@ service cloud.firestore {
         && getAfter(/databases/$(database)/documents/familyRooms/$(incoming().roomId)).data.inviteCode == inviteCode
         && (!('memberCount' in incoming()) || incoming().memberCount == getAfter(/databases/$(database)/documents/familyRooms/$(incoming().roomId)).data.memberIds.size());
 
-      allow update: if isVerifiedUser()
+      allow update: if isSignedIn()
         && isValidInviteCode(inviteCode)
         && isValidFamilyInvite(incoming(), inviteCode)
         && incoming().inviteCode == existing().inviteCode
@@ -335,7 +335,7 @@ service cloud.firestore {
         && (
           // Action: Host or departing approved member atomically syncs approved memberCount with FamilyRoom
           (
-            existing().ownerId == request.auth.uid
+            (isVerifiedUser() && existing().ownerId == request.auth.uid)
             || request.auth.uid in get(/databases/$(database)/documents/familyRooms/$(existing().roomId)).data.memberIds
           )
           && incoming().memberCount == getAfter(/databases/$(database)/documents/familyRooms/$(existing().roomId)).data.memberIds.size()
@@ -346,14 +346,14 @@ service cloud.firestore {
         && existing().ownerId == request.auth.uid;
     }
 
-    // Collection: /familyRooms/{roomId} — Approved-member-only Family & Couple Co-op Space (max 7 members)
+    // Collection: /familyRooms/{roomId} — Approved-member-only Family & Couple Co-op Space (max 7 members, max 5 shared goals)
     match /familyRooms/{roomId} {
-      allow get: if isVerifiedUser()
+      allow get: if isSignedIn()
         && isValidId(roomId)
         && request.auth.uid in existing().memberIds
         && (!('status' in existing().members[request.auth.uid]) || existing().members[request.auth.uid].status == 'approved');
 
-      allow list: if isVerifiedUser()
+      allow list: if isSignedIn()
         && request.auth.uid in resource.data.memberIds;
 
       allow create: if isVerifiedUser()
@@ -364,10 +364,11 @@ service cloud.firestore {
         && request.auth.uid in incoming().memberIds
         && incoming().members.keys().hasOnly([request.auth.uid])
         && (!('status' in incoming().members[request.auth.uid]) || incoming().members[request.auth.uid].status == 'approved')
+        && incoming().sharedGoals.size() <= 5
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
 
-      allow update: if isVerifiedUser()
+      allow update: if isSignedIn()
         && isValidId(roomId)
         && isValidFamilyRoom(incoming(), roomId)
         && incoming().roomId == existing().roomId
@@ -376,10 +377,15 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (
-          // Action A (Host / Owner): Rename room, approve/remove members (max 7), or update shared state
+          // Action A (Host / Owner): Rename room, approve/remove members (max 7), or update shared state (max 5 goals)
           (
-            existing().ownerId == request.auth.uid
+            isVerifiedUser()
+            && existing().ownerId == request.auth.uid
             && request.auth.uid in existing().memberIds
+            && (
+              incoming().sharedGoals.size() <= 5
+              || incoming().sharedGoals.size() <= existing().sharedGoals.size()
+            )
             && incoming().diff(existing()).affectedKeys().hasOnly([
               'roomName',
               'memberIds',
@@ -397,7 +403,7 @@ service cloud.firestore {
             ])
           )
           ||
-          // Action B (Approved Non-Owner Member): Update shared co-op state & own profile only (role & uid locked)
+          // Action B (Approved Non-Owner Member, incl. Free Anonymous Guest): Check in on shared state & own profile only (cannot exceed 5 goals; guests cannot add new goals)
           (
             request.auth.uid in existing().memberIds
             && existing().ownerId != request.auth.uid
@@ -411,6 +417,10 @@ service cloud.firestore {
             && incoming().members[request.auth.uid].uid == request.auth.uid
             && incoming().members[request.auth.uid].role == existing().members[request.auth.uid].role
             && (!('status' in incoming().members[request.auth.uid]) || incoming().members[request.auth.uid].status == 'approved')
+            && (
+              incoming().sharedGoals.size() <= existing().sharedGoals.size()
+              || (isVerifiedUser() && incoming().sharedGoals.size() <= 5)
+            )
             && incoming().diff(existing()).affectedKeys().hasOnly([
               'members',
               'sharedGoals',
@@ -436,6 +446,7 @@ service cloud.firestore {
             && !(request.auth.uid in incoming().members)
             && incoming().members.size() == existing().members.size() - 1
             && existing().members.keys().hasAll(incoming().members.keys())
+            && incoming().sharedGoals.size() <= existing().sharedGoals.size()
             && incoming().diff(existing()).affectedKeys().hasOnly([
               'memberIds',
               'members',
@@ -453,19 +464,19 @@ service cloud.firestore {
 
       // Subcollection: /familyRooms/{roomId}/joinRequests/{requesterUid} — Host Approval Queue
       match /joinRequests/{requesterUid} {
-        allow get: if isVerifiedUser()
+        allow get: if isSignedIn()
           && isValidId(roomId)
           && isValidId(requesterUid)
           && (
             request.auth.uid == requesterUid
-            || get(/databases/$(database)/documents/familyRooms/$(roomId)).data.ownerId == request.auth.uid
+            || (isVerifiedUser() && get(/databases/$(database)/documents/familyRooms/$(roomId)).data.ownerId == request.auth.uid)
           );
 
         allow list: if isVerifiedUser()
           && isValidId(roomId)
           && get(/databases/$(database)/documents/familyRooms/$(roomId)).data.ownerId == request.auth.uid;
 
-        allow create: if isVerifiedUser()
+        allow create: if isSignedIn()
           && isValidId(roomId)
           && isValidId(requesterUid)
           && request.auth.uid == requesterUid
@@ -481,12 +492,12 @@ service cloud.firestore {
 
         allow update: if false;
 
-        allow delete: if isVerifiedUser()
+        allow delete: if isSignedIn()
           && isValidId(roomId)
           && isValidId(requesterUid)
           && (
             request.auth.uid == requesterUid
-            || get(/databases/$(database)/documents/familyRooms/$(roomId)).data.ownerId == request.auth.uid
+            || (isVerifiedUser() && get(/databases/$(database)/documents/familyRooms/$(roomId)).data.ownerId == request.auth.uid)
           );
       }
     }

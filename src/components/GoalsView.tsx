@@ -12,6 +12,7 @@ import {
   EyeOff,
   Fish,
   Heart,
+  Info,
   LayoutGrid,
   List,
   Lock,
@@ -22,7 +23,12 @@ import {
   Trophy,
   X,
 } from 'lucide-react';
-import { FREE_MAX_GOALS, type ProPaywallReason } from '../services/proEntitlement';
+import {
+  FAMILY_MAX_GOALS,
+  FREE_MAX_GOALS,
+  countPersonalGoalsForQuota,
+  type ProPaywallReason,
+} from '../services/proEntitlement';
 import {
   DEFAULT_GOALS_SECTIONS,
   DIMENSIONS,
@@ -132,6 +138,7 @@ interface GoalsViewProps {
   onCreateFamilyGoal?: () => void;
   onLogFamilyGoalProgress?: (goalId: string, delta: number) => Promise<void>;
   onUpdateFamilyGoal?: (goalId: string, patch: FamilyGoalEditPatch) => Promise<void>;
+  onRenewFamilyGoal?: (goalId: string) => Promise<void>;
   onDeleteFamilyGoal?: (goalId: string) => Promise<void>;
   onSubmitFamilyGoalChangeRequest?: (
     goalId: string,
@@ -228,6 +235,7 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
   onCreateFamilyGoal,
   onLogFamilyGoalProgress,
   onUpdateFamilyGoal,
+  onRenewFamilyGoal,
   onDeleteFamilyGoal,
   onSubmitFamilyGoalChangeRequest,
   onResolveFamilyGoalChangeRequest,
@@ -246,6 +254,7 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
   const [scopeView, setScopeView] = useState<'personal' | 'family' | 'all'>(
     initialScope || 'personal'
   );
+  const [showFamilyRules, setShowFamilyRules] = useState(false);
   const [showCompletedPersonalGoals, setShowCompletedPersonalGoals] = useState(false);
   const [showSnoozedPersonalGoals, setShowSnoozedPersonalGoals] = useState(false);
   const [showCompletedFamilyGoals, setShowCompletedFamilyGoals] = useState(false);
@@ -942,8 +951,8 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                   {isEn ? 'No goals in this filter yet' : 'ยังไม่มีเป้าหมายในหมวดที่เลือก'}
                 </h3>
                 {(() => {
-                  const activeGoalCount = goals.filter((g) => isActivePersonalGoal(g)).length;
-                  const atFreeCap = !isPro && activeGoalCount >= FREE_MAX_GOALS;
+                  const totalPersonalGoalCount = countPersonalGoalsForQuota(goals, cats);
+                  const atFreeCap = !isPro && totalPersonalGoalCount >= FREE_MAX_GOALS;
                   return (
                     <button
                       type="button"
@@ -960,7 +969,7 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                       <span>
                         {isEn ? 'Create Goal' : 'สร้างเป้าหมายใหม่'}
                         {!isPro
-                          ? ` (${activeGoalCount}/${FREE_MAX_GOALS}${atFreeCap ? ' · Pro' : ''})`
+                          ? ` (${Math.min(totalPersonalGoalCount, FREE_MAX_GOALS)}/${FREE_MAX_GOALS}${atFreeCap ? ' · Pro' : ''})`
                           : ''}
                       </span>
                     </button>
@@ -1334,8 +1343,8 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
         );
 
       case 'addGoalCta': {
-        const activeGoalCount = goals.filter((g) => !g.completedAt && !g.completionOutcome).length;
-        const atFreeCap = !isPro && activeGoalCount >= FREE_MAX_GOALS;
+        const totalPersonalGoalCount = countPersonalGoalsForQuota(goals, cats);
+        const atFreeCap = !isPro && totalPersonalGoalCount >= FREE_MAX_GOALS;
         return (
           <div key="addGoalCta" className="flex justify-center pt-1">
             <button
@@ -1353,7 +1362,7 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
               <span>
                 {t.goalsCreateBtn}
                 {!isPro
-                  ? ` (${activeGoalCount}/${FREE_MAX_GOALS}${atFreeCap ? ' · Pro' : ''})`
+                  ? ` (${Math.min(totalPersonalGoalCount, FREE_MAX_GOALS)}/${FREE_MAX_GOALS}${atFreeCap ? ' · Pro' : ''})`
                   : ''}
               </span>
             </button>
@@ -1644,10 +1653,25 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                   {onCreateFamilyGoal && (
                     <button
                       type="button"
-                      onClick={onCreateFamilyGoal}
-                      className="min-h-[42px] px-4 rounded-xl border border-[#2F6B4F]/35 text-[#2F6B4F] dark:text-[#7AC49D] hover:bg-[#2F6B4F]/8 text-xs sm:text-sm font-semibold"
+                      onClick={() => {
+                        if (!isPro) {
+                          onRequestPro?.('family');
+                          return;
+                        }
+                        onCreateFamilyGoal();
+                      }}
+                      className="min-h-[42px] px-4 rounded-xl border border-[#2F6B4F]/35 text-[#2F6B4F] dark:text-[#7AC49D] hover:bg-[#2F6B4F]/8 text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                     >
-                      + {isEn ? 'Create Shared Goal' : 'สร้างเป้าหมายครอบครัวแรก'}
+                      {!isPro && <Lock className="w-3.5 h-3.5 shrink-0" />}
+                      <span>
+                        {!isPro
+                          ? isEn
+                            ? 'Create Shared Goal · PRO'
+                            : 'สร้างเป้าหมายครอบครัว · PRO'
+                          : isEn
+                          ? '+ Create Shared Goal'
+                          : '+ สร้างเป้าหมายครอบครัวแรก'}
+                      </span>
                     </button>
                   )}
                 </div>
@@ -1655,44 +1679,108 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
             )
           ) : (
             <>
-              <div className="rounded-2xl bg-[#FFF9ED] dark:bg-[#211C13] border border-amber-400/45 px-4 py-3 flex flex-wrap items-center justify-between gap-2.5">
-                <div className="min-w-0">
-                  <div className="text-sm font-bold flex items-center gap-2 flex-wrap">
-                    <span>🏠 {familyRoom.roomName}</span>
-                    <span className="text-[11px] font-mono-num px-2 py-0.5 rounded-lg bg-white/85 dark:bg-white/10 text-amber-800 dark:text-amber-300 border border-amber-400/30">
-                      {familyRoom.inviteCode}
-                    </span>
+              <div className="rounded-2xl bg-[#FFF9ED] dark:bg-[#211C13] border border-amber-400/45 px-4 py-3 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2.5">
+                  <div className="min-w-0">
+                    <div className="text-sm font-bold flex items-center gap-2 flex-wrap">
+                      <span>🏠 {familyRoom.roomName}</span>
+                      <span className="text-[11px] font-mono-num px-2 py-0.5 rounded-lg bg-white/85 dark:bg-white/10 text-amber-800 dark:text-amber-300 border border-amber-400/30">
+                        {familyRoom.inviteCode}
+                      </span>
+                    </div>
+                    <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 leading-snug">
+                      <span className="font-mono-num font-semibold whitespace-nowrap">
+                        {getApprovedFamilyMemberCount(familyRoom)}/{MAX_FAMILY_MEMBERS}{' '}
+                        {isEn ? 'members' : 'คน'}
+                      </span>{' '}
+                      · <span className="font-mono-num font-semibold">{familyRoom.sharedGoals.length}/{FAMILY_MAX_GOALS}</span>{' '}
+                      {isEn ? 'shared goals' : 'เป้าหมายร่วมกัน'}
+                    </p>
                   </div>
-                  <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 leading-snug">
-                    <span className="font-mono-num font-semibold whitespace-nowrap">
-                      {getApprovedFamilyMemberCount(familyRoom)}/{MAX_FAMILY_MEMBERS}{' '}
-                      {isEn ? 'members' : 'คน'}
-                    </span>{' '}
-                    · {familyRoom.sharedGoals.length}{' '}
-                    {isEn ? 'shared goals' : 'เป้าหมายร่วมกัน'}
-                  </p>
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  {onCreateFamilyGoal && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    {onCreateFamilyGoal && familyRoom.sharedGoals.length < FAMILY_MAX_GOALS && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (!isPro) {
+                            onRequestPro?.('family');
+                            return;
+                          }
+                          onCreateFamilyGoal();
+                        }}
+                        className="min-h-[36px] px-3 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
+                      >
+                        {!isPro ? <Lock className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
+                        <span>
+                          {!isPro
+                            ? isEn
+                              ? 'New Shared Goal · PRO'
+                              : 'เพิ่มเป้าหมายครอบครัว · PRO'
+                            : isEn
+                            ? 'New Shared Goal'
+                            : 'เพิ่มเป้าหมายครอบครัว'}
+                        </span>
+                      </button>
+                    )}
                     <button
                       type="button"
-                      onClick={onCreateFamilyGoal}
-                      className="min-h-[36px] px-3 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap"
+                      onClick={() => setShowFamilyRules((v) => !v)}
+                      aria-expanded={showFamilyRules}
+                      className={`min-h-[36px] px-2.5 rounded-xl border text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap cursor-pointer transition-colors ${
+                        showFamilyRules
+                          ? 'bg-amber-600 text-white border-amber-600'
+                          : 'bg-white/90 dark:bg-[#101714] border-amber-400/40 hover:border-amber-500 text-amber-900 dark:text-amber-200'
+                      }`}
                     >
-                      <Plus className="w-3.5 h-3.5" />
-                      <span>{isEn ? 'New Shared Goal' : 'เพิ่มเป้าหมายครอบครัว'}</span>
+                      <Info className="w-3.5 h-3.5 shrink-0" />
+                      <span>{isEn ? 'Rules' : 'กติกา'}</span>
                     </button>
-                  )}
-                  {onOpenFamilyManage && (
-                    <button
-                      type="button"
-                      onClick={onOpenFamilyManage}
-                      className="min-h-[36px] px-3 rounded-xl bg-white dark:bg-[#101714] border border-amber-400/40 hover:border-amber-500 text-xs font-semibold whitespace-nowrap"
-                    >
-                      ⚙️ {isEn ? 'Manage Space' : 'จัดการบ้านครอบครัว'}
-                    </button>
-                  )}
+                    {onOpenFamilyManage && (
+                      <button
+                        type="button"
+                        onClick={onOpenFamilyManage}
+                        className="min-h-[36px] px-3 rounded-xl bg-white dark:bg-[#101714] border border-amber-400/40 hover:border-amber-500 text-xs font-semibold whitespace-nowrap cursor-pointer"
+                      >
+                        ⚙️ {isEn ? 'Manage Space' : 'จัดการบ้านครอบครัว'}
+                      </button>
+                    )}
+                  </div>
                 </div>
+
+                {/* Warm Family Goals Rules Card (Expanded via "กติกา" button OR subtle inline guide) */}
+                {showFamilyRules && (
+                  <div className="rounded-xl bg-white/90 dark:bg-[#17211C]/90 border border-amber-400/35 px-3.5 py-2.5 text-xs text-[#425249] dark:text-[#C5D1CA] leading-relaxed space-y-1">
+                    <div className="font-semibold text-amber-900 dark:text-amber-200">
+                      🏡 {isEn ? 'Family Goals Guide' : 'กติกาเป้าหมายครอบครัว'}
+                    </div>
+                    <p>
+                      {isEn
+                        ? `Each Family Space has up to ${FAMILY_MAX_GOALS} shared goals total (including completed ones), regardless of how many Pro members are in the room. Once completed, tap "Renew Goal" to keep going together — and invited members can join and check in for free!`
+                        : `แต่ละห้องครอบครัวมีเป้าหมายร่วมกันได้สูงสุด ${FAMILY_MAX_GOALS} ข้อ (นับรวมที่ทำจบแล้ว) ไม่ว่าในห้องจะมีสมาชิก Pro กี่คนก็ตาม เมื่อทำจบแล้วสามารถกด "ต่ออายุเป้าหมายเดิม" เพื่อลุยต่อด้วยกันได้ — ส่วนสมาชิกที่ถูกชวนเข้าร่วมและเช็กอินได้ฟรีเลย!`}
+                    </p>
+                    <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
+                      {isEn
+                        ? '🐾 Note: Family goal cat breeds can duplicate your personal cats.'
+                        : '🐾 หมายเหตุ: สายพันธุ์น้องแมวประจำเป้าหมายครอบครัวสามารถซ้ำกับน้องแมวส่วนตัวได้นะ'}
+                    </p>
+                  </div>
+                )}
+
+                {familyRoom.sharedGoals.length >= FAMILY_MAX_GOALS ? (
+                  <div className="rounded-xl bg-amber-100/80 dark:bg-amber-950/45 border border-amber-400/50 px-3.5 py-2 text-xs font-medium text-amber-950 dark:text-amber-100 leading-relaxed">
+                    {isEn
+                      ? `Quota reached (${FAMILY_MAX_GOALS}/${FAMILY_MAX_GOALS} goals) — renew a completed goal or create more in Personal Goals!`
+                      : `ครบโควตา ${FAMILY_MAX_GOALS} เป้าหมายแล้ว — กดต่ออายุเป้าหมายเดิม หรือสร้างเป้าหมายส่วนตัวเพิ่มได้นะ`}
+                  </div>
+                ) : (
+                  !showFamilyRules && (
+                    <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] leading-relaxed">
+                      {isEn
+                        ? `Up to ${FAMILY_MAX_GOALS} shared goals per home (including completed) · Renew completed goals anytime · Invited members join & check in free · Family cat breeds can match personal cats.`
+                        : `แต่ละห้องมีเป้าหมายร่วมกันได้สูงสุด ${FAMILY_MAX_GOALS} ข้อ (นับรวมที่ทำจบแล้ว) · กดต่ออายุเป้าหมายเดิมได้หลังทำจบ · สมาชิกที่ถูกชวนเข้าร่วมและเช็กอินได้ฟรี · สายพันธุ์แมวครอบครัวซ้ำกับแมวส่วนตัวได้`}
+                    </p>
+                  )
+                )}
               </div>
 
               {familyRoom.sharedGoals.length === 0 ? (
@@ -1705,10 +1793,25 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                     {onCreateFamilyGoal && (
                       <button
                         type="button"
-                        onClick={onCreateFamilyGoal}
-                        className="min-h-[38px] px-4 rounded-xl bg-amber-600 text-white text-xs font-semibold"
+                        onClick={() => {
+                          if (!isPro) {
+                            onRequestPro?.('family');
+                            return;
+                          }
+                          onCreateFamilyGoal();
+                        }}
+                        className="min-h-[38px] px-4 rounded-xl bg-amber-600 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                       >
-                        + {isEn ? 'Create First Shared Goal' : 'สร้างเป้าหมายร่วมกับครอบครัว'}
+                        {!isPro && <Lock className="w-3.5 h-3.5" />}
+                        <span>
+                          {!isPro
+                            ? isEn
+                              ? 'Create Shared Goal · PRO'
+                              : 'สร้างเป้าหมายครอบครัว · PRO'
+                            : isEn
+                            ? '+ Create First Shared Goal'
+                            : '+ สร้างเป้าหมายร่วมกับครอบครัว'}
+                        </span>
                       </button>
                     )}
                   </div>
@@ -1841,6 +1944,7 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                             }
                           : undefined
                       }
+                      onRenewFamilyGoal={onRenewFamilyGoal}
                       onSendFamilyCheer={onSendFamilyCheer}
                       onFocusFamilyPark={() => setGoalCatModal({ kind: 'family', goalId: fg.id })}
                       onSnoozeToday={
@@ -2054,6 +2158,7 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                   : undefined
               }
               onUpdateFamilyGoal={onUpdateFamilyGoal}
+              onRenewFamilyGoal={onRenewFamilyGoal}
               onDeleteFamilyGoal={
                 onDeleteFamilyGoal
                   ? async (goalId) => {

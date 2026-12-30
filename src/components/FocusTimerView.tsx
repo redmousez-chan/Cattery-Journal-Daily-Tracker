@@ -12,6 +12,7 @@ import {
   Fish,
   Heart,
   Link2,
+  Lock,
   Moon,
   Pause,
   Play,
@@ -27,6 +28,7 @@ import {
   Wind,
   X,
 } from 'lucide-react';
+import type { ProPaywallReason } from '../services/proEntitlement';
 import type {
   AppLanguage,
   CompanionCat,
@@ -80,6 +82,8 @@ export interface FocusTimerViewProps {
   onLogGoalProgress: (goalId: string, amount: number) => void;
   onToggleTodoItem: (todoId: string) => void;
   onActionToast?: (title: string, subtitle?: string) => void;
+  isPro?: boolean;
+  onRequestPro?: (reason: ProPaywallReason) => void;
 }
 
 type CompanionMood = 'idle' | 'sleeping' | 'groggy' | 'completed' | 'break';
@@ -298,6 +302,8 @@ export const FocusTimerView: React.FC<FocusTimerViewProps> = ({
   onLogGoalProgress,
   onToggleTodoItem,
   onActionToast,
+  isPro = true,
+  onRequestPro,
 }) => {
   const isEn = language === 'en';
   const initialPrefs = useMemo(() => readFocusPreferences(), []);
@@ -629,9 +635,10 @@ export const FocusTimerView: React.FC<FocusTimerViewProps> = ({
     });
   }, [isSpinningCat, unlockedCats, companionCat, minimalMode, clearSlotTimers]);
 
-  // Shake-to-Shuffle listener on Step 2/2 (works automatically when DeviceMotion is available/permitted)
+  // Shake-to-Shuffle listener on Step 2/2 (Pro only — works automatically when DeviceMotion is available/permitted)
   useEffect(() => {
     if (
+      !isPro ||
       !isOpen ||
       isActiveFocus ||
       completedBanner ||
@@ -670,7 +677,7 @@ export const FocusTimerView: React.FC<FocusTimerViewProps> = ({
 
     window.addEventListener('devicemotion', onMotion);
     return () => window.removeEventListener('devicemotion', onMotion);
-  }, [isOpen, isActiveFocus, completedBanner, setupStep, unlockedCats.length, triggerSlotShuffle]);
+  }, [isPro, isOpen, isActiveFocus, completedBanner, setupStep, unlockedCats.length, triggerSlotShuffle]);
 
   // Intercept Android back / Escape cleanly across modals, steps, and running state
   useEffect(() => {
@@ -1083,8 +1090,12 @@ export const FocusTimerView: React.FC<FocusTimerViewProps> = ({
     acquireWakeLock,
   ]);
 
-  // Toggle optional Phone-Down Mode (handles iOS Safari requestPermission inside click handler)
+  // Toggle optional Phone-Down Mode (Pro only — handles iOS Safari requestPermission inside click handler)
   const handleTogglePhoneDownMode = async () => {
+    if (!isPro) {
+      onRequestPro?.('focus');
+      return;
+    }
     setMotionPermissionHint(null);
     if (phoneDownMode) {
       setPhoneDownMode(false);
@@ -1995,67 +2006,87 @@ export const FocusTimerView: React.FC<FocusTimerViewProps> = ({
             isLightsOffActive ? 'opacity-0 pointer-events-none' : 'opacity-100'
           }`}
         >
-          <div className="relative flex flex-col items-center justify-center shrink-0">
-            <div className="relative flex items-center justify-center">
-              {/* Soft Warm Bedside Lamp Glow — synced 4s breathing with sleeping cat, pauses when paused or awake */}
-              <div
-                aria-hidden="true"
-                className={`pointer-events-none absolute -inset-9 rounded-full focus-warm-cat-glow transition-opacity duration-500 ${
-                  companionMood === 'sleeping'
-                    ? isRunning
-                      ? 'focus-glow-breathe'
-                      : 'focus-glow-breathe focus-anim-paused'
-                    : 'opacity-45 scale-95'
-                }`}
-              />
+          {isPro ? (
+            <div className="relative flex flex-col items-center justify-center shrink-0">
+              <div className="relative flex items-center justify-center">
+                {/* Soft Warm Bedside Lamp Glow — synced 4s breathing with sleeping cat, pauses when paused or awake */}
+                <div
+                  aria-hidden="true"
+                  className={`pointer-events-none absolute -inset-9 rounded-full focus-warm-cat-glow transition-opacity duration-500 ${
+                    companionMood === 'sleeping'
+                      ? isRunning
+                        ? 'focus-glow-breathe'
+                        : 'focus-glow-breathe focus-anim-paused'
+                      : 'opacity-45 scale-95'
+                  }`}
+                />
 
-              {/* Sleeping Cat — slow 4s breathing scale(1) <-> scale(1.03) synced with warm glow */}
-              <div
-                className={`relative z-10 flex items-end justify-center ${
-                  minimalMode
-                    ? 'w-28 h-28 sm:w-32 sm:h-32'
-                    : 'w-44 h-44 sm:w-52 sm:h-52'
-                } ${
-                  companionMood === 'sleeping'
-                    ? isRunning
-                      ? 'focus-cat-breathe'
-                      : 'focus-cat-breathe focus-anim-paused'
-                    : ''
-                }`}
-              >
-                {companionCat ? (
-                  <UnifiedCatAvatar
-                    cat={companionCat}
-                    goals={goals}
-                    allCats={cats}
-                    animState={catAnimState}
-                    fillHeight
-                    language={language}
-                    reserveCrownSpace={false}
-                  />
-                ) : (
-                  renderFallbackCat()
-                )}
+                {/* Sleeping Cat — slow 4s breathing scale(1) <-> scale(1.03) synced with warm glow */}
+                <div
+                  className={`relative z-10 flex items-end justify-center ${
+                    minimalMode
+                      ? 'w-28 h-28 sm:w-32 sm:h-32'
+                      : 'w-44 h-44 sm:w-52 sm:h-52'
+                  } ${
+                    companionMood === 'sleeping'
+                      ? isRunning
+                        ? 'focus-cat-breathe'
+                        : 'focus-cat-breathe focus-anim-paused'
+                      : ''
+                  }`}
+                >
+                  {companionCat ? (
+                    <UnifiedCatAvatar
+                      cat={companionCat}
+                      goals={goals}
+                      allCats={cats}
+                      animState={catAnimState}
+                      fillHeight
+                      language={language}
+                      reserveCrownSpace={false}
+                    />
+                  ) : (
+                    renderFallbackCat()
+                  )}
+                </div>
               </div>
-            </div>
 
-            {motionWakeNotice && (
-              <p className="mt-2 text-[13px] font-semibold text-amber-700 dark:text-amber-200 text-center">
+              {motionWakeNotice && (
+                <p className="mt-2 text-[13px] font-semibold text-amber-700 dark:text-amber-200 text-center">
+                  {isEn
+                    ? `Meow! Phone moved — ${companionName} woke up`
+                    : `เมี้ยว! มือถือขยับ ${companionName}ตื่นเลย~`}
+                </p>
+              )}
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => onRequestPro?.('focus')}
+              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-2xl border border-amber-400/45 bg-amber-50/85 dark:bg-amber-950/35 text-amber-800 dark:text-amber-200 text-xs font-semibold hover:bg-amber-100/90 dark:hover:bg-amber-950/55 transition-colors cursor-pointer"
+            >
+              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-amber-500 text-white text-[10px] font-bold shrink-0">
+                <Lock className="w-2.5 h-2.5" />
+                PRO
+              </span>
+              <span>
                 {isEn
-                  ? `Meow! Phone moved — ${companionName} woke up`
-                  : `เมี้ยว! มือถือขยับ ${companionName}ตื่นเลย~`}
-              </p>
-            )}
-          </div>
+                  ? 'Upgrade to have a sleeping companion cat beside you'
+                  : 'อัปเกรดเพื่อพาน้องแมวมานอนเป็นเพื่อนระหว่างโฟกัส'}
+              </span>
+            </button>
+          )}
 
           {/* Circular Progress Ring + Large Crisp Clock */}
           <div className="relative flex items-center justify-center shrink-0 w-[212px] h-[212px] sm:w-[244px] sm:h-[244px]">
-            <div
-              aria-hidden="true"
-              className={`pointer-events-none absolute -inset-4 rounded-full focus-warm-ring-glow transition-opacity duration-500 ${
-                isRunning ? 'focus-ring-pulse' : 'opacity-50'
-              }`}
-            />
+            {isPro && (
+              <div
+                aria-hidden="true"
+                className={`pointer-events-none absolute -inset-4 rounded-full focus-warm-ring-glow transition-opacity duration-500 ${
+                  isRunning ? 'focus-ring-pulse' : 'opacity-50'
+                }`}
+              />
+            )}
 
             <svg
               viewBox={`0 0 ${ringViewSize} ${ringViewSize}`}
@@ -2283,52 +2314,58 @@ export const FocusTimerView: React.FC<FocusTimerViewProps> = ({
         </header>
 
         <main className="flex-1 w-full max-w-xl mx-auto px-4 py-6 pb-safe flex flex-col items-center justify-center gap-5">
-          {/* Celebrating Cat */}
-          <div className="relative flex items-center justify-center">
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute -inset-7 rounded-full focus-warm-cat-glow opacity-100"
-            />
-            <div
-              className={`relative z-10 flex items-end justify-center ${
-                minimalMode ? 'w-28 h-28' : 'w-40 h-40 sm:w-44 sm:h-44'
-              } focus-cat-celebrate`}
-            >
-              {companionCat ? (
-                <UnifiedCatAvatar
-                  cat={companionCat}
-                  goals={goals}
-                  allCats={cats}
-                  animState="happy"
-                  fillHeight
-                  language={language}
-                  reserveCrownSpace={false}
-                />
-              ) : (
-                renderFallbackCat()
-              )}
-
+          {/* Celebrating Cat (Pro) or Minimalist Focus Badge (Free) */}
+          {isPro ? (
+            <div className="relative flex items-center justify-center">
               <div
-                key={celebrationBurstKey}
                 aria-hidden="true"
-                className="pointer-events-none absolute -top-2 inset-x-0 flex items-center justify-center gap-3"
+                className="pointer-events-none absolute -inset-7 rounded-full focus-warm-cat-glow opacity-100"
+              />
+              <div
+                className={`relative z-10 flex items-end justify-center ${
+                  minimalMode ? 'w-28 h-28' : 'w-40 h-40 sm:w-44 sm:h-44'
+                } focus-cat-celebrate`}
               >
-                <span className="focus-float-sparkle text-[18px]">✨</span>
-                <span
-                  className="focus-float-sparkle text-[18px]"
-                  style={{ animationDelay: '0.18s' }}
+                {companionCat ? (
+                  <UnifiedCatAvatar
+                    cat={companionCat}
+                    goals={goals}
+                    allCats={cats}
+                    animState="happy"
+                    fillHeight
+                    language={language}
+                    reserveCrownSpace={false}
+                  />
+                ) : (
+                  renderFallbackCat()
+                )}
+
+                <div
+                  key={celebrationBurstKey}
+                  aria-hidden="true"
+                  className="pointer-events-none absolute -top-2 inset-x-0 flex items-center justify-center gap-3"
                 >
-                  💛
-                </span>
-                <span
-                  className="focus-float-sparkle text-[18px]"
-                  style={{ animationDelay: '0.35s' }}
-                >
-                  ✨
-                </span>
+                  <span className="focus-float-sparkle text-[18px]">✨</span>
+                  <span
+                    className="focus-float-sparkle text-[18px]"
+                    style={{ animationDelay: '0.18s' }}
+                  >
+                    💛
+                  </span>
+                  <span
+                    className="focus-float-sparkle text-[18px]"
+                    style={{ animationDelay: '0.35s' }}
+                  >
+                    ✨
+                  </span>
+                </div>
               </div>
             </div>
-          </div>
+          ) : (
+            <div className="w-20 h-20 rounded-3xl bg-[#E8F4ED] dark:bg-[#192D24] border border-[#2F6B4F]/25 flex items-center justify-center text-[#2F6B4F] dark:text-emerald-300 shadow-xs">
+              <CheckCircle2 className="w-10 h-10" />
+            </div>
+          )}
 
           {/* Reward Summary & Reflection Note Card */}
           <section className="w-full rounded-3xl bg-[#F3FAF6] dark:bg-[#192821] border border-[#2F6B4F]/25 dark:border-emerald-400/35 p-5 space-y-4 shadow-2xs">
@@ -2336,9 +2373,13 @@ export const FocusTimerView: React.FC<FocusTimerViewProps> = ({
               <div className="inline-flex items-center justify-center gap-1.5 text-[13px] font-bold text-[#2F6B4F] dark:text-emerald-200">
                 <Sparkles className="w-4 h-4" />
                 <span>
-                  {isEn
-                    ? `${companionName} woke up refreshed!`
-                    : `เก่งมากเลย! ${companionName}หลับเต็มตื่นอารมณ์ดีสุดๆ`}
+                  {isPro
+                    ? isEn
+                      ? `${companionName} woke up refreshed!`
+                      : `เก่งมากเลย! ${companionName}หลับเต็มตื่นอารมณ์ดีสุดๆ`
+                    : isEn
+                    ? 'Great focus session!'
+                    : 'เก่งมากเลย! โฟกัสได้เยี่ยมยอด'}
                 </span>
               </div>
               <h2 className="text-[20px] font-bold text-[#1A2620] dark:text-[#F0F4F1]">
@@ -2869,20 +2910,27 @@ export const FocusTimerView: React.FC<FocusTimerViewProps> = ({
               </div>
             </section>
 
-            {/* 2. Phone-Down Mode Switch */}
+            {/* 2. Phone-Down Mode Switch (Pro) */}
             <section className="rounded-3xl bg-white dark:bg-[#181E1B] border border-black/8 dark:border-white/10 px-3.5 py-2 shadow-2xs">
               <div className="flex items-center justify-between gap-2.5">
                 <div className="flex items-center gap-2.5 min-w-0">
                   <span className="w-8 h-8 rounded-xl bg-[#FAF8F4] dark:bg-[#121614] border border-black/8 dark:border-white/10 text-[#2F6B4F] dark:text-emerald-200 flex items-center justify-center shrink-0">
-                    <Smartphone className="w-4 h-4" />
+                    {isPro ? <Smartphone className="w-4 h-4" /> : <Lock className="w-4 h-4 text-amber-600 dark:text-amber-300" />}
                   </span>
                   <div className="min-w-0">
-                    <div className="text-[13px] font-bold text-[#1A2620] dark:text-[#EDF2EE] leading-snug whitespace-nowrap">
-                      {isEn
-                        ? 'Phone-Down (Move wakes cat)'
-                        : 'โหมดวางมือถือ (ขยับแมวตื่น)'}
+                    <div className="text-[13px] font-bold text-[#1A2620] dark:text-[#EDF2EE] leading-snug flex items-center gap-1.5 flex-wrap">
+                      <span>
+                        {isEn
+                          ? 'Phone-Down (Move wakes cat)'
+                          : 'โหมดวางมือถือ (ขยับแมวตื่น)'}
+                      </span>
+                      {!isPro && (
+                        <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-amber-500 text-white">
+                          PRO
+                        </span>
+                      )}
                     </div>
-                    {motionPermissionHint && (
+                    {motionPermissionHint && isPro && (
                       <p className="text-[11px] text-amber-700 dark:text-amber-200 leading-tight mt-0.5">
                         {motionPermissionHint}
                       </p>
@@ -2893,18 +2941,18 @@ export const FocusTimerView: React.FC<FocusTimerViewProps> = ({
                 <button
                   type="button"
                   role="switch"
-                  aria-checked={phoneDownMode}
+                  aria-checked={isPro && phoneDownMode}
                   aria-label={isEn ? 'Toggle Phone-Down Mode' : 'เปิดหรือปิดโหมดวางมือถือ'}
                   onClick={() => void handleTogglePhoneDownMode()}
                   className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full border transition-colors ${
-                    phoneDownMode
+                    isPro && phoneDownMode
                       ? 'bg-[#2F6B4F] dark:bg-emerald-500 border-[#2F6B4F] dark:border-emerald-400'
                       : 'bg-black/12 dark:bg-white/14 border-transparent'
                   }`}
                 >
                   <span
                     className={`inline-block h-5 w-5 transform rounded-full bg-white shadow-xs transition-transform ${
-                      phoneDownMode ? 'translate-x-6' : 'translate-x-1'
+                      isPro && phoneDownMode ? 'translate-x-6' : 'translate-x-1'
                     }`}
                   />
                 </button>
@@ -2912,105 +2960,134 @@ export const FocusTimerView: React.FC<FocusTimerViewProps> = ({
             </section>
           </div>
 
-          {/* 3. Center Mini-Game: Companion Cat Slot Machine / Shake to Shuffle */}
-          <section className="flex-1 min-h-0 rounded-3xl bg-white dark:bg-[#181E1B] border border-black/8 dark:border-white/10 px-4 py-2.5 shadow-2xs flex flex-col items-center justify-center text-center overflow-hidden">
-            {/* Slot Window Frame (compact ~116px mobile so caption below never clips) */}
-            <div className="relative flex items-center justify-center shrink-0">
-              <div
-                aria-hidden="true"
-                className={`pointer-events-none absolute -inset-5 rounded-full focus-warm-cat-glow transition-opacity duration-300 ${
-                  isSpinningCat ? 'opacity-100' : 'opacity-75'
-                }`}
-              />
-
-              <div
-                className={`relative z-10 rounded-3xl border px-3 pt-1.5 pb-1 flex items-end justify-center overflow-hidden transition-colors ${
-                  isSpinningCat
-                    ? 'bg-[#F3FAF6] dark:bg-[#1A2922] border-[#2F6B4F]/45 dark:border-emerald-400/55'
-                    : 'bg-[#FAF8F4]/70 dark:bg-[#131916] border-black/8 dark:border-white/10'
-                } ${
-                  minimalMode
-                    ? 'w-24 h-24'
-                    : 'w-[116px] h-[116px] sm:w-36 sm:h-36'
-                }`}
-              >
+          {/* 3. Center Mini-Game: Companion Cat Slot Machine / Shake to Shuffle (Pro) */}
+          {isPro ? (
+            <section className="flex-1 min-h-0 rounded-3xl bg-white dark:bg-[#181E1B] border border-black/8 dark:border-white/10 px-4 py-2.5 shadow-2xs flex flex-col items-center justify-center text-center overflow-hidden">
+              {/* Slot Window Frame (compact ~116px mobile so caption below never clips) */}
+              <div className="relative flex items-center justify-center shrink-0">
                 <div
-                  key={isSpinningCat ? `tick-${slotTickKey}` : `land-${slotLandKey}`}
-                  className={`w-full h-full flex items-end justify-center ${
+                  aria-hidden="true"
+                  className={`pointer-events-none absolute -inset-5 rounded-full focus-warm-cat-glow transition-opacity duration-300 ${
+                    isSpinningCat ? 'opacity-100' : 'opacity-75'
+                  }`}
+                />
+
+                <div
+                  className={`relative z-10 rounded-3xl border px-3 pt-1.5 pb-1 flex items-end justify-center overflow-hidden transition-colors ${
                     isSpinningCat
-                      ? 'focus-slot-tick'
-                      : slotLandKey > 0
-                      ? 'focus-slot-land'
-                      : ''
+                      ? 'bg-[#F3FAF6] dark:bg-[#1A2922] border-[#2F6B4F]/45 dark:border-emerald-400/55'
+                      : 'bg-[#FAF8F4]/70 dark:bg-[#131916] border-black/8 dark:border-white/10'
+                  } ${
+                    minimalMode
+                      ? 'w-24 h-24'
+                      : 'w-[116px] h-[116px] sm:w-36 sm:h-36'
                   }`}
                 >
-                  {displayedSlotCat ? (
-                    <UnifiedCatAvatar
-                      cat={displayedSlotCat}
-                      goals={goals}
-                      allCats={cats}
-                      animState={slotLandKey > 0 && !isSpinningCat ? 'happy' : 'idle'}
-                      fillHeight
-                      language={language}
-                      reserveCrownSpace={false}
-                    />
-                  ) : (
-                    renderFallbackCat()
+                  <div
+                    key={isSpinningCat ? `tick-${slotTickKey}` : `land-${slotLandKey}`}
+                    className={`w-full h-full flex items-end justify-center ${
+                      isSpinningCat
+                        ? 'focus-slot-tick'
+                        : slotLandKey > 0
+                        ? 'focus-slot-land'
+                        : ''
+                    }`}
+                  >
+                    {displayedSlotCat ? (
+                      <UnifiedCatAvatar
+                        cat={displayedSlotCat}
+                        goals={goals}
+                        allCats={cats}
+                        animState={slotLandKey > 0 && !isSpinningCat ? 'happy' : 'idle'}
+                        fillHeight
+                        language={language}
+                        reserveCrownSpace={false}
+                      />
+                    ) : (
+                      renderFallbackCat()
+                    )}
+                  </div>
+
+                  {/* Subtle Landing Sparkles */}
+                  {slotLandKey > 0 && !isSpinningCat && !minimalMode && (
+                    <div
+                      key={`spark-${slotLandKey}`}
+                      aria-hidden="true"
+                      className="pointer-events-none absolute top-1 inset-x-0 flex items-center justify-center gap-3"
+                    >
+                      <span className="focus-float-sparkle text-[14px]">✨</span>
+                      <span
+                        className="focus-float-sparkle text-[14px]"
+                        style={{ animationDelay: '0.14s' }}
+                      >
+                        ✨
+                      </span>
+                    </div>
                   )}
                 </div>
+              </div>
 
-                {/* Subtle Landing Sparkles */}
-                {slotLandKey > 0 && !isSpinningCat && !minimalMode && (
-                  <div
-                    key={`spark-${slotLandKey}`}
-                    aria-hidden="true"
-                    className="pointer-events-none absolute top-1 inset-x-0 flex items-center justify-center gap-3"
-                  >
-                    <span className="focus-float-sparkle text-[14px]">✨</span>
-                    <span
-                      className="focus-float-sparkle text-[14px]"
-                      style={{ animationDelay: '0.14s' }}
-                    >
-                      ✨
-                    </span>
-                  </div>
+              {/* Companion Name + Stand-In Note */}
+              <div className="mt-1.5 space-y-0.5 max-w-xs shrink-0">
+                <div className="text-[14px] sm:text-[15px] font-bold text-[#1A2620] dark:text-[#F0F4F1] leading-snug truncate">
+                  {isSpinningCat ? (isEn ? 'Shuffling...' : 'กำลังสุ่มน้องแมว...') : slotCatName}
+                </div>
+
+                {!isSpinningCat && lockedGoalCatForStandIn && (
+                  <p className="text-[11px] font-medium text-[#7B5D2A] dark:text-amber-200/85 leading-tight">
+                    {isEn
+                      ? `${lockedGoalCatForStandIn.name} locked · ${companionName} is keeping you company`
+                      : `ยังไม่ได้ปลดล็อก ${lockedGoalCatForStandIn.name} · ${companionName} มานอนเป็นเพื่อนก่อนนะ`}
+                  </p>
                 )}
               </div>
-            </div>
 
-            {/* Companion Name + Stand-In Note */}
-            <div className="mt-1.5 space-y-0.5 max-w-xs shrink-0">
-              <div className="text-[14px] sm:text-[15px] font-bold text-[#1A2620] dark:text-[#F0F4F1] leading-snug truncate">
-                {isSpinningCat ? (isEn ? 'Shuffling...' : 'กำลังสุ่มน้องแมว...') : slotCatName}
-              </div>
-
-              {!isSpinningCat && lockedGoalCatForStandIn && (
-                <p className="text-[11px] font-medium text-[#7B5D2A] dark:text-amber-200/85 leading-tight">
-                  {isEn
-                    ? `${lockedGoalCatForStandIn.name} locked · ${companionName} is keeping you company`
-                    : `ยังไม่ได้ปลดล็อก ${lockedGoalCatForStandIn.name} · ${companionName} มานอนเป็นเพื่อนก่อนนะ`}
-                </p>
+              {/* Slot Shuffle Trigger Button */}
+              {unlockedCats.length > 1 && (
+                <div className="mt-1.5 flex flex-col items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    disabled={isSpinningCat}
+                    onClick={triggerSlotShuffle}
+                    className="min-h-[38px] px-4 rounded-xl bg-[#FAF8F4] dark:bg-[#1E3B2E] border border-[#2F6B4F]/30 dark:border-emerald-400/45 hover:bg-[#EAF4EE] dark:hover:bg-[#244939] active:scale-[0.97] text-[#2F6B4F] dark:text-emerald-200 text-[13px] font-bold inline-flex items-center justify-center gap-1.5 transition-all disabled:opacity-65 whitespace-nowrap"
+                  >
+                    <Dices className={`w-4 h-4 shrink-0 ${isSpinningCat ? 'animate-spin' : ''}`} />
+                    <span>{isEn ? 'Shuffle Cat' : 'สุ่มน้องแมว'}</span>
+                  </button>
+                  <span className="text-[11px] leading-snug text-[#5E6B63] dark:text-[#98A69D]">
+                    {isEn ? 'Tap or shake phone to shuffle' : 'กดปุ่มหรือเขย่ามือถือเพื่อสุ่ม'}
+                  </span>
+                </div>
               )}
-            </div>
-
-            {/* Slot Shuffle Trigger Button */}
-            {unlockedCats.length > 1 && (
-              <div className="mt-1.5 flex flex-col items-center gap-1 shrink-0">
-                <button
-                  type="button"
-                  disabled={isSpinningCat}
-                  onClick={triggerSlotShuffle}
-                  className="min-h-[38px] px-4 rounded-xl bg-[#FAF8F4] dark:bg-[#1E3B2E] border border-[#2F6B4F]/30 dark:border-emerald-400/45 hover:bg-[#EAF4EE] dark:hover:bg-[#244939] active:scale-[0.97] text-[#2F6B4F] dark:text-emerald-200 text-[13px] font-bold inline-flex items-center justify-center gap-1.5 transition-all disabled:opacity-65 whitespace-nowrap"
-                >
-                  <Dices className={`w-4 h-4 shrink-0 ${isSpinningCat ? 'animate-spin' : ''}`} />
-                  <span>{isEn ? 'Shuffle Cat' : 'สุ่มน้องแมว'}</span>
-                </button>
-                <span className="text-[11px] leading-snug text-[#5E6B63] dark:text-[#98A69D]">
-                  {isEn ? 'Tap or shake phone to shuffle' : 'กดปุ่มหรือเขย่ามือถือเพื่อสุ่ม'}
-                </span>
+            </section>
+          ) : (
+            <section className="flex-1 min-h-0 rounded-3xl bg-gradient-to-br from-[#FFFDF7] to-[#FEF7E6] dark:from-[#1D1B14] dark:to-[#171B18] border border-amber-400/40 px-4 py-4 shadow-2xs flex flex-col items-center justify-center text-center gap-2.5 overflow-hidden">
+              <div className="w-12 h-12 rounded-2xl bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300 flex items-center justify-center shrink-0">
+                <Lock className="w-6 h-6" />
               </div>
-            )}
-          </section>
+              <div className="space-y-1 max-w-xs">
+                <div className="inline-flex items-center gap-1.5 text-[14px] font-bold text-[#1A2620] dark:text-[#F0F4F1]">
+                  <span>{isEn ? 'Sleeping Companion Cat' : 'น้องแมวมานอนเป็นเพื่อน'}</span>
+                  <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-amber-500 text-white">
+                    PRO
+                  </span>
+                </div>
+                <p className="text-[12px] text-[#5E6B63] dark:text-[#98A69D] leading-relaxed">
+                  {isEn
+                    ? 'Upgrade to Cattery Pro to have a breathing sleeping cat, warm bedside glow, cat shuffle mini-game, and Phone-Down mode.'
+                    : 'อัปเกรดเป็น Cattery Pro เพื่อพาน้องแมวมานอนหลับข้างๆ พร้อมแสงเรืองหายใจ มินิเกมสุ่มแมว และโหมดวางมือถือ'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => onRequestPro?.('focus')}
+                className="min-h-[40px] px-4 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-[13px] font-bold inline-flex items-center justify-center gap-1.5 shadow-xs transition-colors cursor-pointer"
+              >
+                <Sparkles className="w-4 h-4 shrink-0" />
+                <span>{isEn ? 'Unlock Cattery Pro' : 'ปลดล็อก Cattery Pro'}</span>
+              </button>
+            </section>
+          )}
 
           {/* 4. Bottom Action Row: <- Back | Start Focus */}
           <div className="shrink-0 flex items-center gap-2.5 pt-0.5">

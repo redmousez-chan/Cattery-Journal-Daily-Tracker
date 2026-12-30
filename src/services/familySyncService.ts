@@ -924,6 +924,61 @@ export function applyDeleteFamilyGoal(
 }
 
 /**
+ * Renews a completed Family Shared Goal in-place so the household can keep working
+ * on the same goal (and same family cat) without exceeding the permanent 5-goal room cap.
+ */
+export function applyRenewFamilyGoal(
+  room: FamilyRoom,
+  goalId: string,
+  todayKey?: string
+): { nextRoom: FamilyRoom; renewedGoal?: FamilySharedGoal } {
+  const nowIso = new Date().toISOString();
+  const baseDate = todayKey && /^\d{4}-\d{2}-\d{2}$/.test(todayKey)
+    ? new Date(`${todayKey}T12:00:00`)
+    : new Date();
+  const plus30 = new Date(baseDate.getTime() + 30 * 86_400_000);
+  const defaultNextTargetDate = `${plus30.getFullYear()}-${String(plus30.getMonth() + 1).padStart(
+    2,
+    '0'
+  )}-${String(plus30.getDate()).padStart(2, '0')}`;
+  const effectiveToday = todayKey || nowIso.slice(0, 10);
+
+  let renewedGoal: FamilySharedGoal | undefined;
+
+  const nextGoals = (room.sharedGoals || []).map((prev) => {
+    if (prev.id !== goalId) return prev;
+    const nextTargetDate =
+      prev.targetDate && prev.targetDate > effectiveToday ? prev.targetDate : defaultNextTargetDate;
+    const isPeriodic = prev.trackingMode === 'periodic';
+    const nextGoal: FamilySharedGoal = {
+      ...prev,
+      completed: false,
+      completedAt: undefined,
+      targetDate: nextTargetDate,
+      ...(isPeriodic
+        ? {}
+        : {
+            currentTotal: 0,
+            contributions: {},
+          }),
+    };
+    renewedGoal = nextGoal;
+    return nextGoal;
+  });
+
+  if (!renewedGoal) return { nextRoom: room };
+
+  return {
+    nextRoom: {
+      ...room,
+      sharedGoals: nextGoals,
+      updatedAt: nowIso,
+    },
+    renewedGoal,
+  };
+}
+
+/**
  * Appends a member's change request onto a FamilySharedGoal (capped to 15 items).
  */
 export function applySubmitFamilyGoalChangeRequest(

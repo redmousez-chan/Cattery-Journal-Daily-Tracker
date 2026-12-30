@@ -18,6 +18,7 @@ import {
   LayoutGrid,
   Link2,
   List,
+  Lock,
   MoreHorizontal,
   Pin,
   Plus,
@@ -32,6 +33,7 @@ import {
 } from 'lucide-react';
 import {
   DEFAULT_JOURNAL_TAGS,
+  DEFAULT_NOTION_FOLDERS,
   FREQUENT_SHOPPING_GUIDES,
   SHOPPING_CATEGORY_META,
   TODO_PRIORITY_META,
@@ -43,6 +45,11 @@ import {
   inferDimensionFromFolder,
   normalizeVaultFolderName,
 } from '../data/dimensions';
+import {
+  FREE_MAX_COLLECTIONS,
+  FREE_MAX_COLLECTION_ITEMS,
+  type ProPaywallReason,
+} from '../services/proEntitlement';
 import { getLogicalTodayKey } from '../utils/logicalDate';
 import {
   BUJO_IMAGE_MAX_WIDTH,
@@ -169,6 +176,8 @@ interface NotionNotesWorkspaceProps {
   onJumpToDate: (dateKey: string) => void;
   onActiveTipChange?: (tipId: PageTipId | null) => void;
   onActionToast?: (title: string, detail?: string) => void;
+  isPro?: boolean;
+  onRequestPro?: (reason: ProPaywallReason) => void;
 }
 
 const VIRTUAL_HUB = '__HUB__';
@@ -177,6 +186,7 @@ const VIRTUAL_TODO = '__TODO__';
 const VIRTUAL_SHOPPING = '__SHOPPING__';
 const PAGE_SIZE = 20;
 const CORE_FILTER_FOLDERS = ['คลังของสะสม', 'งานและโปรเจกต์', 'สุขภาพ', 'การเงิน', 'คลังไอเดีย'];
+const DEFAULT_STARTER_FOLDER_SET = new Set<string>(DEFAULT_NOTION_FOLDERS);
 const VIEW_PREFS_STORAGE_KEY = 'cattery_db_view_modes_v1';
 
 function loadSavedViewModePrefs(): Record<string, DatabaseViewMode> {
@@ -1139,6 +1149,8 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
   onJumpToDate,
   onActiveTipChange,
   onActionToast,
+  isPro = true,
+  onRequestPro,
 }) => {
   const isEn = language === 'en';
   const todayKey = getLogicalTodayKey();
@@ -1860,7 +1872,19 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
     });
   }, [isFolderDb, activeDb, childrenByParent, searchQuery, language]);
 
+  const customUserCollectionsCount = useMemo(
+    () => allHubFolders.filter((f) => !DEFAULT_STARTER_FOLDER_SET.has(f)).length,
+    [allHubFolders]
+  );
+
+  const isCollectionCountLimitReached =
+    !isPro && customUserCollectionsCount >= FREE_MAX_COLLECTIONS;
+
   const openCreateDatabaseDialog = (parentId: string | null) => {
+    if (isCollectionCountLimitReached) {
+      onRequestPro?.('collections');
+      return;
+    }
     setCreateDbParentId(parentId);
     setShowCreateDbSheet(true);
   };
@@ -1898,6 +1922,15 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
     name: string;
     config: FolderDatabaseConfig;
   }) => {
+    if (
+      !isPro &&
+      !allHubFolders.includes(cleanName) &&
+      customUserCollectionsCount >= FREE_MAX_COLLECTIONS
+    ) {
+      setShowCreateDbSheet(false);
+      onRequestPro?.('collections');
+      return;
+    }
     onAddFolder(cleanName);
     onUpdateFolderDatabase?.(cleanName, config);
     setSavedViewModes((prev) => {
@@ -1965,6 +1998,15 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
       : allHubFolders.includes('คลังของสะสม')
       ? 'คลังของสะสม'
       : allHubFolders[0] || 'หน้าหลัก';
+    if (
+      !isVirtualTodo &&
+      !isVirtualShopping &&
+      !isPro &&
+      (folderDirectCounts[defaultFolder] || 0) >= FREE_MAX_COLLECTION_ITEMS
+    ) {
+      onRequestPro?.('collections');
+      return;
+    }
     setEditingItemEntryId(null);
     setItemFolder(defaultFolder);
     setItemTitle('');
@@ -2013,6 +2055,11 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
       setFolderPickerAction(null);
       return;
     }
+    if (!isPro && (folderDirectCounts[targetFolder] || 0) >= FREE_MAX_COLLECTION_ITEMS) {
+      setFolderPickerAction(null);
+      onRequestPro?.('collections');
+      return;
+    }
     onUpdateEntry(entry.id, {
       folder: targetFolder,
       topic: targetFolder,
@@ -2030,6 +2077,11 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
   const handleCopyEntryToFolder = (entry: BuJoEntry, targetFolderRaw: string) => {
     if (!onAddEntry) return;
     const targetFolder = normalizeVaultFolderName(targetFolderRaw) || targetFolderRaw;
+    if (!isPro && (folderDirectCounts[targetFolder] || 0) >= FREE_MAX_COLLECTION_ITEMS) {
+      setFolderPickerAction(null);
+      onRequestPro?.('collections');
+      return;
+    }
     const currentFolder = normalizeVaultFolderName(entry.folder) || 'หน้าหลัก';
     const copyContent =
       targetFolder === currentFolder
@@ -2198,6 +2250,14 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
 
     if (editingTargetEntry) {
       const prevFolder = normalizeVaultFolderName(editingTargetEntry.folder) || 'หน้าหลัก';
+      if (
+        !isPro &&
+        targetFolder !== prevFolder &&
+        (folderDirectCounts[targetFolder] || 0) >= FREE_MAX_COLLECTION_ITEMS
+      ) {
+        onRequestPro?.('collections');
+        return;
+      }
       onUpdateEntry(editingTargetEntry.id, {
         content: finalContent,
         date: itemDate || editingTargetEntry.date,
@@ -2245,6 +2305,10 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
     }
 
     if (!onAddEntry) return;
+    if (!isPro && (folderDirectCounts[targetFolder] || 0) >= FREE_MAX_COLLECTION_ITEMS) {
+      onRequestPro?.('collections');
+      return;
+    }
     const finalTags =
       explicitTags.length > 0
         ? explicitTags
@@ -2585,16 +2649,39 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
                     {isEn
                       ? `${rootHubFolders.length} folders · ${entries.length} items`
                       : `${rootHubFolders.length} โฟลเดอร์หลัก · ${entries.length} รายการทั้งหมด`}
+                    {!isPro && (
+                      <span className="ml-1.5 text-amber-700 dark:text-amber-300 font-medium">
+                        {isEn
+                          ? `· Free: ${customUserCollectionsCount}/${FREE_MAX_COLLECTIONS} custom (max ${FREE_MAX_COLLECTION_ITEMS}/set)`
+                          : `· ฟรี: สร้างเพิ่ม ${customUserCollectionsCount}/${FREE_MAX_COLLECTIONS} ชุด (สูงสุด ${FREE_MAX_COLLECTION_ITEMS} รายการ/ชุด)`}
+                      </span>
+                    )}
                   </p>
                 </div>
 
                 <button
                   type="button"
                   onClick={() => openCreateDatabaseDialog(null)}
-                  className="min-h-[40px] px-3.5 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 shadow-xs transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  className={`min-h-[40px] px-3.5 rounded-xl text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 shadow-xs transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    isCollectionCountLimitReached
+                      ? 'bg-amber-600 hover:bg-amber-700'
+                      : 'bg-[#2F6B4F] hover:bg-[#25573F]'
+                  }`}
                 >
-                  <FolderPlus className="w-4 h-4 shrink-0" />
-                  <span>{isEn ? '+ New Collection' : '+ สร้างคลังของสะสมใหม่'}</span>
+                  {isCollectionCountLimitReached ? (
+                    <Lock className="w-3.5 h-3.5 shrink-0" />
+                  ) : (
+                    <FolderPlus className="w-4 h-4 shrink-0" />
+                  )}
+                  <span>
+                    {isCollectionCountLimitReached
+                      ? isEn
+                        ? 'New Collection · PRO'
+                        : 'สร้างคลังเพิ่ม · PRO'
+                      : isEn
+                      ? '+ New Collection'
+                      : '+ สร้างคลังของสะสมใหม่'}
+                  </span>
                 </button>
               </div>
 

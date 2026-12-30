@@ -119,7 +119,7 @@ export const MilestonesSection: React.FC<MilestonesSectionProps> = ({
       ),
     [state.ownedCatRoomItems]
   );
-  const availableCoins = isPro ? Math.max(0, summary.totalCoinsEarned - spentCoins) : 0;
+  const availableCoins = Math.max(0, summary.totalCoinsEarned - spentCoins);
   const unlockedCatCount = useMemo(
     () => (state.cats || []).filter((c) => c.unlocked).length,
     [state.cats]
@@ -132,12 +132,12 @@ export const MilestonesSection: React.FC<MilestonesSectionProps> = ({
   });
 
   const earnedItems = useMemo(
-    () => (isPro ? summary.items.filter((i) => i.earned) : []),
-    [summary.items, isPro]
+    () => summary.items.filter((i) => i.earned),
+    [summary.items]
   );
   const lockedItems = useMemo(
-    () => (isPro ? summary.items.filter((i) => !i.earned) : summary.items),
-    [summary.items, isPro]
+    () => summary.items.filter((i) => !i.earned),
+    [summary.items]
   );
 
   const displayEarnedCount = earnedItems.length;
@@ -147,29 +147,14 @@ export const MilestonesSection: React.FC<MilestonesSectionProps> = ({
     const title = isEn ? item.titleEn : item.titleTh;
     const desc = isEn ? item.descEn : item.descTh;
     const progressLabel = formatMilestoneProgress(item, state.language);
-    const isEarned = Boolean(isPro && item.earned);
+    const isEarned = Boolean(item.earned);
 
     return (
       <div
         key={item.id}
-        role={!isPro ? 'button' : undefined}
-        tabIndex={!isPro ? 0 : undefined}
-        onClick={!isPro ? () => onRequestPro?.('achievements') : undefined}
-        onKeyDown={
-          !isPro
-            ? (e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  onRequestPro?.('achievements');
-                }
-              }
-            : undefined
-        }
         className={`p-3.5 rounded-2xl border flex items-start gap-3.5 transition-colors ${
           isEarned
             ? 'bg-[#FAF8F4] dark:bg-white/[0.04] border-black/10 dark:border-white/12'
-            : !isPro
-            ? 'bg-transparent border-black/8 dark:border-white/10 opacity-90 hover:border-[#D99B38]/60 cursor-pointer'
             : 'bg-transparent border-black/8 dark:border-white/10 opacity-90'
         }`}
       >
@@ -184,12 +169,7 @@ export const MilestonesSection: React.FC<MilestonesSectionProps> = ({
               </p>
             </div>
             <div className="shrink-0 flex flex-col items-end gap-0.5 text-[11px] font-medium">
-              {!isPro ? (
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[#FFF6E6] dark:bg-[#2B2314] border border-[#D99B38]/35 text-[#9A6012] dark:text-[#F0B45A] whitespace-nowrap text-[10px] font-semibold">
-                  <Lock className="w-2.5 h-2.5" />
-                  <span>Pro</span>
-                </span>
-              ) : isEarned ? (
+              {isEarned ? (
                 <span className="flex items-center gap-1 text-[#2F6B4F] dark:text-[#7AC49D] whitespace-nowrap">
                   <CheckCircle2 className="w-3.5 h-3.5" />
                   <span>{isEn ? 'Earned' : 'สำเร็จแล้ว'}</span>
@@ -212,19 +192,15 @@ export const MilestonesSection: React.FC<MilestonesSectionProps> = ({
               <div
                 className="h-full rounded-full transition-all duration-300"
                 style={{
-                  width: `${isPro ? item.pct : 0}%`,
+                  width: `${item.pct}%`,
                   backgroundColor: isEarned ? item.accentHex : '#8B9A90',
                 }}
               />
             </div>
             <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[11px] font-mono-num text-[#5E6B63] dark:text-[#98A69D]">
-              <span>{isPro ? progressLabel : isEn ? 'Locked · Pro feature' : 'ล็อกไว้สำหรับ Cattery Pro'}</span>
+              <span>{progressLabel}</span>
               <span>
-                {!isPro
-                  ? isEn
-                    ? 'Upgrade to collect'
-                    : 'อัปเกรด Pro เพื่อสะสมเหรียญ'
-                  : isEarned
+                {isEarned
                   ? isEn
                     ? `Received +${item.coinReward} coins`
                     : `รับแล้ว +${item.coinReward} เหรียญ`
@@ -251,13 +227,9 @@ export const MilestonesSection: React.FC<MilestonesSectionProps> = ({
             {isEn ? 'Milestones & Reward Coins' : 'ความสำเร็จ & เหรียญแลกของเล่นแมว'}
           </h2>
           <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] font-mono-num mt-0.5 break-words">
-            {!isPro
-              ? isEn
-                ? `View-only preview · 0/${summary.items.length} earned · Upgrade to Pro to unlock medals & coins`
-                : `ดูรายการเหรียญรางวัลได้ฟรี · ปลดล็อก 0/${summary.items.length} เหรียญ · อัปเกรด Pro เพื่อสะสมเหรียญรางวัล`
-              : isEn
-              ? `Earned ${displayEarnedCount}/${summary.items.length} · Self-Care Days ${summary.currentStreak}d · Available ${availableCoins} coins`
-              : `ปลดล็อก ${displayEarnedCount}/${summary.items.length} เหรียญ · วันดูแลตัวเองต่อเนื่อง ${summary.currentStreak} วัน · ใช้ซื้อของได้ ${availableCoins.toLocaleString('th-TH')} เหรียญ`}
+            {isEn
+              ? `Earned ${displayEarnedCount}/${summary.items.length} · Self-Care Days ${summary.currentStreak}d · Accumulated ${availableCoins.toLocaleString('en-US')} coins`
+              : `ปลดล็อก ${displayEarnedCount}/${summary.items.length} เหรียญ · วันดูแลตัวเองต่อเนื่อง ${summary.currentStreak} วัน · สะสมแล้ว ${availableCoins.toLocaleString('th-TH')} เหรียญ`}
           </p>
         </div>
 
@@ -368,25 +340,25 @@ export const MilestonesSection: React.FC<MilestonesSectionProps> = ({
         <div className="p-3.5 sm:p-4 rounded-2xl bg-[#FFF9EC] dark:bg-[#2B2314]/80 border border-[#D99B38]/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-start gap-2.5 min-w-0">
             <div className="w-8 h-8 rounded-xl bg-[#D99B38]/20 text-[#9A6012] dark:text-[#F0B45A] flex items-center justify-center shrink-0 mt-0.5">
-              <Lock className="w-4 h-4" />
+              <Coins className="w-4 h-4" />
             </div>
             <div className="min-w-0">
               <div className="text-xs sm:text-sm font-semibold text-[#1A2620] dark:text-[#EDF2EE]">
                 {isEn
-                  ? 'Unlock Achievements & Collect Reward Coins with Cattery Pro'
-                  : 'ปลดล็อกระบบสะสมเหรียญรางวัลทั้งหมดด้วย Cattery Pro'}
+                  ? `You've earned ${availableCoins.toLocaleString('en-US')} coins — upgrade to Pro to start decorating your Cat House`
+                  : `คุณมีเหรียญสะสมแล้ว ${availableCoins.toLocaleString('th-TH')} เหรียญ — อัปเกรด Pro เพื่อเริ่มแต่งบ้านแมว`}
               </div>
               <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] mt-0.5 leading-snug">
                 {isEn
-                  ? 'Free users can preview all milestone medals below. Upgrade to earn medals and spend reward coins in the Cat Shop.'
-                  : 'ผู้ใช้ฟรีสามารถดูรายการเหรียญรางวัลทั้งหมดได้ด้านล่าง อัปเกรด Cattery Pro เพื่อเริ่มสะสมเหรียญและรับเหรียญทองไว้แต่งห้องน้องแมว'}
+                  ? 'Every milestone you reach keeps adding coins to your wallet, ready to spend in the Cat Shop as soon as you unlock Pro.'
+                  : 'ทุกความสำเร็จที่คุณทำได้จะสะสมเหรียญไว้ให้ตลอด พร้อมนำไปแลกเฟอร์นิเจอร์และของเล่นแต่งบ้านแมวทันทีที่อัปเกรด Pro'}
               </p>
             </div>
           </div>
           <button
             type="button"
-            onClick={() => onRequestPro?.('achievements')}
-            className="min-h-[40px] px-4 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 shrink-0 transition-colors"
+            onClick={() => onRequestPro?.('shop')}
+            className="min-h-[40px] px-4 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 shrink-0 transition-colors cursor-pointer"
           >
             <Crown className="w-3.5 h-3.5" />
             <span>{isEn ? 'Upgrade Pro' : 'ปลดล็อก Pro'}</span>

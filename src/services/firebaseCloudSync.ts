@@ -5,9 +5,11 @@ import {
   getAuth,
   GoogleAuthProvider,
   onAuthStateChanged,
+  signInAnonymously,
   signInWithCredential,
   signInWithPopup,
   signOut,
+  updateProfile,
   type Auth,
   type User,
 } from 'firebase/auth';
@@ -608,6 +610,7 @@ export interface CloudUserProfile {
   displayName: string;
   photoURL?: string;
   emailVerified: boolean;
+  isAnonymous?: boolean;
 }
 
 export interface CloudSyncStats {
@@ -633,9 +636,13 @@ function toCloudUserProfile(user: User | null): CloudUserProfile | null {
   return {
     uid: user.uid,
     email: user.email || '',
-    displayName: user.displayName || user.email?.split('@')[0] || 'Cattery User',
+    displayName:
+      user.displayName ||
+      user.email?.split('@')[0] ||
+      (user.isAnonymous ? 'Family Guest' : 'Cattery User'),
     photoURL: user.photoURL || undefined,
     emailVerified: Boolean(user.emailVerified),
+    isAnonymous: Boolean(user.isAnonymous),
   };
 }
 
@@ -1005,6 +1012,47 @@ export async function signInCloudGoogle(_options?: {
   } finally {
     suppressAutoLockTemporarily(3_000);
   }
+}
+
+export async function signInAnonymousGuest(displayName?: string): Promise<CloudUserProfile> {
+  if (!auth) {
+    const err = new Error(
+      'Cloud connection is not configured in this environment.'
+    ) as Error & { code?: string };
+    err.code = 'auth/not-configured';
+    throw err;
+  }
+
+  const cleanName = (displayName || '').trim().slice(0, 60);
+  if (auth.currentUser) {
+    if (cleanName && auth.currentUser.isAnonymous && auth.currentUser.displayName !== cleanName) {
+      try {
+        await updateProfile(auth.currentUser, { displayName: cleanName });
+      } catch {
+        // non-fatal displayName update
+      }
+    }
+    const existing = toCloudUserProfile(auth.currentUser);
+    if (existing) {
+      return cleanName && existing.isAnonymous
+        ? { ...existing, displayName: cleanName }
+        : existing;
+    }
+  }
+
+  const result = await signInAnonymously(auth);
+  if (cleanName) {
+    try {
+      await updateProfile(result.user, { displayName: cleanName });
+    } catch {
+      // non-fatal displayName update
+    }
+  }
+  const profile = toCloudUserProfile(result.user);
+  if (!profile) {
+    throw new Error('Could not start guest session.');
+  }
+  return cleanName ? { ...profile, displayName: cleanName } : profile;
 }
 
 export async function signOutCloud(): Promise<void> {

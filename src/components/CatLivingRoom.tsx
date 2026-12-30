@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Crown,
   Eye,
   EyeOff,
   Lock,
@@ -24,7 +25,10 @@ import {
 } from '../data/githubAssets';
 import { getLogicalTodayKey } from '../utils/logicalDate';
 import type { AppLanguage, CatSanctuaryScene, CompanionCat, Goal } from '../types/journal';
-import type { ProPaywallReason } from '../services/proEntitlement';
+import {
+  FREE_MAX_STARTER_CATS,
+  type ProPaywallReason,
+} from '../services/proEntitlement';
 import { CatSvg, type CatAnimState } from './CatSvg';
 
 export const MAX_CATS_PER_SCENE = 6;
@@ -421,15 +425,20 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
         : target === 'garden'
         ? 'สวนส่วนตัว'
         : 'ห้องทำงาน';
-    const msg = isEn
+    const baseMsg = isEn
       ? `🔒 Need at least ${threshold} cats to unlock "${roomNameEn}" (${effectiveUnlockedCount}/${threshold} cats · ${missing} more to go)`
       : `🔒 ต้องมีน้องแมวอย่างน้อย ${threshold} ตัวเพื่อปลดล็อก "${roomNameTh}" (ตอนนี้มี ${effectiveUnlockedCount}/${threshold} ตัว · อีก ${missing} ตัว)`;
+    const msg = !isPro
+      ? isEn
+        ? `${baseMsg}. Free plan supports up to ${FREE_MAX_STARTER_CATS} cats — upgrade to Cattery Pro to adopt more cats and unlock all extra rooms.`
+        : `${baseMsg} • เวอร์ชันฟรีเลี้ยงได้สูงสุด ${FREE_MAX_STARTER_CATS} ตัว อัปเกรด Cattery Pro เพื่อรับแมวเพิ่มและเปิดครบทุกห้อง`
+      : baseMsg;
     setLockedNotice(msg);
     if (lockedNoticeTimerRef.current) window.clearTimeout(lockedNoticeTimerRef.current);
     lockedNoticeTimerRef.current = window.setTimeout(() => {
       setLockedNotice(null);
       lockedNoticeTimerRef.current = null;
-    }, 4500);
+    }, !isPro ? 8000 : 4500);
   };
 
   // Capped zone assignment (max 6 cats per scene) across all unlocked scenes + 'resting' overflow pool
@@ -789,16 +798,41 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
     !embedded && lockedNotice ? (
       <div
         role="status"
-        className="rounded-2xl bg-amber-50/95 dark:bg-amber-950/40 border border-amber-400/40 px-3 py-2 text-xs font-medium text-amber-900 dark:text-amber-200 flex items-center justify-between gap-2"
+        className="rounded-2xl bg-amber-50/95 dark:bg-amber-950/40 border border-amber-400/40 px-3 py-2.5 text-xs font-medium text-amber-900 dark:text-amber-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2"
       >
-        <span>{lockedNotice}</span>
-        <button
-          type="button"
-          onClick={() => setLockedNotice(null)}
-          className="text-[11px] font-semibold underline shrink-0"
-        >
-          {isEn ? 'OK' : 'รับทราบ'}
-        </button>
+        <span className="leading-relaxed">{lockedNotice}</span>
+        <div className="flex items-center justify-end gap-2 shrink-0">
+          {!isPro && onRequestPro && (
+            <button
+              type="button"
+              onClick={() => {
+                if (lockedNoticeTimerRef.current) {
+                  window.clearTimeout(lockedNoticeTimerRef.current);
+                  lockedNoticeTimerRef.current = null;
+                }
+                setLockedNotice(null);
+                onRequestPro('rooms');
+              }}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 active:scale-[0.98] text-white px-3 py-1.5 text-[11px] font-bold shadow-xs transition-all cursor-pointer"
+            >
+              <Crown className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span>{isEn ? 'Unlock Cattery Pro' : 'ปลดล็อก Cattery Pro'}</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              if (lockedNoticeTimerRef.current) {
+                window.clearTimeout(lockedNoticeTimerRef.current);
+                lockedNoticeTimerRef.current = null;
+              }
+              setLockedNotice(null);
+            }}
+            className="text-[11px] font-semibold underline px-1 py-1 shrink-0 cursor-pointer"
+          >
+            {isEn ? 'OK' : 'รับทราบ'}
+          </button>
+        </div>
       </div>
     ) : null;
 
@@ -1461,10 +1495,6 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
           <button
             type="button"
             onClick={() => {
-              if (!isPro) {
-                onRequestPro?.('shop');
-                return;
-              }
               onOpenShop();
             }}
             aria-label={

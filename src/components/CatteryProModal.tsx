@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   BarChart3,
   Cat,
@@ -13,6 +13,8 @@ import {
 } from 'lucide-react';
 import type { AppLanguage } from '../types/journal';
 import {
+  FREE_MAX_COLLECTIONS,
+  FREE_MAX_COLLECTION_ITEMS,
   FREE_MAX_GOALS,
   FREE_MAX_STARTER_CATS,
   PRO_PRICE_THB,
@@ -25,6 +27,7 @@ interface CatteryProModalProps {
   isOpen: boolean;
   reason: ProPaywallReason;
   isPro: boolean;
+  availableCoins?: number;
   language: AppLanguage;
   onClose: () => void;
   onPurchasePro: () => Promise<ProPurchaseResult>;
@@ -42,8 +45,8 @@ const REASON_COPY: Record<ProPaywallReason, ReasonCopy> = {
   goals: {
     titleTh: `สร้างเป้าหมายเกิน ${FREE_MAX_GOALS} รายการด้วย Cattery Pro`,
     titleEn: `Go beyond ${FREE_MAX_GOALS} goals with Cattery Pro`,
-    descTh: `เวอร์ชันฟรีดูแลได้สูงสุด ${FREE_MAX_GOALS} เป้าหมาย อัปเกรดครั้งเดียวเพื่อสร้างเป้าหมายได้ไม่จำกัดครบทั้ง 6 ด้านของชีวิต`,
-    descEn: `Free includes up to ${FREE_MAX_GOALS} active goals. Upgrade once to create unlimited goals across all 6 life dimensions.`,
+    descTh: `เวอร์ชันฟรีดูแลได้สูงสุด ${FREE_MAX_GOALS} เป้าหมาย (นับรวมเป้าหมายที่จบแล้ว / Hall of Fame) อัปเกรดครั้งเดียวเพื่อสร้างเป้าหมายได้ไม่จำกัดครบทั้ง 6 ด้านของชีวิต`,
+    descEn: `Free includes up to ${FREE_MAX_GOALS} personal goals total (including completed / Hall of Fame goals). Upgrade once to create unlimited goals across all 6 life dimensions.`,
   },
   rooms: {
     titleTh: 'ปลดล็อกบ้านแมวครบทั้ง 4 ห้อง',
@@ -78,20 +81,44 @@ const REASON_COPY: Record<ProPaywallReason, ReasonCopy> = {
   diary: {
     titleTh: 'ปลดล็อกรูปแบบสมุดไดอารี่ครบทุกเทมเพลต',
     titleEn: 'Unlock all Journal Scrapbook templates',
-    descTh: 'เวอร์ชันฟรีใช้งานรูปแบบมาตรฐานได้ 1 แบบ อัปเกรด Cattery Pro เพื่อสลับใช้งานเทมเพลตสแครปบุ๊คครบทั้ง 5 สไตล์',
-    descEn: 'Free includes 1 standard journal template. Upgrade to Cattery Pro to unlock all 5 scrapbook layouts.',
+    descTh: 'เวอร์ชันฟรีใช้งานรูปแบบมาตรฐานและบันทึก PNG รายวันได้ฟรี อัปเกรด Cattery Pro เพื่อใช้เทมเพลตครบทุกแบบและส่งออก PDF เลือกช่วงเวลาได้',
+    descEn: 'Free includes the standard template and daily PNG export. Upgrade to Cattery Pro for all scrapbook templates and multi-day PDF export.',
+  },
+  collections: {
+    titleTh: 'สร้าง Collection และเพิ่มรายการได้ไม่จำกัด',
+    titleEn: 'Create unlimited Collections & items',
+    descTh: `เวอร์ชันฟรีสร้าง Collection เพิ่มได้สูงสุด ${FREE_MAX_COLLECTIONS} ชุด (ชุดละไม่เกิน ${FREE_MAX_COLLECTION_ITEMS} รายการ) อัปเกรด Cattery Pro เพื่อจัดเก็บได้ไม่จำกัด`,
+    descEn: `Free includes up to ${FREE_MAX_COLLECTIONS} custom Collections (max ${FREE_MAX_COLLECTION_ITEMS} items each). Upgrade to Cattery Pro for unlimited Collections and items.`,
+  },
+  focus: {
+    titleTh: 'พาน้องแมวมานอนเป็นเพื่อนระหว่างโฟกัส',
+    titleEn: 'Focus alongside a sleeping companion cat',
+    descTh: 'อัปเกรด Cattery Pro เพื่อปลดล็อกน้องแมวนอนหลับพร้อมแสงเรืองหายใจ มินิเกมสุ่มน้องแมว และโหมดวางมือถือ (ขยับแล้วแมวตื่น)',
+    descEn: 'Upgrade to Cattery Pro for the breathing sleeping companion cat, warm bedside glow, cat shuffle mini-game, and Phone-Down mode.',
+  },
+  themes: {
+    titleTh: 'ปลดล็อกธีมสมุดโน้ตพาสเทลและธีมพิเศษ',
+    titleEn: 'Unlock Pastel Stationery & special themes',
+    descTh: 'เวอร์ชันฟรีใช้ธีมคลาสสิกและโทนสีทั้งหมดได้ฟรี อัปเกรด Cattery Pro เพื่อปลดล็อกธีมสมุดโน้ตพาสเทลและธีมพิเศษในอนาคต',
+    descEn: 'Free includes the Classic theme and all color palettes. Upgrade to Cattery Pro for Pastel Stationery and future special themes.',
+  },
+  family: {
+    titleTh: 'สร้างพื้นที่ครอบครัว & เป้าหมายร่วมกันด้วย Cattery Pro',
+    titleEn: 'Host a Family Space & create shared goals with Pro',
+    descTh: 'โฮสต์จ่ายคนเดียว! อัปเกรด Pro เพื่อสร้างห้องครอบครัวและตั้งเป้าหมายร่วมกันได้สูงสุด 5 ข้อ แล้วชวนสมาชิกสายฟรีเข้าร่วมเช็กอินด้วยรหัสเชิญได้ทันที',
+    descEn: 'Host-Pays: upgrade to Pro to create a Family Space and up to 5 shared goals, then invite Free members to join and check in together with an invite code.',
   },
   achievements: {
-    titleTh: 'ปลดล็อกและสะสมเหรียญรางวัลทั้งหมด',
-    titleEn: 'Unlock & collect all Achievement Badges',
-    descTh: 'อัปเกรด Cattery Pro เพื่อปลดล็อกสิทธิ์สะสมเหรียญความสำเร็จ รับเหรียญรางวัล และนำไปแลกของแต่งบ้านแมวในร้านค้าได้ครบทุกชิ้น',
-    descEn: 'Upgrade to Cattery Pro to earn Achievement Badges, collect reward coins, and spend them in the Cat Shop.',
+    titleTh: 'ปลดล็อกร้านค้าเพื่อใช้เหรียญรางวัลแต่งบ้านแมว',
+    titleEn: 'Spend your earned coins in the Cat Shop',
+    descTh: 'คุณสะสมเหรียญความสำเร็จได้ตลอด อัปเกรด Cattery Pro เพื่อนำเหรียญที่สะสมไว้ไปซื้อของเล่นและเฟอร์นิเจอร์แต่งบ้านแมวได้ทันที',
+    descEn: 'Keep earning coins from every milestone. Upgrade to Cattery Pro to spend your accumulated coins in the Cat Shop.',
   },
   shop: {
     titleTh: 'ปลดล็อกร้านค้า & ของแต่งบ้านแมว',
     titleEn: 'Unlock the Cat Shop & Home Decor',
-    descTh: 'อัปเกรด Cattery Pro เพื่อเข้าใช้งานร้านค้า เลือกซื้อของเล่นและเฟอร์นิเจอร์ตกแต่งห้องนั่งเล่น ห้องนอน สวน และห้องทำงานให้น้องแมว',
-    descEn: 'Upgrade to Cattery Pro to access the Cat Shop and decorate every room with toys, beds, and cozy furniture.',
+    descTh: 'อัปเกรด Cattery Pro เพื่อนำเหรียญที่สะสมไว้มาซื้อของเล่นและเฟอร์นิเจอร์ตกแต่งห้องนั่งเล่น ห้องนอน สวน และห้องทำงานให้น้องแมว',
+    descEn: 'Upgrade to Cattery Pro to spend your accumulated coins on toys, beds, and cozy furniture for every room.',
   },
   sync: {
     titleTh: 'ปลดล็อก Cloud Sync, อีเมล และ Health Connect',
@@ -111,6 +138,7 @@ export const CatteryProModal: React.FC<CatteryProModalProps> = ({
   isOpen,
   reason,
   isPro,
+  availableCoins = 0,
   language,
   onClose,
   onPurchasePro,
@@ -123,45 +151,60 @@ export const CatteryProModal: React.FC<CatteryProModalProps> = ({
     text: string;
   } | null>(null);
 
+  useEffect(() => {
+    if (isOpen) {
+      setStatusFeedback(null);
+      setBusyAction(null);
+    }
+  }, [isOpen, reason]);
+
   if (!isOpen) return null;
 
-  const copy = REASON_COPY[reason] || REASON_COPY.general;
+  const baseCopy = REASON_COPY[reason] || REASON_COPY.general;
+  const copy =
+    !isPro && (reason === 'shop' || reason === 'achievements')
+      ? {
+          ...baseCopy,
+          descTh: `คุณมีเหรียญสะสมแล้ว ${availableCoins.toLocaleString('th-TH')} เหรียญ — อัปเกรด Pro เพื่อเริ่มแต่งบ้านแมวและแลกของเล่นให้น้องแมวได้เลย`,
+          descEn: `You've earned ${availableCoins.toLocaleString('en-US')} coins — upgrade to Pro to start decorating your Cat House right away.`,
+        }
+      : baseCopy;
 
   const benefits = [
     {
       id: 'goals',
       icon: Target,
-      titleTh: 'สร้างเป้าหมายได้ไม่จำกัด',
-      titleEn: 'Unlimited personal goals',
-      subTh: `เวอร์ชันฟรีสูงสุด ${FREE_MAX_GOALS} เป้าหมาย • Pro ไม่จำกัดจำนวน`,
-      subEn: `Free: up to ${FREE_MAX_GOALS} goals • Pro: Unlimited`,
-      highlight: reason === 'goals',
+      titleTh: 'เป้าหมาย & Collection ไม่จำกัด + พื้นที่ครอบครัว',
+      titleEn: 'Unlimited Goals & Collections + Family Space Host',
+      subTh: `สร้างเป้าหมายส่วนตัวและ Collection ไม่จำกัด + สร้างบ้านครอบครัวและเป้าหมายร่วมกันได้สูงสุด 5 ข้อ`,
+      subEn: `Unlimited personal goals & Collections + host a Family Space with up to 5 shared goals`,
+      highlight: reason === 'goals' || reason === 'collections' || reason === 'family',
     },
     {
       id: 'rooms',
       icon: Home,
-      titleTh: 'เปิดครบทุกห้องในบ้านแมว + ร้านค้า & เหรียญรางวัล',
-      titleEn: 'All Cat House rooms, Cat Shop & Achievements',
-      subTh: 'เปิดห้องนอน สวนส่วนตัว ห้องทำงาน ร้านค้าของแต่งบ้าน และปลดล็อกสะสมเหรียญรางวัล',
-      subEn: 'Bedroom, Garden, Study Room, full Cat Shop, and collectible Achievement Badges',
-      highlight: reason === 'rooms' || reason === 'shop' || reason === 'achievements',
+      titleTh: 'บ้านแมวครบ 4 ห้อง + ร้านค้าแต่งบ้าน + โฟกัสกับน้องแมว',
+      titleEn: 'All 4 Cat Rooms, Cat Shop & Focus Companion Cat',
+      subTh: 'เปิดห้องนอน สวน ห้องทำงาน ร้านค้าของแต่งบ้าน และพาน้องแมวมานอนหลับข้างๆ ระหว่างโฟกัส',
+      subEn: 'Bedroom, Garden, Study Room, Cat Shop decor, and sleeping companion cat during Focus Timer',
+      highlight: reason === 'rooms' || reason === 'shop' || reason === 'achievements' || reason === 'focus',
     },
     {
       id: 'cats',
       icon: Cat,
-      titleTh: 'รับแมวคริสตัลทันที + เลี้ยงแมวและแมวลับไม่จำกัด',
-      titleEn: 'Instant Crystal Cat gift + unlimited cats & Secret Cats',
-      subTh: `รับของขวัญแมวคริสตัลทันที พร้อมเปิดไพ่ทาโรต์ไม่จำกัดและเทมเพลตไดอารี่ครบทุกแบบ`,
-      subEn: `Receive Crystal Cat immediately, plus unlimited Daily Tarot draws and all Journal templates`,
-      highlight: reason === 'cats' || reason === 'tarot' || reason === 'diary',
+      titleTh: 'แมวคริสตัล + แมวลับทุกตัว + ธีมสมุดโน้ตพาสเทล',
+      titleEn: 'Crystal Cat + Secret Cats + Pastel Stationery Theme',
+      subTh: `รับแมวคริสตัลทันที เลี้ยงแมวไม่จำกัด เปิดไพ่ไม่จำกัด ธีมพาสเทล และเทมเพลตไดอารี่ครบทุกแบบ`,
+      subEn: `Instant Crystal Cat gift, unlimited cats, unlimited Tarot, Pastel theme & all scrapbook layouts`,
+      highlight: reason === 'cats' || reason === 'tarot' || reason === 'diary' || reason === 'themes',
     },
     {
       id: 'insights',
       icon: BarChart3,
-      titleTh: 'แผนภูมิและกราฟทุกชนิด, Cloud Sync & Health Connect',
-      titleEn: 'All Charts & Graphs, Cloud Sync, Email & Health Connect',
-      subTh: 'ปลดล็อกกราฟแท่ง/เส้น/สมดุล 6 มิติ, ส่งออก PDF/CSV, ซิงก์คลาวด์, อีเมล และ Health Connect',
-      subEn: 'Bar/Line/6-Dim Radar charts, PDF/CSV export, Cloud Sync, Gmail/Calendar & Health Connect',
+      titleTh: 'กราฟวิเคราะห์ครบทุกมิติ, ส่งออก PDF/CSV & Cloud Sync',
+      titleEn: 'All Charts, PDF/CSV Export, Cloud Sync & Health Connect',
+      subTh: 'ปลดล็อกกราฟแท่ง/เส้น/สมดุล 6 มิติ, ส่งออกไดอารี่ PDF, ซิงก์คลาวด์, อีเมล และ Health Connect',
+      subEn: 'Bar/Line/6-Dim Radar charts, Diary PDF export, Cloud Sync, Gmail/Calendar & Health Connect',
       highlight: reason === 'insights' || reason === 'export' || reason === 'sync',
     },
   ];
@@ -187,11 +230,17 @@ export const CatteryProModal: React.FC<CatteryProModalProps> = ({
           kind: 'info',
           text: isEn
             ? res.messageEn ||
-              'Please complete your Cattery Pro purchase through the Cattery Journal app on Google Play Store.'
-            : res.messageTh ||
-              'กรุณาดำเนินการสั่งซื้อ Cattery Pro ผ่านแอป Cattery Journal บน Google Play Store เท่านั้นค่ะ',
+              'The payment system is coming soon. Thank you for your interest in Cattery Pro!'
+            : res.messageTh || 'ระบบชำระเงินกำลังจะเปิดให้บริการเร็วๆ นี้ค่ะ',
         });
       }
+    } catch {
+      setStatusFeedback({
+        kind: 'info',
+        text: isEn
+          ? 'The payment system is coming soon. Thank you for your interest in Cattery Pro!'
+          : 'ระบบชำระเงินกำลังจะเปิดให้บริการเร็วๆ นี้ค่ะ',
+      });
     } finally {
       setBusyAction(null);
     }
@@ -212,6 +261,13 @@ export const CatteryProModal: React.FC<CatteryProModalProps> = ({
           onClose();
         }, 900);
       }
+    } catch {
+      setStatusFeedback({
+        kind: 'info',
+        text: isEn
+          ? 'Payment and purchase restoration will be available soon.'
+          : 'ระบบชำระเงินและการกู้คืนสิทธิ์กำลังจะเปิดให้บริการเร็วๆ นี้ค่ะ',
+      });
     } finally {
       setBusyAction(null);
     }

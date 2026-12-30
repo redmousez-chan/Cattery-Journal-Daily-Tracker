@@ -7,10 +7,12 @@ import {
   Copy,
   Heart,
   Home,
+  Info,
   KeyRound,
   Lock,
   LogOut,
   Plus,
+  RotateCcw,
   Send,
   ShieldCheck,
   ShoppingBag,
@@ -44,7 +46,7 @@ import {
   getCatStageInfo,
   getSecretCatGrowthProgressPercent,
 } from '../data/dimensions';
-import type { ProPaywallReason } from '../services/proEntitlement';
+import { MAX_FAMILY_GOALS, type ProPaywallReason } from '../services/proEntitlement';
 import {
   DEFAULT_FAMILY_PRIVACY,
   FAMILY_AVATAR_OPTIONS,
@@ -83,7 +85,7 @@ interface FamilySpaceViewProps {
   busyAction?: boolean;
   onSignInCloud: () => Promise<void>;
   onCreateRoom: (roomName: string, useCloud: boolean) => Promise<void>;
-  onJoinRoomByCode: (inviteCode: string) => Promise<void>;
+  onJoinRoomByCode: (inviteCode: string, nickname?: string) => Promise<void>;
   onLeaveRoom: () => Promise<void>;
   onUpdatePrivacy: (patch: Partial<FamilyPrivacySettings>) => void;
   onChangeAvatarEmoji: (emoji: string) => void;
@@ -109,6 +111,7 @@ interface FamilySpaceViewProps {
     asMemberUid?: string
   ) => Promise<void>;
   onDeleteSharedGoal: (goalId: string) => Promise<void>;
+  onRenewSharedGoal?: (goalId: string) => Promise<void>;
   onSendCheer: (input: {
     emoji: string;
     message: string;
@@ -234,6 +237,7 @@ export const FamilySpaceView: React.FC<FamilySpaceViewProps> = ({
   onSharePersonalGoal,
   onLogSharedGoalProgress,
   onDeleteSharedGoal,
+  onRenewSharedGoal,
   onSendCheer,
   onAddCalendarItem,
   onDeleteCalendarItem,
@@ -260,6 +264,7 @@ export const FamilySpaceView: React.FC<FamilySpaceViewProps> = ({
   const [copiedCode, setCopiedCode] = useState(false);
 
   // Active room interactive state
+  const [showFamilyRules, setShowFamilyRules] = useState(false);
   const [showCreateGoal, setShowCreateGoal] = useState(false);
   const [goalTitle, setGoalTitle] = useState('');
   const [goalDimension, setGoalDimension] = useState<LifeDimension>('relationships');
@@ -369,6 +374,10 @@ export const FamilySpaceView: React.FC<FamilySpaceViewProps> = ({
 
   const handleCreateSubmit = async (useCloud: boolean) => {
     setSetupError(null);
+    if (!isPro) {
+      onRequestPro?.('family');
+      return;
+    }
     const trimmed = newRoomName.trim();
     if (!trimmed) {
       setSetupError(isEn ? 'Please name your family home.' : 'กรุณาตั้งชื่อบ้านครอบครัวก่อนนะ');
@@ -392,7 +401,7 @@ export const FamilySpaceView: React.FC<FamilySpaceViewProps> = ({
       return;
     }
     try {
-      await onJoinRoomByCode(code);
+      await onJoinRoomByCode(code, currentUserName.trim() || undefined);
       setJoinCodeInput('');
     } catch (err) {
       setSetupError(err instanceof Error ? err.message : String(err));
@@ -401,6 +410,14 @@ export const FamilySpaceView: React.FC<FamilySpaceViewProps> = ({
 
   const handleCreateGoalSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!isPro) {
+      onRequestPro?.('family');
+      return;
+    }
+    if (room && room.sharedGoals.length >= MAX_FAMILY_GOALS) {
+      setShowCreateGoal(false);
+      return;
+    }
     const cleanTitle = goalTitle.trim();
     const numVal = Math.max(1, Number(goalTarget) || 1);
     const stepNum = Math.max(1, Number(goalStep) || 1);
@@ -615,7 +632,21 @@ export const FamilySpaceView: React.FC<FamilySpaceViewProps> = ({
                 />
               </div>
 
-              {isCloudSignedIn ? (
+              {!isPro ? (
+                <button
+                  type="button"
+                  disabled={busyAction}
+                  onClick={() => onRequestPro?.('family')}
+                  className="w-full min-h-[44px] rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition-colors disabled:opacity-60 cursor-pointer"
+                >
+                  <Lock className="w-4 h-4 shrink-0" />
+                  <span>
+                    {isEn
+                      ? 'Create Family Space · PRO'
+                      : 'สร้างบ้านครอบครัว · PRO'}
+                  </span>
+                </button>
+              ) : isCloudSignedIn ? (
                 <button
                   type="button"
                   disabled={busyAction}
@@ -634,60 +665,40 @@ export const FamilySpaceView: React.FC<FamilySpaceViewProps> = ({
                   </span>
                 </button>
               ) : (
-                <div className="space-y-2">
-                  <button
-                    type="button"
-                    disabled={busyAction}
-                    onClick={() => {
-                      if (!isPro && onRequestPro) {
-                        onRequestPro('sync');
-                        return;
-                      }
-                      void onSignInCloud();
-                    }}
-                    className={`w-full min-h-[44px] rounded-xl text-xs sm:text-sm font-medium flex items-center justify-center gap-2 transition-colors disabled:opacity-60 ${
-                      !isPro
-                        ? 'bg-amber-600 hover:bg-amber-700 text-white'
-                        : 'bg-[#2F6B4F] hover:bg-[#25573F] text-white'
-                    }`}
-                  >
-                    {!isPro ? <Lock className="w-4 h-4 shrink-0" /> : <Cloud className="w-4 h-4 shrink-0" />}
-                    <span>
-                      {!isPro
-                        ? isEn
-                          ? 'Sign in with Google for Live Sync (Pro)'
-                          : 'เข้าสู่ระบบ Google เพื่อซิงก์ข้ามเครื่อง (Pro)'
-                        : isEn
-                        ? 'Sign in with Google for Live Sync'
-                        : 'เข้าสู่ระบบ Google เพื่อซิงก์ข้ามเครื่องแบบเรียลไทม์'}
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    disabled={busyAction}
-                    onClick={() => void handleCreateSubmit(false)}
-                    className="w-full min-h-[40px] rounded-xl border border-black/12 dark:border-white/15 bg-[#FAF8F4] dark:bg-white/5 hover:border-[#2F6B4F] text-xs font-medium flex items-center justify-center gap-1.5 transition-colors"
-                  >
-                    <Home className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D]" />
-                    <span>
-                      {isEn ? 'Start in Local Household Mode' : 'เริ่มสร้างบ้านบนเครื่องนี้ก่อน (ไม่ต้องล็อกอิน)'}
-                    </span>
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  disabled={busyAction}
+                  onClick={() => void onSignInCloud()}
+                  className="w-full min-h-[44px] rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs sm:text-sm font-medium flex items-center justify-center gap-2 transition-colors disabled:opacity-60"
+                >
+                  <Cloud className="w-4 h-4 shrink-0" />
+                  <span>
+                    {isEn
+                      ? 'Sign in with Google to Create Space'
+                      : 'เข้าสู่ระบบ Google เพื่อสร้างบ้านครอบครัว'}
+                  </span>
+                </button>
               )}
             </div>
 
-            {/* Join Room by Code */}
+            {/* Join Room by Code (Free for all members) */}
             <form
               onSubmit={handleJoinSubmit}
               className="rounded-2xl bg-white dark:bg-[#141D18] border border-black/8 dark:border-white/10 p-4 space-y-3 flex flex-col justify-between"
             >
               <div className="space-y-3">
-                <div className="flex items-center gap-2 text-sm font-semibold">
-                  <span className="w-8 h-8 rounded-xl bg-amber-500/15 text-amber-700 dark:text-amber-300 flex items-center justify-center">
-                    <KeyRound className="w-4 h-4" />
-                  </span>
-                  <span>{isEn ? 'Join with Invite Code' : 'เข้าร่วมบ้านด้วยรหัสเชิญ'}</span>
+                <div className="flex items-center justify-between gap-2 text-sm font-semibold">
+                  <div className="flex items-center gap-2">
+                    <span className="w-8 h-8 rounded-xl bg-amber-500/15 text-amber-700 dark:text-amber-300 flex items-center justify-center">
+                      <KeyRound className="w-4 h-4" />
+                    </span>
+                    <span>{isEn ? 'Join with Invite Code' : 'เข้าร่วมบ้านด้วยรหัสเชิญ'}</span>
+                  </div>
+                  {!isPro && (
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300">
+                      {isEn ? 'Free' : 'เข้าฟรี'}
+                    </span>
+                  )}
                 </div>
                 <div className="space-y-1.5">
                   <label className="text-xs text-[#5E6B63] dark:text-[#98A69D] block">
@@ -706,17 +717,11 @@ export const FamilySpaceView: React.FC<FamilySpaceViewProps> = ({
               <button
                 type="submit"
                 disabled={busyAction || joinCodeInput.trim().length < 6}
-                className="w-full min-h-[44px] rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-sm font-medium flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
+                className="w-full min-h-[44px] rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-sm font-medium flex items-center justify-center gap-2 transition-colors disabled:opacity-50 cursor-pointer"
               >
                 <Users className="w-4 h-4" />
                 <span>
-                  {isCloudSignedIn
-                    ? isEn
-                      ? 'Join Family Space'
-                      : 'เข้าร่วมบ้านครอบครัว'
-                    : isEn
-                    ? 'Sign in & Join Space'
-                    : 'เข้าสู่ระบบ Google เพื่อเข้าร่วม'}
+                  {isEn ? 'Join Family Space' : 'เข้าร่วมบ้านครอบครัว'}
                 </span>
               </button>
             </form>
@@ -849,6 +854,20 @@ export const FamilySpaceView: React.FC<FamilySpaceViewProps> = ({
 
             <button
               type="button"
+              onClick={() => setShowFamilyRules((v) => !v)}
+              aria-expanded={showFamilyRules}
+              className={`min-h-[38px] px-3 rounded-xl border text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer ${
+                showFamilyRules
+                  ? 'bg-amber-600 text-white border-amber-600'
+                  : 'bg-white dark:bg-[#101714] border-black/10 dark:border-white/15 hover:border-amber-500'
+              }`}
+            >
+              <Info className="w-3.5 h-3.5" />
+              <span>{isEn ? 'Rules' : 'กติกา'}</span>
+            </button>
+
+            <button
+              type="button"
               onClick={() => setPrivacyOpen((v) => !v)}
               className={`min-h-[38px] px-3 rounded-xl border text-xs font-medium flex items-center gap-1.5 transition-colors ${
                 privacyOpen
@@ -861,6 +880,25 @@ export const FamilySpaceView: React.FC<FamilySpaceViewProps> = ({
             </button>
           </div>
         </div>
+
+        {/* Collapsible Warm Family Goals Rules Card */}
+        {showFamilyRules && (
+          <div className="mt-3.5 rounded-2xl bg-[#FFF9ED] dark:bg-[#211C13] border border-amber-400/45 px-4 py-3 text-xs text-[#425249] dark:text-[#C5D1CA] leading-relaxed space-y-1">
+            <div className="font-semibold text-amber-900 dark:text-amber-200">
+              🏡 {isEn ? 'Family Goals Guide' : 'กติกาเป้าหมายครอบครัว'}
+            </div>
+            <p>
+              {isEn
+                ? `Each Family Space has up to ${MAX_FAMILY_GOALS} shared goals total (including completed ones), regardless of how many Pro members are in the room. Once completed, tap "Renew Goal" to keep going together — and invited members can join and check in for free!`
+                : `แต่ละห้องครอบครัวมีเป้าหมายร่วมกันได้สูงสุด ${MAX_FAMILY_GOALS} ข้อ (นับรวมที่ทำจบแล้ว) ไม่ว่าในห้องจะมีสมาชิก Pro กี่คนก็ตาม เมื่อทำจบแล้วสามารถกด "ต่ออายุเป้าหมายเดิม" เพื่อลุยต่อด้วยกันได้ — ส่วนสมาชิกที่ถูกชวนเข้าร่วมและเช็กอินได้ฟรีเลย!`}
+            </p>
+            <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
+              {isEn
+                ? '🐾 Note: Family goal cat breeds can duplicate your personal cats.'
+                : '🐾 หมายเหตุ: สายพันธุ์น้องแมวประจำเป้าหมายครอบครัวสามารถซ้ำกับน้องแมวส่วนตัวได้นะ'}
+            </p>
+          </div>
+        )}
 
         {/* Local Mode Upgrade Banner */}
         {!isCloudMode && (
@@ -1289,18 +1327,55 @@ export const FamilySpaceView: React.FC<FamilySpaceViewProps> = ({
               {isEn ? 'Shared Goals' : 'เป้าหมายร่วมกันของบ้าน'}
             </h2>
             <span className="text-xs font-mono-num text-[#5E6B63] dark:text-[#98A69D]">
-              ({room.sharedGoals.length})
+              ({room.sharedGoals.length}/{MAX_FAMILY_GOALS})
             </span>
           </div>
-          <button
-            type="button"
-            onClick={() => setShowCreateGoal((v) => !v)}
-            className="min-h-[38px] px-3.5 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs font-medium inline-flex items-center gap-1.5 transition-colors"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>{isEn ? 'New Shared Goal' : 'สร้างเป้าหมายร่วมกัน'}</span>
-          </button>
+          {room.sharedGoals.length < MAX_FAMILY_GOALS && (
+            <button
+              type="button"
+              onClick={() => {
+                if (!isPro) {
+                  onRequestPro?.('family');
+                  return;
+                }
+                setShowCreateGoal((v) => !v);
+              }}
+              className="min-h-[38px] px-3.5 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+            >
+              {!isPro ? <Lock className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
+              <span>
+                {!isPro
+                  ? isEn
+                    ? 'New Shared Goal · PRO'
+                    : 'สร้างเป้าหมายร่วมกัน · PRO'
+                  : isEn
+                  ? 'New Shared Goal'
+                  : 'สร้างเป้าหมายร่วมกัน'}
+              </span>
+            </button>
+          )}
         </div>
+
+        {room.sharedGoals.length >= MAX_FAMILY_GOALS ? (
+          <div className="rounded-2xl bg-amber-50/85 dark:bg-amber-950/30 border border-amber-400/45 px-3.5 py-2.5 text-xs font-medium text-amber-900 dark:text-amber-200 leading-relaxed">
+            {isEn
+              ? `Quota reached (${MAX_FAMILY_GOALS}/${MAX_FAMILY_GOALS} goals) — renew a completed goal or create more in Personal Goals!`
+              : `ครบโควตา ${MAX_FAMILY_GOALS} เป้าหมายแล้ว — กดต่ออายุเป้าหมายเดิม หรือสร้างเป้าหมายส่วนตัวเพิ่มได้นะ`}
+          </div>
+        ) : (
+          <div className="rounded-2xl bg-[#FFF9ED]/85 dark:bg-[#211C13]/75 border border-amber-400/35 px-3.5 py-2.5 text-[11px] text-[#5E6B63] dark:text-[#C5D1CA] leading-relaxed space-y-0.5">
+            <p>
+              {isEn
+                ? `Each Family Space has up to ${MAX_FAMILY_GOALS} shared goals total (including completed ones), regardless of how many Pro members are in the room. Once completed, tap Renew Goal to keep going together — and invited members can join and check in for free!`
+                : `แต่ละห้องครอบครัวมีเป้าหมายร่วมกันได้สูงสุด ${MAX_FAMILY_GOALS} ข้อ (นับรวมที่ทำจบแล้ว) ไม่ว่าในห้องจะมีสมาชิก Pro กี่คนก็ตาม เมื่อทำจบแล้วสามารถกด ต่ออายุเป้าหมายเดิม เพื่อลุยต่อด้วยกันได้ — ส่วนสมาชิกที่ถูกชวนเข้าร่วมและเช็กอินได้ฟรีเลย!`}
+            </p>
+            <p className="text-[10px] opacity-85">
+              {isEn
+                ? '🐾 Note: Family goal cat breeds can duplicate your personal cats.'
+                : '🐾 หมายเหตุ: สายพันธุ์น้องแมวประจำเป้าหมายครอบครัวสามารถซ้ำกับน้องแมวส่วนตัวได้นะ'}
+            </p>
+          </div>
+        )}
 
         {/* Local Mode: pick who is logging progress when multiple local members exist */}
         {!isCloudMode && membersList.length > 1 && (
@@ -1682,14 +1757,16 @@ export const FamilySpaceView: React.FC<FamilySpaceViewProps> = ({
                       </div>
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={() => void onDeleteSharedGoal(goal.id)}
-                      aria-label={isEn ? 'Delete shared goal' : 'ลบเป้าหมายร่วมกัน'}
-                      className="p-1.5 rounded-lg text-[#5E6B63] hover:text-rose-600 hover:bg-rose-500/10 shrink-0"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+                    {!goal.completed && (
+                      <button
+                        type="button"
+                        onClick={() => void onDeleteSharedGoal(goal.id)}
+                        aria-label={isEn ? 'Delete shared goal' : 'ลบเป้าหมายร่วมกัน'}
+                        className="p-1.5 rounded-lg text-[#5E6B63] hover:text-rose-600 hover:bg-rose-500/10 shrink-0"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
                   </div>
 
                   {/* Combined Multi-Member Stacked Progress Bar (Single Source of Truth) */}
@@ -1797,9 +1874,22 @@ export const FamilySpaceView: React.FC<FamilySpaceViewProps> = ({
                         </div>
                       </div>
                     ) : (
-                      <span className="text-xs font-medium text-emerald-700 dark:text-emerald-300">
-                        ✨ {isEn ? 'Goal achieved together!' : 'ช่วยกันทำสำเร็จครบเป้าแล้ว!'}
-                      </span>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-xs font-medium text-emerald-700 dark:text-emerald-300">
+                          ✨ {isEn ? 'Goal achieved together!' : 'ช่วยกันทำสำเร็จครบเป้าแล้ว!'}
+                        </span>
+                        {onRenewSharedGoal && (
+                          <button
+                            type="button"
+                            disabled={busyAction}
+                            onClick={() => void onRenewSharedGoal(goal.id)}
+                            className="min-h-[36px] px-3 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer"
+                          >
+                            <RotateCcw className="w-3.5 h-3.5 shrink-0" />
+                            <span>{isEn ? 'Renew Goal' : 'ต่ออายุเป้าหมายเดิม'}</span>
+                          </button>
+                        )}
+                      </div>
                     )}
 
                     <button

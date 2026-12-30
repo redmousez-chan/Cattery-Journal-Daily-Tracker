@@ -18,7 +18,7 @@ import {
   Sprout,
   X,
 } from 'lucide-react';
-import type { ProPaywallReason } from '../services/proEntitlement';
+import { MAX_FAMILY_GOALS, type ProPaywallReason } from '../services/proEntitlement';
 import {
   DIMENSIONS,
   DIMENSION_MAP,
@@ -87,7 +87,7 @@ interface OnboardingModalProps {
   existingCatNames?: string[];
   existingCatCoats?: CatCoat[];
   existingGoals?: Goal[];
-  existingFamilyGoals?: { id: string; title: string }[];
+  existingFamilyGoals?: { id: string; title: string; catCoat?: CatCoat }[];
   bindToCat?: { id: string; name: string; coat: CatCoat; dimension: LifeDimension } | null;
   onSyncBudgetFromGoal?: (patch: Partial<BudgetSettings>) => void;
   onClose: () => void;
@@ -533,8 +533,12 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
             !activeDupSet.has(normalizeGoalTitleForDupCheck(s.titleEn))
         ) ||
         null;
+      const canDefaultFamily =
+        Boolean(defaultFamilyShared) &&
+        Boolean(isPro) &&
+        existingFamilyGoalsRef.current.length < MAX_FAMILY_GOALS;
       setStep(initialTemplate ? 2 : 1);
-      setIsFamilyShared(Boolean(defaultFamilyShared));
+      setIsFamilyShared(canDefaultFamily);
       setHabitMode('positive');
       setSelectedNegPresetId(NEGATIVE_HABIT_PRESETS[0].id);
       setHabitTrigger('');
@@ -542,12 +546,17 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
       setStartMode('full');
       setIsCustomGoal(!firstAvailableSample);
       setDimension(dim);
+      const coatAvoidPool = canDefaultFamily
+        ? existingFamilyGoalsRef.current
+            .map((g) => g.catCoat)
+            .filter((c): c is CatCoat => Boolean(c))
+        : existingCoatsRef.current;
       setCatCoat(
         bindToCat?.coat
           ? bindToCat.coat
-          : isFirstEver
+          : isFirstEver && !canDefaultFamily
           ? DIMENSION_MAP[dim].defaultCatCoat
-          : pickDiverseCatCoat(dim, existingCoatsRef.current)
+          : pickDiverseCatCoat(dim, coatAvoidPool)
       );
       setVision(
         firstAvailableSample
@@ -759,10 +768,15 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
     setDimension(tpl.dimension);
     if (!isEditing) {
       const isFirstEver = isFirstTime || existingCoatsRef.current.length === 0;
+      const coatAvoidPool = isFamilyShared
+        ? existingFamilyGoalsRef.current
+            .map((g) => g.catCoat)
+            .filter((c): c is CatCoat => Boolean(c))
+        : existingCoatsRef.current;
       setCatCoat(
-        isFirstEver
+        isFirstEver && !isFamilyShared
           ? DIMENSION_MAP[tpl.dimension].defaultCatCoat
-          : pickDiverseCatCoat(tpl.dimension, existingCoatsRef.current)
+          : pickDiverseCatCoat(tpl.dimension, coatAvoidPool)
       );
     }
     setTitle(locTitle);
@@ -931,10 +945,15 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
     setDimension(dim);
     if (!isEditing) {
       const isFirstEver = isFirstTime || existingCoatsRef.current.length === 0;
+      const coatAvoidPool = isFamilyShared
+        ? existingFamilyGoalsRef.current
+            .map((g) => g.catCoat)
+            .filter((c): c is CatCoat => Boolean(c))
+        : existingCoatsRef.current;
       setCatCoat(
-        isFirstEver
+        isFirstEver && !isFamilyShared
           ? DIMENSION_MAP[dim].defaultCatCoat
-          : pickDiverseCatCoat(dim, existingCoatsRef.current)
+          : pickDiverseCatCoat(dim, coatAvoidPool)
       );
     }
     if (!isEditing && !isCustomGoal) {
@@ -1277,21 +1296,68 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                       <span aria-hidden="true" className="shrink-0">👤</span>
                       <span>{isEn ? 'Personal' : 'ส่วนตัว'}</span>
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => setIsFamilyShared(true)}
-                      className={`min-h-[44px] px-2 py-2 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 text-center leading-snug whitespace-normal break-words transition-colors cursor-pointer ${
-                        isFamilyShared
-                          ? 'bg-amber-600 text-white shadow-sm'
-                          : 'text-[#5E6B63] dark:text-[#98A69D]'
-                      }`}
-                    >
-                      <span aria-hidden="true" className="shrink-0">🏠</span>
-                      <span>
-                        {isEn ? 'Family Space' : 'ส่วนรวม (บ้าน)'}
-                      </span>
-                    </button>
+                    {(() => {
+                      const familyQuotaFull = existingFamilyGoals.length >= MAX_FAMILY_GOALS;
+                      return (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (!isPro) {
+                              onRequestPro?.('family');
+                              return;
+                            }
+                            if (familyQuotaFull) return;
+                            setIsFamilyShared(true);
+                          }}
+                          disabled={Boolean(isPro && familyQuotaFull)}
+                          className={`min-h-[44px] px-2 py-2 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 text-center leading-snug whitespace-normal break-words transition-colors ${
+                            isFamilyShared
+                              ? 'bg-amber-600 text-white shadow-sm cursor-pointer'
+                              : isPro && familyQuotaFull
+                              ? 'text-[#5E6B63]/60 dark:text-[#98A69D]/60 opacity-65 cursor-not-allowed'
+                              : 'text-[#5E6B63] dark:text-[#98A69D] cursor-pointer'
+                          }`}
+                        >
+                          <span aria-hidden="true" className="shrink-0">🏠</span>
+                          <span>
+                            {isEn ? 'Family Space' : 'ส่วนรวม (บ้าน)'}
+                          </span>
+                          {!isPro && (
+                            <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-md bg-amber-500 text-white shrink-0">
+                              PRO
+                            </span>
+                          )}
+                          {isPro && familyQuotaFull && (
+                            <span className="text-[10px] font-mono-num shrink-0">
+                              ({MAX_FAMILY_GOALS}/{MAX_FAMILY_GOALS})
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })()}
                   </div>
+                  {existingFamilyGoals.length >= MAX_FAMILY_GOALS ? (
+                    <p className="text-[11px] text-amber-800 dark:text-amber-200 bg-amber-50/85 dark:bg-amber-950/30 border border-amber-400/40 rounded-xl px-3 py-2 leading-relaxed">
+                      {isEn
+                        ? `Quota reached (${MAX_FAMILY_GOALS}/${MAX_FAMILY_GOALS} goals) — renew a completed goal or create more in Personal Goals!`
+                        : `ครบโควตา ${MAX_FAMILY_GOALS} เป้าหมายแล้ว — กดต่ออายุเป้าหมายเดิม หรือสร้างเป้าหมายส่วนตัวเพิ่มได้นะ`}
+                    </p>
+                  ) : (
+                    isFamilyShared && (
+                      <div className="rounded-xl bg-[#FFF9ED] dark:bg-[#211C13] border border-amber-400/35 px-3 py-2 text-[11px] text-[#5E6B63] dark:text-[#C5D1CA] leading-relaxed space-y-1">
+                        <p>
+                          {isEn
+                            ? `Each Family Space has up to ${MAX_FAMILY_GOALS} shared goals total (including completed ones), regardless of how many Pro members are in the room. Once completed, tap Renew Goal to keep going together — and invited members can join and check in for free!`
+                            : `แต่ละห้องครอบครัวมีเป้าหมายร่วมกันได้สูงสุด ${MAX_FAMILY_GOALS} ข้อ (นับรวมที่ทำจบแล้ว) ไม่ว่าในห้องจะมีสมาชิก Pro กี่คนก็ตาม เมื่อทำจบแล้วสามารถกด ต่ออายุเป้าหมายเดิม เพื่อลุยต่อด้วยกันได้ — ส่วนสมาชิกที่ถูกชวนเข้าร่วมและเช็กอินได้ฟรีเลย!`}
+                        </p>
+                        <p className="text-[10px] opacity-85">
+                          {isEn
+                            ? '🐾 Note: Family goal cat breeds can duplicate your personal cats.'
+                            : '🐾 หมายเหตุ: สายพันธุ์น้องแมวประจำเป้าหมายครอบครัวสามารถซ้ำกับน้องแมวส่วนตัวได้นะ'}
+                        </p>
+                      </div>
+                    )
+                  )}
                 </div>
               )}
 

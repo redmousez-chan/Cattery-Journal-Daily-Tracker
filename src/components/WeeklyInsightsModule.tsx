@@ -32,7 +32,11 @@ import { doesEntryOccurOnDate, isEntryDoneOnDate } from '../utils/recurrence';
 import { getEffectiveDailyHealthMetrics } from '../utils/journalMetrics';
 import { formatSleepDuration } from '../services/weatherAndHealth';
 import type { AppState, LifeDimension } from '../types/journal';
-import { FREE_MAX_GOALS, type ProPaywallReason } from '../services/proEntitlement';
+import {
+  FREE_MAX_GOALS,
+  countPersonalGoalsForQuota,
+  type ProPaywallReason,
+} from '../services/proEntitlement';
 import { ErrorBoundary } from './ErrorBoundary';
 
 interface WeeklyInsightsModuleProps {
@@ -904,8 +908,7 @@ export const WeeklyInsightsModule: React.FC<WeeklyInsightsModuleProps> = ({
                     (() => {
                       const atFreeCap =
                         !isPro &&
-                        state.goals.filter((g) => !g.completedAt && !g.completionOutcome).length >=
-                          FREE_MAX_GOALS;
+                        countPersonalGoalsForQuota(state.goals, state.cats) >= FREE_MAX_GOALS;
                       return (
                         <button
                           type="button"

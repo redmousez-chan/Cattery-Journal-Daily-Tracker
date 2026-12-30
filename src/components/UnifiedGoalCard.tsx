@@ -160,6 +160,7 @@ export interface UnifiedFamilyGoalCardProps {
   isSnoozed?: boolean;
   enableSwipe?: boolean;
   onLogFamilyProgress?: (goalId: string, delta: number) => Promise<void>;
+  onRenewFamilyGoal?: (goalId: string) => Promise<void>;
   onSendFamilyCheer?: (input: {
     emoji: string;
     message: string;
@@ -1169,6 +1170,21 @@ export const UnifiedGoalCard: React.FC<UnifiedGoalCardProps> = (props) => {
                   )}
                 </div>
               )}
+
+              {props.variant === 'family' &&
+                props.familyGoal.completed &&
+                props.onRenewFamilyGoal && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void props.onRenewFamilyGoal?.(props.familyGoal.id)}
+                      className="min-h-[38px] px-3.5 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5 shrink-0" />
+                      <span>{isEn ? 'Renew Goal' : 'ต่ออายุเป้าหมายเดิม'}</span>
+                    </button>
+                  </div>
+                )}
 
               <div className="flex flex-wrap items-center gap-1.5">
                 {derived.isFamily && props.variant === 'family' && props.onSendFamilyCheer && (
