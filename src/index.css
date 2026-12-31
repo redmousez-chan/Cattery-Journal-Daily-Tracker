@@ -11,7 +11,12 @@
     --accent-hover: #25573F;
     --accent-dark-text: #7AC49D;
     --accent-soft: rgba(47, 107, 79, 0.12);
+    --accent-soft-strong: rgba(47, 107, 79, 0.2);
     --accent-border: rgba(47, 107, 79, 0.35);
+    --accent-border-subtle: rgba(47, 107, 79, 0.22);
+    --accent-tint: #EEF7F1;
+    --accent-tint-dark: #13221A;
+    --accent-ring: rgba(47, 107, 79, 0.35);
   }
 
   .font-brand {
@@ -23,7 +28,12 @@
     --accent-hover: #1D4E6E;
     --accent-dark-text: #72B9E6;
     --accent-soft: rgba(37, 99, 139, 0.12);
+    --accent-soft-strong: rgba(37, 99, 139, 0.2);
     --accent-border: rgba(37, 99, 139, 0.35);
+    --accent-border-subtle: rgba(37, 99, 139, 0.22);
+    --accent-tint: #EDF5FA;
+    --accent-tint-dark: #12202A;
+    --accent-ring: rgba(37, 99, 139, 0.35);
   }
 
   :root[data-accent="plum"] {
@@ -31,7 +41,12 @@
     --accent-hover: #573B7B;
     --accent-dark-text: #B695DE;
     --accent-soft: rgba(109, 76, 150, 0.12);
+    --accent-soft-strong: rgba(109, 76, 150, 0.2);
     --accent-border: rgba(109, 76, 150, 0.35);
+    --accent-border-subtle: rgba(109, 76, 150, 0.22);
+    --accent-tint: #F4EFFB;
+    --accent-tint-dark: #1E1828;
+    --accent-ring: rgba(109, 76, 150, 0.35);
   }
 
   :root[data-accent="terracotta"] {
@@ -39,7 +54,12 @@
     --accent-hover: #964920;
     --accent-dark-text: #EC9D72;
     --accent-soft: rgba(184, 93, 43, 0.12);
+    --accent-soft-strong: rgba(184, 93, 43, 0.2);
     --accent-border: rgba(184, 93, 43, 0.35);
+    --accent-border-subtle: rgba(184, 93, 43, 0.22);
+    --accent-tint: #FDF2EC;
+    --accent-tint-dark: #261A14;
+    --accent-ring: rgba(184, 93, 43, 0.35);
   }
 
   :root[data-accent="rose"] {
@@ -47,7 +67,12 @@
     --accent-hover: #88354F;
     --accent-dark-text: #E68BA6;
     --accent-soft: rgba(168, 70, 100, 0.12);
+    --accent-soft-strong: rgba(168, 70, 100, 0.2);
     --accent-border: rgba(168, 70, 100, 0.35);
+    --accent-border-subtle: rgba(168, 70, 100, 0.22);
+    --accent-tint: #FBF0F4;
+    --accent-tint-dark: #26161D;
+    --accent-ring: rgba(168, 70, 100, 0.35);
   }
 
   *,
@@ -105,28 +130,139 @@
   }
 }
 
-/* Synchronize user-selected accent theme across components */
-:root[data-accent]:not([data-accent="forest"]) .bg-\[\#2F6B4F\] {
+/* Synchronize user-selected accent theme across all components, sidebars, tabs, and modals */
+:root[data-accent]:not([data-accent="forest"]) .bg-\[\#2F6B4F\],
+:root[data-accent]:not([data-accent="forest"]) .dark\:bg-\[\#2F6B4F\]:is(.dark *) {
   background-color: var(--accent);
 }
-:root[data-accent]:not([data-accent="forest"]) .hover\:bg-\[\#25573F\]:hover {
+:root[data-accent]:not([data-accent="forest"]) .dark\:bg-\[\#7AC49D\]:is(.dark *) {
+  background-color: var(--accent-dark-text);
+}
+@media (min-width: 768px) {
+  :root[data-accent]:not([data-accent="forest"]) .md\:bg-\[\#2F6B4F\] {
+    background-color: var(--accent);
+  }
+  :root[data-accent]:not([data-accent="forest"]) .md\:border-\[\#2F6B4F\] {
+    border-color: var(--accent);
+  }
+  :root[data-accent]:not([data-accent="forest"]) .md\:text-\[\#2F6B4F\] {
+    color: var(--accent);
+  }
+}
+:root[data-accent]:not([data-accent="forest"]) .hover\:bg-\[\#25573F\]:hover,
+:root[data-accent]:not([data-accent="forest"]) .hover\:bg-\[\#24543D\]:hover,
+:root[data-accent]:not([data-accent="forest"]) .hover\:bg-\[\#24553E\]:hover,
+:root[data-accent]:not([data-accent="forest"]) .hover\:bg-\[\#255840\]:hover {
   background-color: var(--accent-hover);
 }
-:root[data-accent]:not([data-accent="forest"]) .text-\[\#2F6B4F\] {
+:root[data-accent]:not([data-accent="forest"]) .text-\[\#2F6B4F\],
+:root[data-accent]:not([data-accent="forest"]) .text-\[\#23593E\],
+:root[data-accent]:not([data-accent="forest"]) .text-\[\#1F563C\],
+:root[data-accent]:not([data-accent="forest"]) .hover\:text-\[\#2F6B4F\]:hover {
   color: var(--accent);
 }
-:root[data-accent]:not([data-accent="forest"]) .dark\:text-\[\#7AC49D\]:is(.dark *) {
+:root[data-accent]:not([data-accent="forest"]) .text-\[\#7AC49D\],
+:root[data-accent]:not([data-accent="forest"]) .dark\:text-\[\#7AC49D\]:is(.dark *),
+:root[data-accent]:not([data-accent="forest"]) .dark\:text-\[\#86CEA6\]:is(.dark *),
+:root[data-accent]:not([data-accent="forest"]) .dark\:text-\[\#8AD4AD\]:is(.dark *),
+:root[data-accent]:not([data-accent="forest"]) .dark\:text-\[\#9CD9B8\]:is(.dark *),
+:root[data-accent]:not([data-accent="forest"]) .dark\:hover\:text-\[\#7AC49D\]:is(.dark *):hover {
   color: var(--accent-dark-text);
 }
-:root[data-accent]:not([data-accent="forest"]) .border-\[\#2F6B4F\] {
+:root[data-accent]:not([data-accent="forest"]) .border-\[\#2F6B4F\],
+:root[data-accent]:not([data-accent="forest"]) .hover\:border-\[\#2F6B4F\]:hover,
+:root[data-accent]:not([data-accent="forest"]) .focus\:border-\[\#2F6B4F\]:focus {
   border-color: var(--accent);
 }
-:root[data-accent]:not([data-accent="forest"]) .hover\:border-\[\#2F6B4F\]:hover {
-  border-color: var(--accent);
+:root[data-accent]:not([data-accent="forest"]) .dark\:border-\[\#7AC49D\]:is(.dark *),
+:root[data-accent]:not([data-accent="forest"]) .dark\:hover\:border-\[\#7AC49D\]:is(.dark *):hover {
+  border-color: var(--accent-dark-text);
 }
+:root[data-accent]:not([data-accent="forest"]) .border-\[\#2F6B4F\]\/15,
+:root[data-accent]:not([data-accent="forest"]) .border-\[\#2F6B4F\]\/18,
+:root[data-accent]:not([data-accent="forest"]) .border-\[\#2F6B4F\]\/20,
+:root[data-accent]:not([data-accent="forest"]) .border-\[\#2F6B4F\]\/22,
+:root[data-accent]:not([data-accent="forest"]) .border-\[\#2F6B4F\]\/25,
+:root[data-accent]:not([data-accent="forest"]) .border-\[\#CFE2D6\],
+:root[data-accent]:not([data-accent="forest"]) .border-\[\#CFE3D6\],
+:root[data-accent]:not([data-accent="forest"]) .dark\:border-\[\#7AC49D\]\/25:is(.dark *) {
+  border-color: var(--accent-border-subtle);
+}
+:root[data-accent]:not([data-accent="forest"]) .border-\[\#2F6B4F\]\/30,
+:root[data-accent]:not([data-accent="forest"]) .border-\[\#2F6B4F\]\/35,
+:root[data-accent]:not([data-accent="forest"]) .border-\[\#2F6B4F\]\/40,
+:root[data-accent]:not([data-accent="forest"]) .border-\[\#2F6B4F\]\/45,
+:root[data-accent]:not([data-accent="forest"]) .hover\:border-\[\#2F6B4F\]\/40:hover,
+:root[data-accent]:not([data-accent="forest"]) .hover\:border-\[\#2F6B4F\]\/45:hover,
+:root[data-accent]:not([data-accent="forest"]) .hover\:border-\[\#2F6B4F\]\/50:hover,
+:root[data-accent]:not([data-accent="forest"]) .hover\:border-\[\#2F6B4F\]\/60:hover,
+:root[data-accent]:not([data-accent="forest"]) .dark\:border-\[\#7AC49D\]\/30:is(.dark *),
+:root[data-accent]:not([data-accent="forest"]) .dark\:border-\[\#7AC49D\]\/35:is(.dark *) {
+  border-color: var(--accent-border);
+}
+:root[data-accent]:not([data-accent="forest"]) .bg-\[\#2F6B4F\]\/8,
 :root[data-accent]:not([data-accent="forest"]) .bg-\[\#2F6B4F\]\/10,
-:root[data-accent]:not([data-accent="forest"]) .bg-\[\#2F6B4F\]\/12 {
+:root[data-accent]:not([data-accent="forest"]) .bg-\[\#2F6B4F\]\/12,
+:root[data-accent]:not([data-accent="forest"]) .bg-\[\#2F6B4F\]\/15,
+:root[data-accent]:not([data-accent="forest"]) .hover\:bg-\[\#2F6B4F\]\/8:hover,
+:root[data-accent]:not([data-accent="forest"]) .hover\:bg-\[\#2F6B4F\]\/10:hover,
+:root[data-accent]:not([data-accent="forest"]) .dark\:bg-\[\#2F6B4F\]\/15:is(.dark *),
+:root[data-accent]:not([data-accent="forest"]) .dark\:bg-\[\#7AC49D\]\/15:is(.dark *),
+:root[data-accent]:not([data-accent="forest"]) .dark\:bg-\[\#7AC49D\]\/18:is(.dark *) {
   background-color: var(--accent-soft);
+}
+:root[data-accent]:not([data-accent="forest"]) .hover\:bg-\[\#2F6B4F\]\/15:hover,
+:root[data-accent]:not([data-accent="forest"]) .hover\:bg-\[\#2F6B4F\]\/16:hover,
+:root[data-accent]:not([data-accent="forest"]) .hover\:bg-\[\#2F6B4F\]\/18:hover,
+:root[data-accent]:not([data-accent="forest"]) .hover\:bg-\[\#2F6B4F\]\/20:hover,
+:root[data-accent]:not([data-accent="forest"]) .dark\:bg-\[\#2F6B4F\]\/20:is(.dark *),
+:root[data-accent]:not([data-accent="forest"]) .dark\:bg-\[\#2F6B4F\]\/25:is(.dark *),
+:root[data-accent]:not([data-accent="forest"]) .dark\:bg-\[\#7AC49D\]\/20:is(.dark *),
+:root[data-accent]:not([data-accent="forest"]) .dark\:hover\:bg-\[\#7AC49D\]\/22:is(.dark *):hover {
+  background-color: var(--accent-soft-strong);
+}
+:root[data-accent]:not([data-accent="forest"]) .bg-\[\#EEF7F1\],
+:root[data-accent]:not([data-accent="forest"]) .bg-\[\#EEF6F0\],
+:root[data-accent]:not([data-accent="forest"]) .bg-\[\#EEF6F1\],
+:root[data-accent]:not([data-accent="forest"]) .bg-\[\#EDF7F0\],
+:root[data-accent]:not([data-accent="forest"]) .bg-\[\#EBF3EE\],
+:root[data-accent]:not([data-accent="forest"]) .bg-\[\#EBF3EE\]\/70,
+:root[data-accent]:not([data-accent="forest"]) .bg-\[\#F3F9F5\],
+:root[data-accent]:not([data-accent="forest"]) .bg-\[\#F3F8F5\],
+:root[data-accent]:not([data-accent="forest"]) .bg-\[\#F4F8F5\],
+:root[data-accent]:not([data-accent="forest"]) .hover\:bg-\[\#EEF7F1\]:hover,
+:root[data-accent]:not([data-accent="forest"]) .hover\:bg-\[\#E7F3EC\]:hover,
+:root[data-accent]:not([data-accent="forest"]) .hover\:bg-\[\#EAF4ED\]:hover {
+  background-color: var(--accent-tint);
+}
+:root[data-accent]:not([data-accent="forest"]) .dark\:bg-\[\#122019\]:is(.dark *),
+:root[data-accent]:not([data-accent="forest"]) .dark\:bg-\[\#12221A\]:is(.dark *),
+:root[data-accent]:not([data-accent="forest"]) .dark\:bg-\[\#132019\]:is(.dark *),
+:root[data-accent]:not([data-accent="forest"]) .dark\:bg-\[\#13221A\]:is(.dark *),
+:root[data-accent]:not([data-accent="forest"]) .dark\:bg-\[\#13241B\]:is(.dark *),
+:root[data-accent]:not([data-accent="forest"]) .dark\:bg-\[\#14231B\]:is(.dark *),
+:root[data-accent]:not([data-accent="forest"]) .dark\:bg-\[\#14261D\]:is(.dark *),
+:root[data-accent]:not([data-accent="forest"]) .dark\:bg-\[\#172A20\]:is(.dark *),
+:root[data-accent]:not([data-accent="forest"]) .dark\:bg-\[\#172B21\]:is(.dark *),
+:root[data-accent]:not([data-accent="forest"]) .dark\:bg-\[\#1A2B22\]:is(.dark *),
+:root[data-accent]:not([data-accent="forest"]) .dark\:bg-\[\#1B2F24\]:is(.dark *) {
+  background-color: var(--accent-tint-dark);
+}
+:root[data-accent]:not([data-accent="forest"]) .ring-\[\#2F6B4F\],
+:root[data-accent]:not([data-accent="forest"]) .focus\:ring-\[\#2F6B4F\]:focus,
+:root[data-accent]:not([data-accent="forest"]) .focus-visible\:ring-\[\#2F6B4F\]:focus-visible {
+  --tw-ring-color: var(--accent);
+}
+:root[data-accent]:not([data-accent="forest"]) .ring-\[\#2F6B4F\]\/15,
+:root[data-accent]:not([data-accent="forest"]) .ring-\[\#2F6B4F\]\/30,
+:root[data-accent]:not([data-accent="forest"]) .focus\:ring-\[\#2F6B4F\]\/40:focus {
+  --tw-ring-color: var(--accent-ring);
+}
+:root[data-accent]:not([data-accent="forest"]) .accent-\[\#2F6B4F\] {
+  accent-color: var(--accent);
+}
+:root[data-accent]:not([data-accent="forest"]) .from-\[\#2F6B4F\] {
+  --tw-gradient-from: var(--accent);
 }
 
 /* =========================================================================

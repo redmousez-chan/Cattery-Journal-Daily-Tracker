@@ -3216,7 +3216,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
             >
               <ArrowLeft className="w-5 h-5" />
             </button>
-            <ShieldCheck className="w-5 h-5 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
+            <ShieldCheck className="w-5 h-5 text-[var(--accent)] dark:text-[var(--accent-dark-text)] shrink-0" />
             <h2
               data-senior-keep-size="true"
               className="text-[17px] sm:text-lg font-bold leading-snug min-w-0 flex-1 break-words"
@@ -3264,8 +3264,8 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                   onClick={() => handleSelectMenu(item.id)}
                   className={`w-full min-h-[60px] px-3.5 py-3 rounded-2xl border text-left flex flex-nowrap items-center justify-between gap-2.5 transition-colors shrink-0 ${
                     active
-                      ? 'md:bg-[#2F6B4F] md:text-white md:border-[#2F6B4F] bg-white dark:bg-[#17211C] border-[#2F6B4F]/45 shadow-sm'
-                      : 'bg-white dark:bg-[#17211C] border-black/8 dark:border-white/10 hover:border-[#2F6B4F]/50'
+                      ? 'md:bg-[var(--accent)] md:text-white md:border-[var(--accent)] bg-white dark:bg-[#17211C] border-[var(--accent-border)] shadow-sm'
+                      : 'bg-white dark:bg-[#17211C] border-black/8 dark:border-white/10 hover:border-[var(--accent-border)]'
                   }`}
                 >
                   <div
@@ -3275,8 +3275,8 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                     <div
                       className={`w-9 h-9 mt-0.5 rounded-xl flex items-center justify-center shrink-0 ${
                         active
-                          ? 'md:bg-white/20 md:text-white bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D]'
-                          : 'bg-[#FAF8F4] dark:bg-white/6 text-[#2F6B4F] dark:text-[#7AC49D]'
+                          ? 'md:bg-white/20 md:text-white bg-[var(--accent-soft)] text-[var(--accent)] dark:text-[var(--accent-dark-text)]'
+                          : 'bg-[#FAF8F4] dark:bg-white/6 text-[var(--accent)] dark:text-[var(--accent-dark-text)]'
                       }`}
                     >
                       <Icon className="w-4 h-4" />
@@ -3295,8 +3295,8 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                                   ? 'md:bg-amber-300 md:text-amber-950 bg-amber-500/18 text-amber-800 dark:text-amber-200 border border-amber-500/35'
                                   : 'bg-amber-500/15 text-amber-800 dark:bg-amber-400/20 dark:text-amber-200 border border-amber-500/35'
                                 : active
-                                ? 'md:bg-white/20 md:text-white bg-[#2F6B4F]/15 text-[#2F6B4F] dark:text-[#7AC49D]'
-                                : 'bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D]'
+                                ? 'md:bg-white/20 md:text-white bg-[var(--accent-soft)] text-[var(--accent)] dark:text-[var(--accent-dark-text)]'
+                                : 'bg-[var(--accent-soft)] text-[var(--accent)] dark:text-[var(--accent-dark-text)]'
                             }`}
                           >
                             {item.badge}
@@ -3311,8 +3311,8 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                                   ? 'md:bg-amber-300 md:text-amber-950 bg-amber-500/18 text-amber-800 dark:text-amber-200 border border-amber-500/35'
                                   : 'bg-amber-500/15 text-amber-800 dark:bg-amber-400/20 dark:text-amber-200 border border-amber-500/35'
                                 : active
-                                ? 'md:bg-white/20 md:text-white bg-[#2F6B4F]/15 text-[#2F6B4F] dark:text-[#7AC49D]'
-                                : 'bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D]'
+                                ? 'md:bg-white/20 md:text-white bg-[var(--accent-soft)] text-[var(--accent)] dark:text-[var(--accent-dark-text)]'
+                                : 'bg-[var(--accent-soft)] text-[var(--accent)] dark:text-[var(--accent-dark-text)]'
                             }`}
                           >
                             {item.secondaryBadge}
@@ -3332,7 +3332,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                   </div>
                   <ChevronRight
                     className={`w-4 h-4 md:hidden shrink-0 ${
-                      active ? 'text-[#2F6B4F] dark:text-[#7AC49D]' : 'text-[#5E6B63]'
+                      active ? 'text-[var(--accent)] dark:text-[var(--accent-dark-text)]' : 'text-[#5E6B63]'
                     }`}
                   />
                 </button>
@@ -3371,7 +3371,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                       }
                       onClick={() => onToggleDevProAccess(!isPro)}
                       className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
-                        isPro ? 'bg-[#2F6B4F]' : 'bg-black/20 dark:bg-white/20'
+                        isPro ? 'bg-[var(--accent)]' : 'bg-black/20 dark:bg-white/20'
                       }`}
                     >
                       <span
@@ -3396,7 +3396,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
               <button
                 type="button"
                 onClick={() => setShowPrivacyPolicyModal(true)}
-                className="inline-flex items-center gap-1 text-[11px] font-medium text-[#2F6B4F] dark:text-[#7AC49D] hover:underline"
+                className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--accent)] dark:text-[var(--accent-dark-text)] hover:underline"
               >
                 <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
                 <span>{isEn ? 'Privacy Policy' : 'นโยบายความเป็นส่วนตัว (Privacy Policy)'}</span>
@@ -3405,7 +3405,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
               <button
                 type="button"
                 onClick={() => handleVersionBadgeTap(true)}
-                className="w-full text-center text-[11px] text-[#536159] dark:text-[#A6B4AB] select-none hover:text-[#2F6B4F] transition-colors"
+                className="w-full text-center text-[11px] text-[#536159] dark:text-[#A6B4AB] select-none hover:text-[var(--accent)] transition-colors"
               >
                 Cattery Journal • v{APP_VERSION}
               </button>
@@ -4416,7 +4416,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                       <span
                         className={`text-[11px] font-medium px-2.5 py-1 rounded-full ${
                           notifPermission === 'granted'
-                            ? 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
+                            ? 'bg-[var(--accent-soft)] text-[var(--accent)] dark:text-[var(--accent-dark-text)]'
                             : notifPermission === 'denied'
                             ? 'bg-rose-500/12 text-rose-700 dark:text-rose-300'
                             : 'bg-black/6 dark:bg-white/10 text-[#5E6B63] dark:text-[#98A69D]'
@@ -5455,7 +5455,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                                   : !isOnline
                                   ? 'bg-amber-500/15 text-amber-800 dark:text-amber-300'
                                   : cloudUser
-                                  ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                                  ? 'bg-[var(--accent-soft)] text-[var(--accent)] dark:text-[var(--accent-dark-text)]'
                                   : 'bg-black/6 dark:bg-white/10 text-[#5E6B63] dark:text-[#98A69D]'
                               }`}
                             >
@@ -5672,7 +5672,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                               : 'สำรองและกู้คืนไฟล์ลงเครื่อง (.json)'}
                           </span>
                           {!googleOAuthReady && (
-                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
+                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[var(--accent-soft)] text-[var(--accent)] dark:text-[var(--accent-dark-text)]">
                               {isEn ? 'Free' : 'ฟรี'}
                             </span>
                           )}
@@ -5828,7 +5828,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                               ? 'Local File Backup & Restore (.json)'
                               : 'สำรองและกู้คืนไฟล์ลงเครื่อง (.json)'}
                           </span>
-                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[var(--accent-soft)] text-[var(--accent)] dark:text-[var(--accent-dark-text)]">
                             {isEn ? 'Free' : 'ฟรี'}
                           </span>
                         </div>
@@ -6304,7 +6304,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                                   <span>Cattery Pro</span>
                                 </span>
                               ) : Boolean(hd?.enabled || hd?.nativeAutoSyncEnabled) ? (
-                                <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-600/15 text-emerald-800 dark:text-emerald-300 border border-emerald-600/25 shrink-0">
+                                <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[var(--accent-soft)] text-[var(--accent)] dark:text-[var(--accent-dark-text)] border border-[var(--accent-border-subtle)] shrink-0">
                                   {isEn ? 'Active' : 'เปิดใช้งานอยู่'}
                                 </span>
                               ) : null}
@@ -6394,7 +6394,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                         )}
 
                         {/* Streamlined Health Connect Controls */}
-                        <div className={`rounded-2xl bg-[#F3F9F5] dark:bg-[#122019] border border-[#2F6B4F]/30 p-3.5 sm:p-4 space-y-3.5 ${!isPro ? 'opacity-70' : ''}`}>
+                        <div className={`rounded-2xl bg-[var(--accent-tint)] dark:bg-[var(--accent-tint-dark)] border border-[var(--accent-border)] p-3.5 sm:p-4 space-y-3.5 ${!isPro ? 'opacity-70' : ''}`}>
                           {onSyncNativeHealthConnect && (
                             <div className="flex flex-wrap items-center gap-2">
                               <button
@@ -8887,7 +8887,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                                 <span>{isEn ? 'Join with Invite Code' : 'เข้าร่วมด้วยรหัส 6 หลัก'}</span>
                               </span>
                               {!isPro && (
-                                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300">
+                                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-[var(--accent-soft)] text-[var(--accent)] dark:text-[var(--accent-dark-text)]">
                                   {isEn ? 'Free' : 'เข้าฟรี'}
                                 </span>
                               )}

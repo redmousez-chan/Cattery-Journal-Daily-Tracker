@@ -6201,7 +6201,7 @@ export default function App() {
                   onClick={() => handleSetActiveTab(item.id as MainTab)}
                   className={`whitespace-nowrap shrink-0 py-1.5 border-b-2 transition-colors ${
                     active
-                      ? 'text-[#1A2620] dark:text-white border-[#2F6B4F]'
+                      ? 'text-[#1A2620] dark:text-white border-[var(--accent)]'
                       : 'border-transparent hover:text-[#1A2620] dark:hover:text-white'
                   }`}
                 >
@@ -6219,7 +6219,7 @@ export default function App() {
               onClick={() => setGlobalSearchOpen(true)}
               aria-label={isEn ? 'Search' : 'ค้นหา'}
               title={isEn ? 'Search' : 'ค้นหา'}
-              className="w-10 h-10 sm:w-11 sm:h-11 rounded-full border border-black/10 dark:border-white/15 bg-white dark:bg-[#17211C] text-[#1A2620] dark:text-[#EDF2EE] hover:border-[#2F6B4F] hover:text-[#2F6B4F] dark:hover:text-[#7AC49D] transition-colors inline-flex items-center justify-center shrink-0 cursor-pointer"
+              className="w-10 h-10 sm:w-11 sm:h-11 rounded-full border border-black/10 dark:border-white/15 bg-white dark:bg-[#17211C] text-[#1A2620] dark:text-[#EDF2EE] hover:border-[var(--accent)] hover:text-[var(--accent)] dark:hover:text-[var(--accent-dark-text)] transition-colors inline-flex items-center justify-center shrink-0 cursor-pointer"
             >
               <Search className="w-5 h-5 shrink-0" strokeWidth={2} />
             </button>
@@ -6232,7 +6232,7 @@ export default function App() {
               }}
               aria-label={isEn ? 'Settings' : 'ตั้งค่า'}
               title={isEn ? 'Settings' : 'ตั้งค่า'}
-              className="w-10 h-10 sm:w-11 sm:h-11 rounded-full border border-black/10 dark:border-white/15 bg-white dark:bg-[#17211C] text-[#1A2620] dark:text-[#EDF2EE] hover:border-[#2F6B4F] hover:text-[#2F6B4F] dark:hover:text-[#7AC49D] transition-colors inline-flex items-center justify-center shrink-0 cursor-pointer"
+              className="w-10 h-10 sm:w-11 sm:h-11 rounded-full border border-black/10 dark:border-white/15 bg-white dark:bg-[#17211C] text-[#1A2620] dark:text-[#EDF2EE] hover:border-[var(--accent)] hover:text-[var(--accent)] dark:hover:text-[var(--accent-dark-text)] transition-colors inline-flex items-center justify-center shrink-0 cursor-pointer"
             >
               <Settings className="w-5 h-5 shrink-0" strokeWidth={2} />
             </button>
@@ -7171,7 +7171,7 @@ export default function App() {
                 onClick={() => handleSetActiveTab(item.id as MainTab)}
                 className={`min-h-[52px] min-w-0 px-0.5 flex flex-col items-center justify-center gap-1 transition-colors ${
                   active
-                    ? 'text-[#2F6B4F] dark:text-[#7AC49D]'
+                    ? 'text-[var(--accent)] dark:text-[var(--accent-dark-text)]'
                     : 'text-[#5E6B63] dark:text-[#98A69D]'
                 }`}
               >
@@ -7676,7 +7676,7 @@ export default function App() {
               : 'เพิ่มรายการด่วน'
           }
           aria-expanded={fabOpen}
-          className="w-14 h-14 rounded-full bg-[#2F6B4F] text-white shadow-xl hover:bg-[#25573F] transition-transform active:scale-95 flex items-center justify-center"
+          className="w-14 h-14 rounded-full bg-[var(--accent)] text-white shadow-xl hover:bg-[var(--accent-hover)] transition-transform active:scale-95 flex items-center justify-center"
         >
           <Plus
             className={`w-6 h-6 transition-transform duration-200 ${fabOpen ? 'rotate-45' : ''}`}
