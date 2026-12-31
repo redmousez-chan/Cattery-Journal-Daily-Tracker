@@ -1535,14 +1535,12 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
 
   const handleBack = useCallback(() => {
     setGoalLimitHint(false);
-    if (step === 12 && activeBoxIndex > 0) {
-      setActiveBoxIndex((prev) => prev - 1);
-      return;
-    }
+    // Lock back navigation once unboxing begins (Slides 12 & 13)
+    if (step >= 12) return;
     if (step > 1) {
       setStep((prev) => (prev - 1) as OnboardingStep);
     }
-  }, [step, activeBoxIndex]);
+  }, [step]);
 
   // Keyboard arrow support
   useEffect(() => {
@@ -1555,7 +1553,7 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
           handleNext();
         }
       } else if (e.key === 'ArrowLeft') {
-        if (step > 1) {
+        if (step > 1 && step < 12) {
           handleBack();
         }
       }
@@ -1730,8 +1728,8 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
         handleNext();
       }
     } else if (dx > 0) {
-      // Swipe Right -> Back
-      if (step > 1) {
+      // Swipe Right -> Back (disabled on Slides 12 & 13 so unboxing/goals cannot be revisited)
+      if (step > 1 && step < 12) {
         handleBack();
       }
     }
@@ -3187,7 +3185,7 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
         {/* Clean Thumb-Zone Bottom Navigation Bar */}
         <footer className="shrink-0 px-5 pt-2 pb-4 pb-safe space-y-2">
           <div className="flex items-center gap-2.5">
-            {step > 1 && !(step === 12 && allBoxesOpened) && (
+            {step > 1 && step < 12 && (
               <button
                 type="button"
                 onClick={handleBack}
@@ -3203,7 +3201,7 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
               type="button"
               onClick={handleNext}
               disabled={isPrimaryDisabled}
-              className="flex-1 min-w-0 min-h-[48px] rounded-2xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-45 text-white px-5 text-sm font-bold inline-flex items-center justify-center gap-2 shadow-sm active:scale-[0.99] transition-all whitespace-nowrap"
+              className="w-full flex-1 min-w-0 min-h-[48px] rounded-2xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-45 text-white px-5 text-sm font-bold inline-flex items-center justify-center gap-2 shadow-sm active:scale-[0.99] transition-all whitespace-nowrap"
             >
               {step === 11 || (step === 12 && !isCurrentBoxOpened) ? (
                 <Gift className="w-4 h-4 shrink-0" />
