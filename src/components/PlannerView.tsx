@@ -471,7 +471,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
   onSaveHealthToDiary,
   onOpenQuickNote,
   onOpenAddAppointment,
-  isPro = true,
+  isPro = false,
   onRequestPro,
 }) => {
   const isEn = state.language === 'en';
@@ -2741,6 +2741,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
           <PlannerLedgerWorkspace
             transactions={state.transactions}
             goals={state.goals}
+            cats={state.cats}
             budgetSettings={state.budgetSettings}
             selectedDate={selectedDate}
             hideAmounts={state.privacy.hideFinancialAmounts}

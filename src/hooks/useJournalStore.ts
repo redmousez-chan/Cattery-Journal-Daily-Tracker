@@ -2151,8 +2151,9 @@ function applySmartAutoLink(
           lastFedAt: dateKey,
           lastFullnessDecayDate: dateKey,
           runawayWarningDismissedAt: undefined,
-          fullness: Math.max(45, c.fullness + 40),
+          fullness: Math.max(55, c.fullness + 45),
           happiness: Math.min(100, c.happiness + 15),
+          bodyScore: Math.max(getCatBodyScore(c), DEFAULT_CAT_BODY_SCORE),
           xp: c.xp + xpBonus,
           foodUnits: (c.foodUnits || 0) + foodRes.foodDelta + 15,
         };
@@ -3071,10 +3072,11 @@ export function useJournalStore() {
             returnedAt: todayKey,
             lastProgressAt: keepNewerDate(c.lastProgressAt, targetDate),
             lastFedAt: keepNewerDate(c.lastFedAt, targetDate),
-            lastFullnessDecayDate: keepNewerDate(c.lastFullnessDecayDate, targetDate),
+            lastFullnessDecayDate: keepNewerDate(c.lastFullnessDecayDate, todayKey),
             runawayWarningDismissedAt: undefined,
-            fullness: Math.max(45, c.fullness + 45),
+            fullness: Math.max(55, c.fullness + 45),
             happiness: Math.min(100, c.happiness + Math.round(20 * phoenixBonus)),
+            bodyScore: Math.max(getCatBodyScore(c), DEFAULT_CAT_BODY_SCORE),
             xp: c.xp + catSessionXpGain,
             foodUnits: (c.foodUnits || 0) + Math.round((totalCatFoodAward + 15) * phoenixBonus),
           };
@@ -3265,8 +3267,12 @@ export function useJournalStore() {
               mealsEaten: c.mealsEaten + 1,
               foodUnits: Math.max(0, (c.foodUnits || 0) - portion.cost),
               overfedScore: nextOverfedScore,
-              bodyScore: nextBodyScore,
+              bodyScore: c.isRunaway
+                ? Math.max(nextBodyScore, DEFAULT_CAT_BODY_SCORE)
+                : nextBodyScore,
               isRunaway: false,
+              runawayAt: undefined,
+              returnedAt: c.isRunaway ? today : c.returnedAt,
               runawayWarningDismissedAt: undefined,
               lastFedAt: today,
               lastFullnessDecayDate: today,
@@ -3324,13 +3330,32 @@ export function useJournalStore() {
         ...prev,
         cats: prev.cats.map((c) => {
           if (!c.unlocked || c.inHallOfFame || c.archivedRetired) return c;
+          const validRoomPos =
+            c.roomPos &&
+            Number.isFinite(c.roomPos.xPercent) &&
+            c.roomPos.xPercent >= 5 &&
+            c.roomPos.xPercent <= 95
+              ? c.roomPos
+              : undefined;
           return {
             ...c,
             isRunaway: false,
+            runawayAt: undefined,
+            returnedAt: c.isRunaway ? today : c.returnedAt,
             runawayWarningDismissedAt: today,
-            happiness: Math.min(100, (c.happiness || 60) + 12),
-            fullness: Math.max(c.fullness || 50, 58),
-            lastFedAt: c.isRunaway ? today : c.lastFedAt,
+            happiness: Math.min(100, Math.max(c.happiness || 60, 62) + 12),
+            fullness: Math.max(c.fullness || 0, 65),
+            bodyScore: c.isRunaway
+              ? Math.max(getCatBodyScore(c), DEFAULT_CAT_BODY_SCORE)
+              : Math.max(getCatBodyScore(c), 45),
+            lastFedAt: today,
+            lastProgressAt: c.isRunaway
+              ? c.lastProgressAt && c.lastProgressAt > today
+                ? c.lastProgressAt
+                : today
+              : c.lastProgressAt,
+            lastFullnessDecayDate: today,
+            roomPos: validRoomPos,
           };
         }),
       };
@@ -5155,8 +5180,9 @@ export function useJournalStore() {
                   lastFedAt: tx.date,
                   lastFullnessDecayDate: tx.date,
                   runawayWarningDismissedAt: undefined,
-                  fullness: Math.max(45, c.fullness + 45),
+                  fullness: Math.max(55, c.fullness + 45),
                   happiness: Math.min(100, c.happiness + 20),
+                  bodyScore: Math.max(getCatBodyScore(c), DEFAULT_CAT_BODY_SCORE),
                   foodUnits: (c.foodUnits || 0) + totalCatFoodAward + 15,
                 };
                 returnedSavingCat = returned;

@@ -1149,7 +1149,7 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
   onJumpToDate,
   onActiveTipChange,
   onActionToast,
-  isPro = true,
+  isPro = false,
   onRequestPro,
 }) => {
   const isEn = language === 'en';
@@ -3397,7 +3397,7 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
                             type="button"
                             onClick={() => openEditEntrySmart(item.entry)}
                             aria-label={isEn ? 'Edit' : 'แก้ไข'}
-                            className="p-1.5 rounded-lg text-[#5E6B63] hover:text-[#2F6B4F]"
+                            className="p-1.5 rounded-lg text-[#5E6B63] dark:text-[#98A69D] hover:text-[#2F6B4F] dark:hover:text-[#7AC49D]"
                           >
                             <Edit3 className="w-3.5 h-3.5" />
                           </button>
@@ -4389,7 +4389,7 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
                           isDone ? 'line-through' : ''
                         }`}
                       >
-                        {entry.pinned && <span className="mr-1 text-[#2F6B4F]">📌</span>}
+                        {entry.pinned && <span className="mr-1 text-[#2F6B4F] dark:text-[#7AC49D]">📌</span>}
                         {rowTitle}
                       </div>
                       {compactDetailLine && (

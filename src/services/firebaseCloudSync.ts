@@ -43,6 +43,7 @@ import {
   writeStoredAppPinHash,
 } from './appPinStorage';
 import { stripRawHealthFieldsFromDailyLogs } from './weatherAndHealth';
+import { readIsProStored } from './proEntitlement';
 
 export function isCapacitorNativePlatform(): boolean {
   try {
@@ -1164,6 +1165,9 @@ export async function pushJournalToCloud(
   user: CloudUserProfile,
   appState: AppState
 ): Promise<{ syncedAtIso: string; stats: CloudSyncStats }> {
+  if (!readIsProStored()) {
+    throw new Error('Cloud sync requires Cattery Pro.');
+  }
   if (!db) {
     throw new Error('Cloud sync is unavailable in this environment.');
   }
@@ -1238,6 +1242,7 @@ export async function saveAppPinToFirestore(
   _appPin: string
 ): Promise<boolean> {
   void _appPin;
+  if (!readIsProStored()) return false;
   if (!db || !user?.uid) return false;
   const docRef = doc(db, CLOUD_SYNC_COLLECTION, user.uid);
   try {
@@ -1334,6 +1339,7 @@ function parseCloudSnapshotDoc(
 export async function pullJournalFromCloud(
   user: CloudUserProfile
 ): Promise<CloudSnapshotRecord | null> {
+  if (!readIsProStored()) return null;
   if (!db) return null;
   await ensureAuthReadyForFirestore(user.uid);
   const primaryPath = `${CLOUD_SYNC_COLLECTION}/${user.uid}`;
@@ -1384,7 +1390,7 @@ export function subscribeCloudSnapshot(
   onRemoteRecord: (record: CloudSnapshotRecord | null, hasPendingWrites: boolean) => void,
   onError?: (err: Error) => void
 ): Unsubscribe {
-  if (!db) {
+  if (!readIsProStored() || !db) {
     return () => {};
   }
   const path = `${CLOUD_SYNC_COLLECTION}/${user.uid}`;

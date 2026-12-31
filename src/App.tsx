@@ -77,7 +77,12 @@ import {
   setDemoModeStored,
 } from './data/demoSeedData';
 import { clearDemoMilestoneState } from './utils/sisterMessageEngine';
-import { HAS_SELECTED_INITIAL_FONT_KEY, useJournalStore } from './hooks/useJournalStore';
+import {
+  FOOD_PORTIONS,
+  HAS_SELECTED_INITIAL_FONT_KEY,
+  useJournalStore,
+  type FeedPortionType,
+} from './hooks/useJournalStore';
 import { computeMilestones } from './utils/milestones';
 import {
   getFamilyGoalPeriodStatus,
@@ -3331,23 +3336,37 @@ export default function App() {
   ]);
 
   const handleCareFamilyCat = useCallback(
-    async (secretId: SecretCatId, action: 'pet' | 'treat') => {
+    async (secretId: SecretCatId, action: 'pet' | 'treat' | 'play', portion?: FeedPortionType) => {
       if (!activeFamilyRoom) return;
+      const portionItem = action === 'treat' && portion ? FOOD_PORTIONS[portion] : null;
+      const treatCost = portionItem ? portionItem.cost : FAMILY_PARK_TREAT_COST;
+      const careOptions = portionItem
+        ? {
+            xpGain: portionItem.xpGain,
+            treatUnits:
+              portion === 'feast' ? 5 : portion === 'meal' ? 3 : portion === 'treat' ? 2 : 1,
+          }
+        : undefined;
       const memberName =
         activeFamilyRoom.members?.[effectiveFamilyUid]?.displayName ||
         state.userName ||
         (state.language === 'en' ? 'Family Member' : 'สมาชิกบ้าน');
       const matchedCat = state.cats.find((c) => c.secretId === secretId && c.unlocked);
       if (action === 'treat') {
-        if ((state.sharedTreats ?? 0) <= 0) {
+        if ((state.sharedTreats ?? 0) < treatCost) {
           showActionToast(
-            state.language === 'en' ? 'Not enough shared treats' : 'ขนมส่วนกลางไม่พอในตอนนี้'
+            state.language === 'en'
+              ? `Need ${treatCost} shared treats`
+              : `ต้องใช้ขนมส่วนกลาง ${treatCost} ชิ้น`,
+            state.language === 'en'
+              ? 'Log a family goal check-in to earn more treats!'
+              : 'บันทึกความคืบหน้าเป้าหมายร่วมเพื่อสะสมขนมเพิ่มได้เลย'
           );
           return;
         }
-        if (matchedCat) {
-          feedCat(matchedCat.id, 'treat');
-        }
+        spendSharedTreats(treatCost);
+      } else if (action === 'play' && matchedCat) {
+        playWithCat(matchedCat.id);
       } else if (matchedCat) {
         petCat(matchedCat.id);
       }
@@ -3357,7 +3376,8 @@ export default function App() {
         secretId,
         action,
         memberName,
-        state.language
+        state.language,
+        careOptions
       );
       if (isFamilyCloudMode && cloudFamilyRoom) {
         setCloudFamilyRoom(nextRoom);
@@ -3369,7 +3389,8 @@ export default function App() {
               secretId,
               action,
               memberName,
-              state.language
+              state.language,
+              careOptions
             );
             return { coopStats: txNext.coopStats };
           },
@@ -3382,8 +3403,12 @@ export default function App() {
       showActionToast(
         action === 'treat'
           ? state.language === 'en'
-            ? '🐟 Shared a treat with your family cat!'
-            : '🐟 ป้อนขนมให้น้องแมวครอบครัวแล้ว!'
+            ? `🐟 Shared a treat with your family cat (-${treatCost} treats)`
+            : `🐟 ป้อนขนมให้น้องแมวครอบครัวแล้ว (-${treatCost} ขนมส่วนกลาง)`
+          : action === 'play'
+          ? state.language === 'en'
+            ? '🪶 Played Feather Wand with your family cat!'
+            : '🪶 เล่นไม้ตกแมวกับน้องแมวครอบครัวแล้ว!'
           : state.language === 'en'
           ? '🤍 Petted your family cat together!'
           : '🤍 ลูบหัวน้องแมวครอบครัวด้วยกันแล้ว!'
@@ -3393,11 +3418,12 @@ export default function App() {
       activeFamilyRoom,
       cloudFamilyRoom,
       effectiveFamilyUid,
-      feedCat,
       isFamilyCloudMode,
       petCat,
+      playWithCat,
       setLocalFamilyRoom,
       showActionToast,
+      spendSharedTreats,
       state.cats,
       state.language,
       state.sharedTreats,
@@ -3406,23 +3432,34 @@ export default function App() {
   );
 
   const handleCareFamilyGoalCat = useCallback(
-    async (goalId: string, action: 'pet' | 'treat') => {
+    async (goalId: string, action: 'pet' | 'treat' | 'play', portion?: FeedPortionType) => {
       if (!activeFamilyRoom) return;
       const targetGoal = (activeFamilyRoom.sharedGoals || []).find((g) => g.id === goalId);
       if (!targetGoal) return;
+      const portionItem = action === 'treat' && portion ? FOOD_PORTIONS[portion] : null;
+      const treatCost = portionItem ? portionItem.cost : FAMILY_PARK_TREAT_COST;
+      const careOptions = portionItem
+        ? {
+            xpGain: portionItem.xpGain,
+            happinessGain: portionItem.happinessGain,
+            treatUnits:
+              portion === 'feast' ? 5 : portion === 'meal' ? 3 : portion === 'treat' ? 2 : 1,
+          }
+        : undefined;
+
       if (action === 'treat') {
-        if ((state.sharedTreats ?? 0) < FAMILY_PARK_TREAT_COST) {
+        if ((state.sharedTreats ?? 0) < treatCost) {
           showActionToast(
             state.language === 'en'
-              ? `Need ${FAMILY_PARK_TREAT_COST} shared treats`
-              : `ต้องใช้ขนมส่วนกลาง ${FAMILY_PARK_TREAT_COST} ชิ้น`,
+              ? `Need ${treatCost} shared treats`
+              : `ต้องใช้ขนมส่วนกลาง ${treatCost} ชิ้น`,
             state.language === 'en'
               ? 'Log a family goal check-in to earn more treats!'
               : 'บันทึกความคืบหน้าเป้าหมายร่วมเพื่อสะสมขนมเพิ่มได้เลย'
           );
           return;
         }
-        spendSharedTreats(FAMILY_PARK_TREAT_COST);
+        spendSharedTreats(treatCost);
       }
       const memberName =
         activeFamilyRoom.members?.[effectiveFamilyUid]?.displayName ||
@@ -3434,7 +3471,8 @@ export default function App() {
           goalId,
           action,
           memberName,
-          state.language
+          state.language,
+          careOptions
         );
 
       if (isFamilyCloudMode && cloudFamilyRoom) {
@@ -3447,7 +3485,8 @@ export default function App() {
               goalId,
               action,
               memberName,
-              state.language
+              state.language,
+              careOptions
             );
             return { coopStats: txRes.nextRoom.coopStats };
           },
@@ -3471,8 +3510,12 @@ export default function App() {
             : `🎉 ${catLabel} อัปเป็น Lv.${levelAfter} แล้ว!`
           : action === 'treat'
           ? state.language === 'en'
-            ? `🐟 Fed ${catLabel} (-${FAMILY_PARK_TREAT_COST} treats · +${xpGain} Bond)`
-            : `🐟 ป้อนขนมให้ ${catLabel} แล้ว (-${FAMILY_PARK_TREAT_COST} ขนม · +${xpGain} แต้มความผูกพัน)`
+            ? `🐟 Fed ${catLabel} (-${treatCost} treats · +${xpGain} Bond)`
+            : `🐟 ป้อนขนมให้ ${catLabel} แล้ว (-${treatCost} ขนม · +${xpGain} แต้มความผูกพัน)`
+          : action === 'play'
+          ? state.language === 'en'
+            ? `🪶 Played Feather Wand with ${catLabel} (+${xpGain} Bond · +${happinessGain}% happiness)`
+            : `🪶 เล่นไม้ตกแมวกับ ${catLabel} แล้ว (+${xpGain} แต้มความผูกพัน · ความสุข +${happinessGain}%)`
           : state.language === 'en'
           ? `🤍 Petted ${catLabel} (+${xpGain} Bond · +${happinessGain}% happiness)`
           : `🤍 ลูบหัว ${catLabel} แล้ว (+${xpGain} แต้มความผูกพัน · ความสุข +${happinessGain}%)`,
@@ -3980,6 +4023,7 @@ export default function App() {
 
   const handleSyncCloudNow = useCallback(
     async (silent = false, explicitUser?: CloudUserProfile) => {
+      if (!isPro) return;
       if (isDemoModeRef.current) {
         if (!silent) {
           showActionToast(
@@ -4045,11 +4089,12 @@ export default function App() {
         setCloudSyncBusy(false);
       }
     },
-    [cloudUser, setCloudSyncMeta, showActionToast, state.language, syncContentSignature]
+    [isPro, cloudUser, setCloudSyncMeta, showActionToast, state.language, syncContentSignature]
   );
 
   const handlePullCloudNow = useCallback(
     async (explicitUser?: CloudUserProfile, silent = false) => {
+      if (!isPro) return;
       if (isDemoModeRef.current) {
         if (!silent) {
           showActionToast(
@@ -4116,13 +4161,28 @@ export default function App() {
         setCloudSyncBusy(false);
       }
     },
-    [cloudUser, restoreState, showActionToast, state.language]
+    [isPro, cloudUser, restoreState, showActionToast, state.language]
   );
 
   const finalizeCloudSignIn = useCallback(
     async (profile: CloudUserProfile, options?: { fromOnboarding?: boolean }) => {
       skipFamilyAutoDiscoverRef.current = false;
       setCloudUser(profile);
+      if (!isPro) {
+        setCloudSyncMeta({
+          cloudSyncEnabled: false,
+          cloudAccountEmail: profile.email,
+        });
+        showActionToast(
+          state.language === 'en'
+            ? 'Signed in with Google'
+            : 'เชื่อมต่อบัญชี Google เรียบร้อยแล้ว',
+          state.language === 'en'
+            ? 'Cloud Sync is a Cattery Pro feature. Your data stays safely on this device (free .json backup is always available).'
+            : 'ระบบซิงก์ Cloud เป็นสิทธิ์ของ Cattery Pro ข้อมูลจะยังเก็บอยู่ในเครื่องนี้ (สำรองไฟล์ .json ได้ฟรีตลอด)'
+        );
+        return;
+      }
       if (isDemoModeRef.current) {
         showActionToast(
           state.language === 'en'
@@ -4280,12 +4340,14 @@ export default function App() {
       }
     },
     [
+      isPro,
       computeSyncSignature,
       dismissWelcomeOnboarding,
       markTutorialSeen,
       restoreState,
       setCloudSyncMeta,
       showActionToast,
+      state.language,
     ]
   );
 
@@ -4332,9 +4394,25 @@ export default function App() {
           return;
         }
 
-        // Step 2: Google Sign-In succeeded — apply signed-in state immediately, then sync users/{uid} in a separate try/catch
+        // Step 2: Google Sign-In succeeded — apply signed-in state immediately
         setCloudUser(profile);
         setCloudSyncError(null);
+        // Free users must never enable cloudSyncEnabled or read/write Firestore Cloud Sync
+        if (!isPro) {
+          setCloudSyncMeta({
+            cloudSyncEnabled: false,
+            cloudAccountEmail: profile.email,
+          });
+          showActionToast(
+            state.language === 'en'
+              ? 'Signed in with Google'
+              : 'เชื่อมต่อบัญชี Google เรียบร้อยแล้ว',
+            state.language === 'en'
+              ? 'Cloud Sync requires Cattery Pro. Your journal stays on this device with free .json backup.'
+              : 'การซิงก์ Cloud เป็นฟีเจอร์ Cattery Pro ข้อมูลจะเก็บไว้ในเครื่องนี้และสำรองไฟล์ .json ได้ฟรีค่ะ'
+          );
+          return;
+        }
         try {
           await withFirestoreTimeout(finalizeCloudSignIn(profile, options), 45_000, 'post-login-sync');
           setCloudSyncError(null);
@@ -4363,7 +4441,7 @@ export default function App() {
         setCloudSyncBusy(false);
       }
     },
-    [isPro, finalizeCloudSignIn, showActionToast, state.language]
+    [isPro, finalizeCloudSignIn, setCloudSyncMeta, showActionToast, state.language]
   );
 
   const handleSignOutCloud = useCallback(async () => {
@@ -6176,6 +6254,8 @@ export default function App() {
             onUpdateDailyLog={(dateKey, patch) => updateDailyLog(dateKey, patch)}
             onAddTransaction={handleAddTransactionWithReminder}
             onPetCat={petCat}
+            onFeedCat={feedCat}
+            onPlayWithCat={playWithCat}
             onFeedCatQuick={(catId) => {
               const targetCat = state.cats.find((c) => c.id === catId);
               if (targetCat && targetCat.foodUnits >= 20 && targetCat.fullness < 95) {
@@ -6283,6 +6363,8 @@ export default function App() {
             onNavigateTab={handleSetActiveTab}
             onFocusCat={handleFocusCat}
             onPetCat={petCat}
+            onFeedCat={feedCat}
+            onPlayWithCat={playWithCat}
             onFeedCatQuick={(catId) => {
               const targetCat = state.cats.find((c) => c.id === catId);
               if (targetCat && targetCat.foodUnits >= 20 && targetCat.fullness < 95) {
@@ -8380,7 +8462,13 @@ export default function App() {
         cloudPendingOfflineSync={cloudPendingOfflineSync}
         onSignInCloud={() => handleSignInCloud()}
         onSignOutCloud={handleSignOutCloud}
-        onToggleCloudAutoSync={(enabled) => setCloudSyncMeta({ cloudSyncEnabled: enabled })}
+        onToggleCloudAutoSync={(enabled) => {
+          if (!isPro && enabled) {
+            openProPaywall('sync');
+            return;
+          }
+          setCloudSyncMeta({ cloudSyncEnabled: enabled });
+        }}
         onSyncCloudNow={() => handleSyncCloudNow(false)}
         onPullCloudNow={() => handlePullCloudNow()}
         isDemoMode={isDemoMode}

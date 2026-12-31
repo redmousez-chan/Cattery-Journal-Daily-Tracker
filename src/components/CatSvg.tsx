@@ -158,7 +158,7 @@ export const CatSvg: React.FC<CatSvgProps> = ({
         viewBox="0 0 120 120"
         fill="none"
         className={`select-none overflow-hidden shrink-0 ${
-          fillHeight ? 'h-full w-auto aspect-square' : ''
+          fillHeight ? 'w-full h-full aspect-square' : ''
         } ${className}`}
         aria-label={isEn ? 'Mystery secret cat (locked)' : 'แมวซีเคร็ตปริศนา (ยังไม่ปลดล็อก)'}
       >
@@ -227,7 +227,7 @@ export const CatSvg: React.FC<CatSvgProps> = ({
         viewBox="0 0 120 120"
         fill="none"
         className={`select-none overflow-hidden shrink-0 ${
-          fillHeight ? 'h-full w-auto aspect-square' : ''
+          fillHeight ? 'w-full h-full aspect-square' : ''
         } ${className}`}
         aria-label={isEn ? 'Mystery cat (awaiting reveal)' : 'น้องแมวปริศนา (รอเปิดตัว)'}
       >
@@ -352,7 +352,7 @@ export const CatSvg: React.FC<CatSvgProps> = ({
     <div
       style={fillHeight ? undefined : { width: size, height: size }}
       className={`relative inline-flex items-end justify-center select-none shrink-0 aspect-square ${
-        fillHeight ? 'h-full w-auto max-w-full max-h-full' : ''
+        fillHeight ? 'w-full h-full' : ''
       } ${motionClass} ${className}`}
     >
       <div

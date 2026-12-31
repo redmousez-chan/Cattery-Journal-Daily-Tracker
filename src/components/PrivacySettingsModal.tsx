@@ -549,7 +549,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
   onRejectFamilyJoinRequest,
   onRemoveFamilyMember,
   onLeaveFamilyRoom,
-  isPro = true,
+  isPro = false,
   onRequestPro,
   onToggleDevProAccess,
   devModeUnlocked = false,
@@ -1728,7 +1728,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
           summaryParts.push(isEn ? `+${res.coinsEarned} coins` : `+${res.coinsEarned} เหรียญ`);
         }
 
-        if (cloudUser && onSyncCloudNow) {
+        if (isPro && cloudUser && onSyncCloudNow) {
           window.setTimeout(() => {
             void Promise.resolve(onSyncCloudNow()).catch(() => {});
           }, 300);
@@ -1970,7 +1970,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
       setPendingBiometricAfterPin(false);
       setPinSetupPromptReason(null);
       setBiometricErrorMsg('');
-      if (cloudUser) {
+      if (isPro && cloudUser) {
         void saveAppPinToFirestore(cloudUser, '').catch(() => {});
         if (onSyncCloudNow) {
           window.setTimeout(() => {
@@ -2017,7 +2017,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
       setPinSetupPromptReason(null);
       setPinInput('');
       setPinError('');
-      if (cloudUser) {
+      if (isPro && cloudUser) {
         void saveAppPinToFirestore(cloudUser, '').catch(() => {});
         if (onSyncCloudNow) {
           window.setTimeout(() => {
@@ -3841,11 +3841,26 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                               ) : null}
                             </div>
                             <div className="flex items-center gap-1.5 pt-0.5" aria-hidden="true">
-                              <span className="w-4 h-4 rounded-full bg-[#FFF4EC] border-2 border-dashed border-[#EEBA8F]" title="อารมณ์" />
-                              <span className="w-4 h-4 rounded-full bg-[#EEFAF3] border-2 border-dashed border-[#99D2B1]" title="การเงิน" />
-                              <span className="w-4 h-4 rounded-full bg-[#EDF9F8] border-2 border-dashed border-[#8ECBC6]" title="เป้าหมาย" />
-                              <span className="w-4 h-4 rounded-full bg-[#F5F2FF] border-2 border-dashed border-[#C2BBEE]" title="ไดอารี่" />
-                              <span className="w-4 h-4 rounded-full bg-[#FFF2F6] border-2 border-dashed border-[#EAB0C3]" title="รอบเดือน/สุขภาพ" />
+                              <span
+                                className="w-4 h-4 rounded-full bg-[#FFF4EC] border-2 border-dashed border-[#EEBA8F]"
+                                title={isEn ? 'Mood' : 'อารมณ์'}
+                              />
+                              <span
+                                className="w-4 h-4 rounded-full bg-[#EEFAF3] border-2 border-dashed border-[#99D2B1]"
+                                title={isEn ? 'Finance' : 'การเงิน'}
+                              />
+                              <span
+                                className="w-4 h-4 rounded-full bg-[#EDF9F8] border-2 border-dashed border-[#8ECBC6]"
+                                title={isEn ? 'Goals' : 'เป้าหมาย'}
+                              />
+                              <span
+                                className="w-4 h-4 rounded-full bg-[#F5F2FF] border-2 border-dashed border-[#C2BBEE]"
+                                title={isEn ? 'Diary' : 'ไดอารี่'}
+                              />
+                              <span
+                                className="w-4 h-4 rounded-full bg-[#FFF2F6] border-2 border-dashed border-[#EAB0C3]"
+                                title={isEn ? 'Period & Health' : 'รอบเดือน/สุขภาพ'}
+                              />
                             </div>
                           </button>
                         </div>
@@ -6879,11 +6894,11 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                         className="min-h-[44px] px-3 rounded-xl border border-black/12 dark:border-white/15 text-xs font-medium flex items-center justify-center gap-1.5 hover:bg-black/5 dark:hover:bg-white/5 disabled:opacity-60 transition-colors"
                       >
                         {exportingFormat === 'csv' ? (
-                          <RefreshCw className="w-3.5 h-3.5 animate-spin text-[#2F6B4F]" />
+                          <RefreshCw className="w-3.5 h-3.5 animate-spin text-[#2F6B4F] dark:text-[#7AC49D]" />
                         ) : !isPro ? (
                           <Lock className="w-3.5 h-3.5 text-[#B87318] dark:text-[#F2C078]" />
                         ) : (
-                          <FileSpreadsheet className="w-3.5 h-3.5 text-[#2F6B4F]" />
+                          <FileSpreadsheet className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D]" />
                         )}
                         <span>
                           {exportingFormat === 'csv'
@@ -6908,11 +6923,11 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                         className="min-h-[44px] px-3 rounded-xl border border-black/12 dark:border-white/15 text-xs font-medium flex items-center justify-center gap-1.5 hover:bg-black/5 dark:hover:bg-white/5 disabled:opacity-60 transition-colors"
                       >
                         {exportingFormat === 'pdf' ? (
-                          <RefreshCw className="w-3.5 h-3.5 animate-spin text-[#2F6B4F]" />
+                          <RefreshCw className="w-3.5 h-3.5 animate-spin text-[#2F6B4F] dark:text-[#7AC49D]" />
                         ) : !isPro ? (
                           <Lock className="w-3.5 h-3.5 text-[#B87318] dark:text-[#F2C078]" />
                         ) : (
-                          <Printer className="w-3.5 h-3.5 text-[#2F6B4F]" />
+                          <Printer className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D]" />
                         )}
                         <span>
                           {exportingFormat === 'pdf'
@@ -6941,11 +6956,11 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                         className="min-h-[44px] px-3 rounded-xl border border-black/12 dark:border-white/15 text-xs font-medium flex items-center justify-center gap-1.5 hover:bg-black/5 dark:hover:bg-white/5 disabled:opacity-60 transition-colors"
                       >
                         {exportingFormat === 'md' ? (
-                          <RefreshCw className="w-3.5 h-3.5 animate-spin text-[#2F6B4F]" />
+                          <RefreshCw className="w-3.5 h-3.5 animate-spin text-[#2F6B4F] dark:text-[#7AC49D]" />
                         ) : !isPro ? (
                           <Lock className="w-3.5 h-3.5 text-[#B87318] dark:text-[#F2C078]" />
                         ) : (
-                          <FileText className="w-3.5 h-3.5 text-[#2F6B4F]" />
+                          <FileText className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D]" />
                         )}
                         <span>
                           {exportingFormat === 'md'

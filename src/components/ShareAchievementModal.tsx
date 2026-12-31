@@ -498,7 +498,7 @@ export const ShareAchievementModal: React.FC<ShareAchievementModalProps> = ({
             onClick={handleCopyText}
             className="w-full min-h-[42px] px-4 rounded-xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 text-sm font-medium flex items-center justify-center gap-2 whitespace-nowrap"
           >
-            {copied ? <Check className="w-4 h-4 shrink-0 text-[#2F6B4F]" /> : <Copy className="w-4 h-4 shrink-0" />}
+            {copied ? <Check className="w-4 h-4 shrink-0 text-[#2F6B4F] dark:text-[#7AC49D]" /> : <Copy className="w-4 h-4 shrink-0" />}
             <span>
               {copied
                 ? language === 'en'

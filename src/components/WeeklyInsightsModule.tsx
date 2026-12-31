@@ -249,7 +249,7 @@ export const WeeklyInsightsModule: React.FC<WeeklyInsightsModuleProps> = ({
   state,
   onNavigateTab,
   onOpenOnboarding,
-  isPro = true,
+  isPro = false,
   onRequestPro,
 }) => {
   const isEn = state.language === 'en';

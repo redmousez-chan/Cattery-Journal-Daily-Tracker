@@ -302,7 +302,7 @@ export const FocusTimerView: React.FC<FocusTimerViewProps> = ({
   onLogGoalProgress,
   onToggleTodoItem,
   onActionToast,
-  isPro = true,
+  isPro = false,
   onRequestPro,
 }) => {
   const isEn = language === 'en';

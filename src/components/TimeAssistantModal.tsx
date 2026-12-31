@@ -602,7 +602,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
   onOpenFocusTimer,
   onNavigateAfterSave,
   onActionToast,
-  isPro = true,
+  isPro = false,
   onRequestPro,
   familyRoom = null,
   currentFamilyUid = '',
@@ -5991,7 +5991,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                 >
                   <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 min-w-0 text-xs">
                     <BookOpen className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
-                    <span className="font-semibold text-[#4A3525] dark:text-[#F4ECE4] whitespace-nowrap">
+                    <span className="font-semibold text-[#4A3525] dark:text-[#F4ECE4] break-words">
                       {isEn ? "Today's Wrap-up" : 'สรุปเรื่องราววันนี้ก่อนนอน'}
                     </span>
                     <span className="text-black/25 dark:text-white/25" aria-hidden="true">·</span>

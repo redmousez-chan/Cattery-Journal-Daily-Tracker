@@ -34,6 +34,7 @@ interface CatComparisonWorkspaceProps {
   isRestDay?: boolean;
   language?: AppLanguage;
   isPro?: boolean;
+  quotaCats?: CompanionCat[];
   onSelectCatForCare: (catId: string) => void;
   onOpenOnboarding?: () => void;
 }
@@ -68,7 +69,8 @@ export const CatComparisonWorkspace: React.FC<CatComparisonWorkspaceProps> = ({
   todayKey: todayKeyProp,
   isRestDay: isRestDayProp,
   language = 'th',
-  isPro = true,
+  isPro = false,
+  quotaCats,
   onSelectCatForCare,
   onOpenOnboarding,
 }) => {
@@ -223,7 +225,7 @@ export const CatComparisonWorkspace: React.FC<CatComparisonWorkspaceProps> = ({
         </p>
         {onOpenOnboarding && (() => {
           const atFreeGoalCap =
-            !isPro && countPersonalGoalsForQuota(goals, cats) >= FREE_MAX_GOALS;
+            !isPro && countPersonalGoalsForQuota(goals, quotaCats ?? cats) >= FREE_MAX_GOALS;
           return (
             <button
               type="button"

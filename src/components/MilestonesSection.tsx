@@ -101,7 +101,7 @@ const BadgeEmblem: React.FC<{ item: MilestoneItem; unlocked: boolean }> = ({ ite
 
 export const MilestonesSection: React.FC<MilestonesSectionProps> = ({
   state,
-  isPro = true,
+  isPro = false,
   onRequestPro,
   onNavigateCatShop,
   onOpenRewardHistory,

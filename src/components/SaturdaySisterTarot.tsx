@@ -24,7 +24,7 @@ export const SaturdaySisterTarot: React.FC<SaturdaySisterTarotProps> = ({
   tarotDraw,
   dateKey,
   language = 'th',
-  isPro = true,
+  isPro = false,
   onRequestPro,
   onSaveTarotDraw,
   onAddTarotNote,

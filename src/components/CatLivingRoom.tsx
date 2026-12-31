@@ -329,7 +329,7 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
   isRestDay = false,
   todayKey: todayKeyProp,
   dailyLogs,
-  isPro = true,
+  isPro = false,
   onRequestPro,
 }) => {
   const isEn = language === 'en';
@@ -941,6 +941,13 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
             : pose.activity;
 
         const catHeightPercent = resolveCatHeightPercent(activePose);
+        // 16:9 canvas => explicit square width % prevents WebKit/iPad Safari from collapsing auto-width flex children to 0px
+        const catWidthPercent = Math.round(((catHeightPercent * 9) / 16) * 100) / 100;
+        const safePosX = Math.min(92, Math.max(8, Number.isFinite(posX) ? posX : 50));
+        const safePosBottomPct = Math.min(
+          20,
+          Math.max(2, Number.isFinite(posBottomPct) ? posBottomPct : 8)
+        );
         const catBodyScore = getCatBodyScore(cat);
         const catGoalProgress = getEffectiveCatGoalProgressPercent(cat, goals, cats);
 
@@ -962,18 +969,19 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
           ? 40
           : speechBubble?.catId === cat.id || isHeartBurstCat || isTapBouncing
           ? 35
-          : getSceneDepthZIndex(posBottomPct, { isCat: true });
+          : getSceneDepthZIndex(safePosBottomPct, { isCat: true });
 
         return (
           <div
             key={cat.id}
-            onPointerDown={(e) => handleCatPointerDown(e, cat, posX, posBottomPct)}
+            onPointerDown={(e) => handleCatPointerDown(e, cat, safePosX, safePosBottomPct)}
             onPointerMove={handleCatPointerMove}
             onPointerUp={(e) => handleCatPointerUp(e, cat)}
             onPointerCancel={(e) => handleCatPointerCancel(e, cat)}
             style={{
-              left: `${posX}%`,
-              bottom: `${posBottomPct}%`,
+              left: `${safePosX}%`,
+              bottom: `${safePosBottomPct}%`,
+              width: `${catWidthPercent}%`,
               height: `${catHeightPercent}%`,
               transform: `translateX(-50%) ${
                 isBeingDragged
@@ -986,8 +994,6 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
               touchAction: onMoveCatPosition ? 'none' : 'manipulation',
             }}
             className={`absolute flex items-end justify-center ${
-              !onMoveCatPosition ? 'min-w-[48px] px-2 pt-2 -mx-2' : ''
-            } ${
               onMoveCatPosition
                 ? isBeingDragged
                   ? 'cursor-grabbing'
@@ -996,7 +1002,7 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
             } transition-transform duration-150 ease-out`}
           >
             <div
-              className={`h-full flex items-end justify-center ${
+              className={`w-full h-full flex items-end justify-center ${
                 pose.roam &&
                 !customPos &&
                 !isBeingDragged &&
@@ -1030,7 +1036,7 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
                     ? 'Tap for cat details'
                     : 'แตะเพื่อดูข้อมูลน้องแมว'
                 })`}
-                className={`group relative h-full flex flex-col items-center justify-end focus:outline-none ${
+                className={`group relative w-full h-full flex flex-col items-center justify-end focus:outline-none ${
                   !onMoveCatPosition ? 'hover:scale-105 active:scale-95 transition-transform' : ''
                 } ${isSelected || isBeingDragged ? 'drop-shadow-md' : ''}`}
               >

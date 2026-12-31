@@ -27,14 +27,21 @@ import {
   getFinanceCategoryLabel,
   getIsoWeekKey,
 } from '../data/dimensions';
-import { FREE_MAX_GOALS } from '../services/proEntitlement';
+import { FREE_MAX_GOALS, countPersonalGoalsForQuota } from '../services/proEntitlement';
 import { getLogicalTodayKey } from '../utils/logicalDate';
 import { summarizeTransactions } from '../utils/journalMetrics';
-import type { AppLanguage, BudgetSettings, FinanceTransaction, Goal } from '../types/journal';
+import type {
+  AppLanguage,
+  BudgetSettings,
+  CompanionCat,
+  FinanceTransaction,
+  Goal,
+} from '../types/journal';
 
 interface PlannerLedgerWorkspaceProps {
   transactions: FinanceTransaction[];
   goals: Goal[];
+  cats?: CompanionCat[];
   selectedDate: string;
   hideAmounts: boolean;
   language: AppLanguage;
@@ -64,6 +71,7 @@ const RECENT_OVERVIEW_LIMIT = 8;
 export const PlannerLedgerWorkspace: React.FC<PlannerLedgerWorkspaceProps> = ({
   transactions,
   goals,
+  cats = [],
   selectedDate,
   hideAmounts,
   language,
@@ -75,7 +83,7 @@ export const PlannerLedgerWorkspace: React.FC<PlannerLedgerWorkspaceProps> = ({
   onUpdateTransaction,
   onDeleteTransaction,
   onActionToast,
-  isPro = true,
+  isPro = false,
 }) => {
   const isEn = language === 'en';
   const [activeView, setActiveView] = useState<'overview' | 'analytics'>('overview');
@@ -1275,7 +1283,8 @@ export const PlannerLedgerWorkspace: React.FC<PlannerLedgerWorkspaceProps> = ({
                           : 'เพิ่มการคุมงบนี้เป็นเป้าหมายการเงิน เพื่อสะสมแต้มและปลดล็อกน้องแมวสามสี!'}
                       </span>
                       {(() => {
-                        const atFreeGoalCap = !isPro && goals.length >= FREE_MAX_GOALS;
+                        const atFreeGoalCap =
+                          !isPro && countPersonalGoalsForQuota(goals, cats) >= FREE_MAX_GOALS;
                         return (
                           <button
                             type="button"

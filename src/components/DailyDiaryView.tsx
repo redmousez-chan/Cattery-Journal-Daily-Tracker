@@ -1219,7 +1219,7 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
   onEditEntry,
   onPreviewImage,
   onActionToast,
-  isPro = true,
+  isPro = false,
   onRequestPro,
 }) => {
   const isEn = language === 'en';

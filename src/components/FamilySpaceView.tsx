@@ -62,6 +62,8 @@ import {
 import { CatSvg } from './CatSvg';
 import { UnifiedCatAvatar } from './UnifiedCatAvatar';
 import { FamilyStackedProgressBar } from './FamilyStackedProgressBar';
+import { CatCareActionBar } from './UnifiedCatCareControls';
+import type { FeedPortionType } from '../hooks/useJournalStore';
 import { getFamilyGoalPeriodStatus } from '../utils/goalPeriod';
 import { getLogicalTodayKey } from '../utils/logicalDate';
 import {
@@ -127,7 +129,11 @@ interface FamilySpaceViewProps {
   onAddHouseItem?: (item: { title: string; kind: 'shopping' | 'meal' }) => Promise<void>;
   onToggleHouseItem?: (itemId: string) => Promise<void>;
   onDeleteHouseItem?: (itemId: string) => Promise<void>;
-  onCareFamilyCat?: (secretId: SecretCatId, action: 'pet' | 'treat') => Promise<void>;
+  onCareFamilyCat?: (
+    secretId: SecretCatId,
+    action: 'pet' | 'treat' | 'play',
+    portion?: FeedPortionType
+  ) => Promise<void>;
   sharedTreats?: number;
   onOpenSanctuary?: () => void;
   onActionToast?: (title: string, detail?: string) => void;
@@ -248,7 +254,7 @@ export const FamilySpaceView: React.FC<FamilySpaceViewProps> = ({
   sharedTreats = 0,
   onOpenSanctuary,
   onActionToast,
-  isPro = true,
+  isPro = false,
   onRequestPro,
 }) => {
   const isEn = language === 'en';
@@ -2093,7 +2099,7 @@ export const FamilySpaceView: React.FC<FamilySpaceViewProps> = ({
                           {item.kind === 'meal' ? (
                             <Utensils className="w-3.5 h-3.5 text-amber-600" />
                           ) : (
-                            <ShoppingBag className="w-3.5 h-3.5 text-[#2F6B4F]" />
+                            <ShoppingBag className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D]" />
                           )}
                         </span>
                         <span
@@ -2238,24 +2244,17 @@ export const FamilySpaceView: React.FC<FamilySpaceViewProps> = ({
                       )}
                     </div>
                     {onCareFamilyCat && (
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          disabled={busyAction}
-                          onClick={() => void onCareFamilyCat(sid, 'pet')}
-                          className="flex-1 min-h-[34px] px-2.5 rounded-xl bg-white dark:bg-[#141D18] border border-black/10 dark:border-white/15 hover:border-[#2F6B4F] text-[11px] font-medium whitespace-nowrap"
-                        >
-                          🤍 {isEn ? 'Pet' : 'ลูบหัว'} ({careState?.petCount || 0})
-                        </button>
-                        <button
-                          type="button"
-                          disabled={busyAction || sharedTreats <= 0}
-                          onClick={() => void onCareFamilyCat(sid, 'treat')}
-                          className="flex-1 min-h-[34px] px-2.5 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-[11px] font-medium whitespace-nowrap disabled:opacity-45"
-                        >
-                          🐟 {isEn ? 'Treat' : 'ป้อนขนม'} ({careState?.treatCount || 0})
-                        </button>
-                      </div>
+                      <CatCareActionBar
+                        catName={isEn ? meta.nameEn : meta.nameTh}
+                        availableFood={sharedTreats}
+                        isSharedTreats
+                        toyType="wand"
+                        disabled={busyAction}
+                        language={language}
+                        onFeedPortion={(portion) => void onCareFamilyCat(sid, 'treat', portion)}
+                        onPet={() => void onCareFamilyCat(sid, 'pet')}
+                        onPlay={() => void onCareFamilyCat(sid, 'play')}
+                      />
                     )}
                   </div>
                 ) : (

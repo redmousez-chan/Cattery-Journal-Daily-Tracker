@@ -71,7 +71,13 @@ import { SATURDAY_SISTER_CARDS } from '../data/tarotDeckData';
 import { getCrystalForTarotCard } from '../data/tarotCrystalPairing';
 import { getTarotBackSvg, getTarotCardSvg } from '../data/saturdaySisterArt';
 import { PageTipBanner } from './PageTipBanner';
-import { previewGoalFoodAward } from '../hooks/useJournalStore';
+import {
+  FOOD_PORTIONS,
+  previewGoalFoodAward,
+  type FeedPortionType,
+} from '../hooks/useJournalStore';
+import { CAT_TOY_META, resolveCatToyType } from '../data/catToys';
+import { CatBodyShapeGauge, CatCareActionBar } from './UnifiedCatCareControls';
 import {
   formatHealthSourceLabel,
   getDailyJournalNotes,
@@ -243,7 +249,9 @@ interface DashboardViewProps {
   onOpenYesterdayCatchup?: (yesterdayKey: string) => void;
   onAddTransaction: (tx: Omit<FinanceTransaction, 'id'>) => void;
   onPetCat: (catId: string) => void;
+  onFeedCat?: (catId: string, portion: FeedPortionType) => void;
   onFeedCatQuick?: (catId: string) => boolean;
+  onPlayWithCat?: (catId: string) => void;
   onToggleWidget: (id: DashboardWidgetId) => void;
   onMoveWidget: (id: DashboardWidgetId, direction: 'up' | 'down') => void;
   onOpenOnboarding: (dimension?: LifeDimension) => void;
@@ -270,7 +278,11 @@ interface DashboardViewProps {
     goalTitle?: string;
   }) => Promise<void>;
   sharedTreats?: number;
-  onCareFamilyGoalCat?: (goalId: string, action: 'pet' | 'treat') => Promise<void> | void;
+  onCareFamilyGoalCat?: (
+    goalId: string,
+    action: 'pet' | 'treat' | 'play',
+    portion?: FeedPortionType
+  ) => Promise<void> | void;
   onOpenFamilyManage?: () => void;
   onToggleGoalHealthConnect?: (goalId: string, enabled: boolean) => void;
   onSyncHealthConnectGoalsNow?: (
@@ -460,7 +472,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   onMarkYesterdayRestDay,
   onOpenYesterdayCatchup,
   onPetCat,
+  onFeedCat,
   onFeedCatQuick,
+  onPlayWithCat,
   onToggleWidget,
   onMoveWidget,
   onOpenOnboarding,
@@ -492,7 +506,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   nativeHealthSyncBusy = false,
   onOpenManualHealthEntry,
   onSaveHealthToDiary,
-  isPro = true,
+  isPro = false,
   onRequestPro,
   isDemoMode = false,
   weatherLoading = false,
@@ -753,17 +767,27 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     [state.cats]
   );
 
-  const ownedCurrentCats = useMemo(
+  const unlockedRoomCats = useMemo(
     () =>
       activeCats.filter(
-        (c) => Boolean(c.unlocked) && !(c as { isLocked?: boolean }).isLocked && !c.isRunaway
+        (c) => Boolean(c.unlocked) && !(c as { isLocked?: boolean }).isLocked
       ),
     [activeCats]
   );
 
+  const ownedCurrentCats = useMemo(
+    () => unlockedRoomCats.filter((c) => !c.isRunaway),
+    [unlockedRoomCats]
+  );
+
+  const totalUnlockedCatCount = useMemo(
+    () => state.cats.filter((c) => Boolean(c.unlocked)).length,
+    [state.cats]
+  );
+
   const primaryCat = useMemo(
-    () => ownedCurrentCats[0] || activeCats.find((c) => Boolean(c.unlocked)),
-    [ownedCurrentCats, activeCats]
+    () => ownedCurrentCats[0] || unlockedRoomCats[0] || activeCats.find((c) => Boolean(c.unlocked)),
+    [ownedCurrentCats, unlockedRoomCats, activeCats]
   );
 
   const focusedMiniCat = useMemo(() => {
@@ -1684,8 +1708,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               )}
               <CatLivingRoom
                 embedded
-                cats={ownedCurrentCats}
+                cats={unlockedRoomCats}
                 goals={state.goals}
+                unlockedCatCount={totalUnlockedCatCount}
                 isPro={isPro}
                 onRequestPro={onRequestPro}
                 selectedCatId={focusedMiniCat?.id || ''}
@@ -2500,13 +2525,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 <button
                   type="button"
                   onClick={defaultCardAction}
-                  className="flex items-center gap-2.5 min-w-[215px] flex-1 text-left group cursor-pointer"
+                  className="flex items-center gap-2.5 min-w-0 flex-1 text-left group cursor-pointer"
                 >
                   <span className="w-10 h-10 rounded-2xl bg-emerald-500/12 text-[#2F6B4F] dark:text-[#7AC49D] flex items-center justify-center shrink-0">
                     <CheckSquare className="w-5 h-5" strokeWidth={2.1} />
                   </span>
                   <div className="min-w-0 flex-1">
-                    <h2 className="text-[19px] sm:text-[21px] font-bold text-[#1A1A1A] dark:text-white leading-snug group-hover:text-[var(--accent)] transition-colors whitespace-nowrap">
+                    <h2 className="text-[19px] sm:text-[21px] font-bold text-[#1A1A1A] dark:text-white leading-snug group-hover:text-[var(--accent)] transition-colors break-words">
                       {isEn ? 'Schedule & To-Do' : 'นัดหมาย & To-Do'}
                     </h2>
                     {todayScheduleSummary.tier === 'upcoming_3h' && (
@@ -3332,8 +3357,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                         visualMoodIcons
                         celebrateAllTick={heroCelebrateTick}
                         heartBurst={heroHeartBurst}
-                        cats={ownedCurrentCats}
+                        cats={unlockedRoomCats}
                         goals={state.goals}
+                        unlockedCatCount={totalUnlockedCatCount}
                         isPro={isPro}
                         onRequestPro={onRequestPro}
                         selectedCatId={focusedMiniCat?.id || ''}
@@ -4016,41 +4042,57 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   )}
                 </div>
 
-                {/* Fullness (%) & Happiness (%) Status Bars */}
+                {/* Fullness (%), Happiness (%) & Gradient Body Shape Gauge */}
                 {cat.unlocked && (
-                  <div className="grid grid-cols-2 gap-3">
-                    <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/6 dark:border-white/10 p-3 space-y-2">
-                      <div className="flex items-center justify-between gap-1.5">
-                        <span className="text-[15px] font-bold text-[#46564E] dark:text-[#B4C3BA]">
-                          {isEn ? 'Fullness' : 'ความอิ่ม'}
-                        </span>
-                        <span className="text-[16px] font-mono-num tabular-nums font-bold text-[#1A1A1A] dark:text-white">
-                          {Math.round(catProfile.fullness)}%
-                        </span>
+                  <div className="space-y-2.5">
+                    <div className="grid grid-cols-2 gap-3">
+                      <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/6 dark:border-white/10 p-3 space-y-2">
+                        <div className="flex items-center justify-between gap-1.5">
+                          <span className="text-[15px] font-bold text-[#46564E] dark:text-[#B4C3BA]">
+                            {isEn ? 'Fullness' : 'ความอิ่ม'}
+                          </span>
+                          <span className="text-[16px] font-mono-num tabular-nums font-bold text-[#1A1A1A] dark:text-white">
+                            {Math.round(catProfile.fullness)}%
+                          </span>
+                        </div>
+                        <div className="h-3 rounded-full bg-black/8 dark:bg-white/10 overflow-hidden">
+                          <div
+                            className="h-full rounded-full bg-amber-500 transition-all duration-300"
+                            style={{ width: `${Math.min(100, Math.max(0, catProfile.fullness))}%` }}
+                          />
+                        </div>
                       </div>
-                      <div className="h-3 rounded-full bg-black/8 dark:bg-white/10 overflow-hidden">
-                        <div
-                          className="h-full rounded-full bg-amber-500 transition-all duration-300"
-                          style={{ width: `${Math.min(100, Math.max(0, catProfile.fullness))}%` }}
-                        />
+                      <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/6 dark:border-white/10 p-3 space-y-2">
+                        <div className="flex items-center justify-between gap-1.5">
+                          <span className="text-[15px] font-bold text-[#46564E] dark:text-[#B4C3BA]">
+                            {isEn ? 'Happiness' : 'ความสุข'}
+                          </span>
+                          <span className="text-[16px] font-mono-num tabular-nums font-bold text-[#1A1A1A] dark:text-white">
+                            {Math.round(catProfile.happiness)}%
+                          </span>
+                        </div>
+                        <div className="h-3 rounded-full bg-black/8 dark:bg-white/10 overflow-hidden">
+                          <div
+                            className="h-full rounded-full bg-[#2F6B4F] transition-all duration-300"
+                            style={{ width: `${Math.min(100, Math.max(0, catProfile.happiness))}%` }}
+                          />
+                        </div>
                       </div>
                     </div>
-                    <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/6 dark:border-white/10 p-3 space-y-2">
-                      <div className="flex items-center justify-between gap-1.5">
-                        <span className="text-[15px] font-bold text-[#46564E] dark:text-[#B4C3BA]">
-                          {isEn ? 'Happiness' : 'ความสุข'}
-                        </span>
-                        <span className="text-[16px] font-mono-num tabular-nums font-bold text-[#1A1A1A] dark:text-white">
-                          {Math.round(catProfile.happiness)}%
-                        </span>
-                      </div>
-                      <div className="h-3 rounded-full bg-black/8 dark:bg-white/10 overflow-hidden">
-                        <div
-                          className="h-full rounded-full bg-[#2F6B4F] transition-all duration-300"
-                          style={{ width: `${Math.min(100, Math.max(0, catProfile.happiness))}%` }}
-                        />
-                      </div>
-                    </div>
+
+                    {!catProfile.isSecret && (
+                      <CatBodyShapeGauge
+                        bodyScore={catProfile.bodyScore}
+                        bodyCondition={catProfile.bodyCondition}
+                        bodyLabel={catProfile.bodyConditionLabel}
+                        ageStageLabel={
+                          isEn ? catProfile.ageStage.labelEn : catProfile.ageStage.labelTh
+                        }
+                        growthPct={goalPct}
+                        hasCrown={catProfile.ageStage.hasCrown}
+                        language={state.language}
+                      />
+                    )}
                   </div>
                 )}
 
@@ -4084,89 +4126,128 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   </div>
                 )}
 
-                {/* Interactive Pet & Feed Buttons + Link to Full Cat House */}
+                {/* Unified 4-Portion Feed + Pet + Toy Play + Link to Full Cat House */}
                 {cat.unlocked ? (
-                  <div className="space-y-2.5 pt-1">
-                    <div className="grid grid-cols-2 gap-2.5">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onPetCat(cat.id);
-                          setSelectedMiniCatId(cat.id);
-                          setHeroHeartBurst({ catId: cat.id, tick: Date.now() });
-                          setModalCatReaction({
-                            catId: cat.id,
-                            kind: 'pet',
-                            message: isEn
-                              ? 'Purr~ Happiness increased! 💛'
-                              : 'เมี๊ยว~ อารมณ์ดีขึ้นแล้ว (+ความสุข)',
-                            tick: Date.now(),
-                          });
-                        }}
-                        className="min-h-[52px] px-3 rounded-2xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-[16px] font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-all active:scale-[0.98] cursor-pointer"
-                      >
-                        <span aria-hidden="true">🤍</span>
-                        <span className="whitespace-nowrap">{isEn ? 'Pet' : 'ลูบหัว'}</span>
-                      </button>
-
-                      {onFeedCatQuick && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const ok = onFeedCatQuick(cat.id);
+                  (() => {
+                    const availableFood = cat.isSecret ? sharedTreats : cat.foodUnits;
+                    const toyType = resolveCatToyType(cat);
+                    const toyMeta = CAT_TOY_META[toyType] || CAT_TOY_META.wand;
+                    return (
+                      <div className="space-y-2.5 pt-1">
+                        <div className="flex items-center justify-between gap-2 text-[12px] text-[#5E6B63] dark:text-[#98A69D] px-0.5">
+                          <span className="inline-flex items-center gap-1 font-medium">
+                            <Fish className="w-3.5 h-3.5 text-amber-600 dark:text-amber-300 shrink-0" />
+                            <span>
+                              {cat.isSecret
+                                ? isEn
+                                  ? 'Shared Treats'
+                                  : 'ขนมส่วนกลาง'
+                                : isEn
+                                ? 'Cat Food'
+                                : 'อาหารแมว'}
+                            </span>
+                          </span>
+                          <span className="font-mono-num font-bold text-[#1A2620] dark:text-[#EDF2EE]">
+                            {availableFood.toLocaleString(locale)}
+                          </span>
+                        </div>
+                        <CatCareActionBar
+                          catName={cat.name}
+                          availableFood={availableFood}
+                          isSharedTreats={Boolean(cat.isSecret)}
+                          isChubby={catProfile.chubby}
+                          toyType={toyType}
+                          language={state.language}
+                          onFeedPortion={(portion) => {
+                            const spec = FOOD_PORTIONS[portion];
                             setSelectedMiniCatId(cat.id);
-                            if (ok) {
+                            if (availableFood < spec.cost) {
+                              setModalCatReaction({
+                                catId: cat.id,
+                                kind: 'info',
+                                message: isEn
+                                  ? `Need ${spec.cost} food (have ${availableFood})`
+                                  : `อาหารแมวไม่พอ (ต้องใช้ ${spec.cost} · มี ${availableFood})`,
+                                tick: Date.now(),
+                              });
+                              return;
+                            }
+                            if (onFeedCat) {
+                              onFeedCat(cat.id, portion);
                               setHeroHeartBurst({ catId: cat.id, tick: Date.now() });
                               setModalCatReaction({
                                 catId: cat.id,
                                 kind: 'feed',
                                 message: isEn
-                                  ? 'Yum! Fullness & happiness boosted 🐟'
-                                  : 'งั่มๆ อร่อยจัง! น้องอิ่มขึ้นแล้ว 🐟',
+                                  ? `Yum! ${spec.labelEn} (+${spec.fullnessGain}% fullness) 🐟`
+                                  : `งั่มๆ ${spec.labelTh}! อิ่มขึ้น +${spec.fullnessGain}% 🐟`,
                                 tick: Date.now(),
                               });
-                            } else {
-                              setModalCatReaction({
-                                catId: cat.id,
-                                kind: 'info',
-                                message:
-                                  cat.fullness >= 95
-                                    ? isEn
-                                      ? 'Already full right now!'
-                                      : 'น้องอิ่มแปล้แล้วค่ะ ลูบหัวแทนได้นะ'
-                                    : isEn
-                                    ? `Need 20 food (have ${cat.foodUnits})`
-                                    : `ขนมแมวไม่พอ (มี ${cat.foodUnits}/20)`,
-                                tick: Date.now(),
-                              });
+                            } else if (onFeedCatQuick) {
+                              const ok = onFeedCatQuick(cat.id);
+                              if (ok) {
+                                setHeroHeartBurst({ catId: cat.id, tick: Date.now() });
+                                setModalCatReaction({
+                                  catId: cat.id,
+                                  kind: 'feed',
+                                  message: isEn
+                                    ? 'Yum! Fullness & happiness boosted 🐟'
+                                    : 'งั่มๆ อร่อยจัง! น้องอิ่มขึ้นแล้ว 🐟',
+                                  tick: Date.now(),
+                                });
+                              }
                             }
                           }}
-                          className="min-h-[52px] px-3 rounded-2xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-900 dark:text-amber-200 border border-amber-500/35 text-[16px] font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-all active:scale-[0.98] cursor-pointer"
-                        >
-                          <span aria-hidden="true">🐟</span>
-                          <span className="whitespace-nowrap">
-                            {isEn ? 'Feed Snack' : 'ป้อนขนม'}
-                          </span>
-                        </button>
-                      )}
-                    </div>
+                          onPet={() => {
+                            onPetCat(cat.id);
+                            setSelectedMiniCatId(cat.id);
+                            setHeroHeartBurst({ catId: cat.id, tick: Date.now() });
+                            setModalCatReaction({
+                              catId: cat.id,
+                              kind: 'pet',
+                              message: isEn
+                                ? 'Purr~ Happiness increased! 💛'
+                                : 'เมี๊ยว~ อารมณ์ดีขึ้นแล้ว (+ความสุข)',
+                              tick: Date.now(),
+                            });
+                          }}
+                          onPlay={
+                            onPlayWithCat
+                              ? () => {
+                                  onPlayWithCat(cat.id);
+                                  setSelectedMiniCatId(cat.id);
+                                  setHeroHeartBurst({ catId: cat.id, tick: Date.now() });
+                                  setModalCatReaction({
+                                    catId: cat.id,
+                                    kind: 'pet',
+                                    message: isEn
+                                      ? `Fun playtime with ${toyMeta.nameEn}! ${toyMeta.emoji}`
+                                      : `สนุกจังเลย! เล่น${toyMeta.nameTh}เพลินเลย ${toyMeta.emoji}`,
+                                    tick: Date.now(),
+                                  });
+                                }
+                              : undefined
+                          }
+                        />
 
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setModalCatReaction(null);
-                        setDashboardCatModal(null);
-                        if (onFocusCat) {
-                          onFocusCat(cat.id);
-                        } else {
-                          onNavigateTab('garden');
-                        }
-                      }}
-                      className="w-full min-h-[44px] rounded-xl text-[15px] font-bold text-[var(--accent)] dark:text-[var(--accent-dark-text)] hover:bg-[var(--accent-soft)] inline-flex items-center justify-center gap-1 transition-colors cursor-pointer"
-                    >
-                      <span>{isEn ? 'View in Full Cat House →' : 'ดูในบ้านแมวเต็มรูปแบบ →'}</span>
-                    </button>
-                  </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setModalCatReaction(null);
+                            setDashboardCatModal(null);
+                            if (onFocusCat) {
+                              onFocusCat(cat.id);
+                            } else {
+                              onNavigateTab('garden');
+                            }
+                          }}
+                          className="w-full min-h-[44px] rounded-xl text-[15px] font-bold text-[var(--accent)] dark:text-[var(--accent-dark-text)] hover:bg-[var(--accent-soft)] inline-flex items-center justify-center gap-1 transition-colors cursor-pointer"
+                        >
+                          <span>{isEn ? 'View in Full Cat House →' : 'ดูในบ้านแมวเต็มรูปแบบ →'}</span>
+                        </button>
+                      </div>
+                    );
+                  })()
                 ) : (
                   <button
                     type="button"
@@ -4200,12 +4281,15 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         const catDisplayName = fgProfile.name;
         const totalPct = fgStats.progressPct;
 
-        const handleCareDashboardFamilyCat = async (action: 'pet' | 'treat') => {
+        const handleCareDashboardFamilyCat = async (
+          action: 'pet' | 'treat' | 'play',
+          portion?: FeedPortionType
+        ) => {
           if (!onCareFamilyGoalCat || familyCatBusy) return;
           setFamilyCatBusy(true);
           setFamilyCatAnim(action === 'treat' ? 'eating' : 'jumping');
           try {
-            await onCareFamilyGoalCat(fg.id, action);
+            await onCareFamilyGoalCat(fg.id, action, portion);
           } finally {
             setFamilyCatBusy(false);
             window.setTimeout(() => setFamilyCatAnim('idle'), 950);
@@ -4291,43 +4375,54 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 </div>
               </div>
 
-              {/* Fullness & Happiness Bars Side-by-Side */}
+              {/* Fullness, Happiness & Gradient Body Shape Gauge */}
               {!isPending && (
-                <div className="grid grid-cols-2 gap-2.5">
-                  <div className="rounded-xl bg-[#FAF8F4] dark:bg-white/5 border border-black/6 dark:border-white/10 p-2.5 space-y-1">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="text-[#5E6B63] dark:text-[#98A69D]">
-                        {isEn ? 'Fullness' : 'ความอิ่ม'}
-                      </span>
-                      <span className="font-mono-num font-semibold text-[#1A2620] dark:text-[#EDF2EE]">
-                        {fgStats.fullness}%
-                      </span>
+                <div className="space-y-2.5">
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div className="rounded-xl bg-[#FAF8F4] dark:bg-white/5 border border-black/6 dark:border-white/10 p-2.5 space-y-1">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="text-[#5E6B63] dark:text-[#98A69D]">
+                          {isEn ? 'Fullness' : 'ความอิ่ม'}
+                        </span>
+                        <span className="font-mono-num font-semibold text-[#1A2620] dark:text-[#EDF2EE]">
+                          {fgStats.fullness}%
+                        </span>
+                      </div>
+                      <div className="h-2 rounded-full bg-black/8 dark:bg-white/10 overflow-hidden">
+                        <div
+                          className={`h-full rounded-full transition-all ${
+                            fgStats.isHungry ? 'bg-rose-500' : 'bg-amber-500'
+                          }`}
+                          style={{ width: `${Math.min(100, Math.max(0, fgStats.fullness))}%` }}
+                        />
+                      </div>
                     </div>
-                    <div className="h-2 rounded-full bg-black/8 dark:bg-white/10 overflow-hidden">
-                      <div
-                        className={`h-full rounded-full transition-all ${
-                          fgStats.isHungry ? 'bg-rose-500' : 'bg-amber-500'
-                        }`}
-                        style={{ width: `${Math.min(100, Math.max(0, fgStats.fullness))}%` }}
-                      />
+                    <div className="rounded-xl bg-[#FAF8F4] dark:bg-white/5 border border-black/6 dark:border-white/10 p-2.5 space-y-1">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="text-[#5E6B63] dark:text-[#98A69D]">
+                          {isEn ? 'Happiness' : 'ความสุข'}
+                        </span>
+                        <span className="font-mono-num font-semibold text-[#1A2620] dark:text-[#EDF2EE]">
+                          {fgStats.happiness}%
+                        </span>
+                      </div>
+                      <div className="h-2 rounded-full bg-black/8 dark:bg-white/10 overflow-hidden">
+                        <div
+                          className="h-full rounded-full bg-[#2F6B4F] transition-all"
+                          style={{ width: `${Math.min(100, Math.max(0, fgStats.happiness))}%` }}
+                        />
+                      </div>
                     </div>
                   </div>
-                  <div className="rounded-xl bg-[#FAF8F4] dark:bg-white/5 border border-black/6 dark:border-white/10 p-2.5 space-y-1">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="text-[#5E6B63] dark:text-[#98A69D]">
-                        {isEn ? 'Happiness' : 'ความสุข'}
-                      </span>
-                      <span className="font-mono-num font-semibold text-[#1A2620] dark:text-[#EDF2EE]">
-                        {fgStats.happiness}%
-                      </span>
-                    </div>
-                    <div className="h-2 rounded-full bg-black/8 dark:bg-white/10 overflow-hidden">
-                      <div
-                        className="h-full rounded-full bg-[#2F6B4F] transition-all"
-                        style={{ width: `${Math.min(100, Math.max(0, fgStats.happiness))}%` }}
-                      />
-                    </div>
-                  </div>
+                  <CatBodyShapeGauge
+                    bodyScore={fgProfile.bodyScore}
+                    bodyCondition={fgProfile.bodyCondition}
+                    bodyLabel={fgProfile.bodyConditionLabel}
+                    ageStageLabel={isEn ? fgProfile.ageStage.labelEn : fgProfile.ageStage.labelTh}
+                    growthPct={fgStats.growthProgress}
+                    hasCrown={fgProfile.ageStage.hasCrown}
+                    language={state.language}
+                  />
                 </div>
               )}
 
@@ -4357,36 +4452,32 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 />
               </div>
 
-              {/* Pet & Feed Actions (matching Personal Cat Modal & GoalsView) */}
+              {/* Unified 4-Portion Feed + Pet + Feather Wand Controls */}
               {!isPending && onCareFamilyGoalCat ? (
-                <div className="flex flex-wrap items-center gap-2 pt-1">
-                  <button
-                    type="button"
-                    disabled={familyCatBusy}
-                    onClick={() => void handleCareDashboardFamilyCat('pet')}
-                    className="flex-1 min-h-[42px] px-3.5 py-2 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-55 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
-                  >
-                    <Heart className="w-3.5 h-3.5 fill-current shrink-0" />
-                    <span>{isEn ? 'Pet Cat' : 'ลูบหัว'}</span>
-                  </button>
-                  <button
-                    type="button"
-                    disabled={familyCatBusy}
-                    onClick={() => void handleCareDashboardFamilyCat('treat')}
-                    title={
-                      isEn
-                        ? `Feed using shared treats (-${FAMILY_PARK_TREAT_COST})`
-                        : `ป้อนอาหารจากคลังขนมส่วนกลาง (-${FAMILY_PARK_TREAT_COST})`
-                    }
-                    className="flex-1 min-h-[42px] px-3.5 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 disabled:opacity-55 text-amber-800 dark:text-amber-300 border border-amber-500/30 text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
-                  >
-                    <Fish className="w-3.5 h-3.5 shrink-0" />
-                    <span>
-                      {isEn
-                        ? `Feed (${sharedTreats.toLocaleString(locale)})`
-                        : `ป้อนอาหาร (${sharedTreats.toLocaleString(locale)})`}
+                <div className="space-y-2 pt-1">
+                  <div className="flex items-center justify-between gap-2 text-[11px] text-[#5E6B63] dark:text-[#98A69D] px-0.5">
+                    <span className="inline-flex items-center gap-1 font-medium">
+                      <Fish className="w-3.5 h-3.5 text-amber-600 dark:text-amber-300 shrink-0" />
+                      <span>{isEn ? 'Shared Treats' : 'คลังขนมส่วนกลาง'}</span>
                     </span>
-                  </button>
+                    <span className="font-mono-num font-bold text-[#1A2620] dark:text-[#EDF2EE]">
+                      {sharedTreats.toLocaleString(locale)}
+                    </span>
+                  </div>
+                  <CatCareActionBar
+                    catName={catDisplayName}
+                    availableFood={sharedTreats}
+                    isSharedTreats
+                    isChubby={fgProfile.chubby}
+                    toyType="wand"
+                    disabled={familyCatBusy}
+                    language={state.language}
+                    onFeedPortion={(portion) =>
+                      void handleCareDashboardFamilyCat('treat', portion)
+                    }
+                    onPet={() => void handleCareDashboardFamilyCat('pet')}
+                    onPlay={() => void handleCareDashboardFamilyCat('play')}
+                  />
                 </div>
               ) : (
                 <button

@@ -1170,9 +1170,13 @@ export function applyFamilyCheer(
 export function applySharedFamilyCatCare(
   room: FamilyRoom,
   secretId: SecretCatId,
-  action: 'pet' | 'treat',
+  action: 'pet' | 'treat' | 'play',
   memberName: string,
-  language: AppLanguage = 'th'
+  language: AppLanguage = 'th',
+  options?: {
+    xpGain?: number;
+    treatUnits?: number;
+  }
 ): FamilyRoom {
   const nowIso = new Date().toISOString();
   const prevStats = getRoomCoopStats(room);
@@ -1181,10 +1185,14 @@ export function applySharedFamilyCatCare(
     petCount: 0,
     treatCount: 0,
   };
+  const xpGain =
+    options?.xpGain ?? (action === 'treat' ? 18 : action === 'play' ? 12 : 6);
+  const treatIncrement =
+    action === 'treat' ? Math.max(1, options?.treatUnits ?? 1) : 0;
   const updatedCare: FamilyCatCareState = {
-    bondingXp: existingCare.bondingXp + (action === 'treat' ? 18 : 6),
-    petCount: existingCare.petCount + (action === 'pet' ? 1 : 0),
-    treatCount: existingCare.treatCount + (action === 'treat' ? 1 : 0),
+    bondingXp: existingCare.bondingXp + xpGain,
+    petCount: existingCare.petCount + (action === 'pet' || action === 'play' ? 1 : 0),
+    treatCount: existingCare.treatCount + treatIncrement,
     lastCaredByName: memberName.trim().slice(0, 60) || (language === 'en' ? 'Member' : 'สมาชิกบ้าน'),
     lastCaredAt: nowIso,
   };
@@ -1319,9 +1327,14 @@ export function computeCoopGoalCatStats(
 export function applySharedFamilyGoalCatCare(
   room: FamilyRoom,
   goalId: string,
-  action: 'pet' | 'treat',
+  action: 'pet' | 'treat' | 'play',
   memberName: string,
-  language: AppLanguage = 'th'
+  language: AppLanguage = 'th',
+  options?: {
+    xpGain?: number;
+    happinessGain?: number;
+    treatUnits?: number;
+  }
 ): {
   nextRoom: FamilyRoom;
   xpGain: number;
@@ -1339,15 +1352,21 @@ export function applySharedFamilyGoalCatCare(
     ? computeCoopGoalCatStats(goal, existingCare)
     : { level: 1, happiness: 70 };
 
-  const xpGain = action === 'treat' ? 20 : 8;
-  const happinessGain = action === 'treat' ? 15 : 8;
+  const xpGain =
+    options?.xpGain ??
+    (action === 'treat' ? 20 : action === 'play' ? 12 : 8);
+  const happinessGain =
+    options?.happinessGain ??
+    (action === 'treat' ? 15 : action === 'play' ? 10 : 8);
   const nextHappiness = Math.min(100, beforeStats.happiness + happinessGain);
+  const treatIncrement =
+    action === 'treat' ? Math.max(1, options?.treatUnits ?? 1) : 0;
 
   const updatedCare: FamilyCatCareState = {
     bondingXp: (existingCare?.bondingXp || 0) + xpGain,
     happiness: nextHappiness,
-    petCount: (existingCare?.petCount || 0) + (action === 'pet' ? 1 : 0),
-    treatCount: (existingCare?.treatCount || 0) + (action === 'treat' ? 1 : 0),
+    petCount: (existingCare?.petCount || 0) + (action === 'pet' || action === 'play' ? 1 : 0),
+    treatCount: (existingCare?.treatCount || 0) + treatIncrement,
     lastCaredByName: memberName.trim().slice(0, 60) || (language === 'en' ? 'Member' : 'สมาชิกบ้าน'),
     lastCaredAt: nowIso,
   };

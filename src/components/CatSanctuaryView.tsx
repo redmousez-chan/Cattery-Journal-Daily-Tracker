@@ -146,6 +146,7 @@ import {
 import { CatSvg, type CatAnimState } from './CatSvg';
 import { CatHouseRulesPanel } from './CatHouseRulesGuide';
 import { UnifiedSwipeCard } from './UnifiedSwipeCard';
+import { CatCareActionBar } from './UnifiedCatCareControls';
 
 export interface FamilyParkCelebration {
   id: number;
@@ -219,8 +220,16 @@ interface CatSanctuaryViewProps {
   familyParkCelebration?: FamilyParkCelebration | null;
   onOpenFamilyManage?: () => void;
   onSendFamilyCheer?: (input: FamilyCheerSenderInput) => Promise<void> | void;
-  onCareFamilyCat?: (secretId: SecretCatId, action: 'pet' | 'treat') => Promise<void>;
-  onCareFamilyGoalCat?: (goalId: string, action: 'pet' | 'treat') => Promise<void>;
+  onCareFamilyCat?: (
+    secretId: SecretCatId,
+    action: 'pet' | 'treat' | 'play',
+    portion?: FeedPortionType
+  ) => Promise<void>;
+  onCareFamilyGoalCat?: (
+    goalId: string,
+    action: 'pet' | 'treat' | 'play',
+    portion?: FeedPortionType
+  ) => Promise<void>;
   onUpdateFamilyGoalCat?: (
     goalId: string,
     patch: { catName?: string; catCoat?: CatCoat }
@@ -308,7 +317,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
   onCareFamilyGoalCat,
   onUpdateFamilyGoalCat,
   onOpenFamilyGoalOnboarding,
-  isPro = true,
+  isPro = false,
   onRequestPro,
   onOpenRewardHistory,
 }) => {
@@ -337,6 +346,51 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
     anim: CatAnimState;
     text: string;
   } | null>(null);
+  const [familyFoodDeltaBadge, setFamilyFoodDeltaBadge] = useState<{
+    id: number;
+    amount: number;
+  } | null>(null);
+  const [familyHeartBurst, setFamilyHeartBurst] = useState<{
+    goalId: string;
+    tick: number;
+  } | null>(null);
+  const [familyToyGameActive, setFamilyToyGameActive] = useState(false);
+  const [familyToyFunScore, setFamilyToyFunScore] = useState(0);
+  const [familyToyPointerPos, setFamilyToyPointerPos] = useState<{ x: number; y: number }>({
+    x: 66,
+    y: 34,
+  });
+  const [familyToyCatState, setFamilyToyCatState] = useState<{
+    x: number;
+    jumpY: number;
+    facing: 1 | -1;
+    tilt: number;
+    leanDeg: number;
+    pounceSquash: boolean;
+    rollDeg: number;
+    bounceTick: number;
+  }>({
+    x: 50,
+    jumpY: 0,
+    facing: 1,
+    tilt: 0,
+    leanDeg: 0,
+    pounceSquash: false,
+    rollDeg: 0,
+    bounceTick: 0,
+  });
+  const [familyToySparkles, setFamilyToySparkles] = useState<
+    Array<{ id: number; x: number; y: number; emoji: string }>
+  >([]);
+  const familyToyStageRef = useRef<HTMLDivElement | null>(null);
+  const familyToyLastPointerRef = useRef<{ x: number; y: number; time: number } | null>(null);
+  const familyToyCatXRef = useRef<number>(50);
+  const familyToyLastNearEffectRef = useRef<number>(0);
+  const familyToyScoreAccumRef = useRef<number>(0);
+  const familyToyCompletedRef = useRef<boolean>(false);
+  const familyToyJumpResetTimerRef = useRef<number | null>(null);
+  const familyToySparkleSeqRef = useRef<number>(0);
+  const familyDetailSwipeStartRef = useRef<{ x: number; y: number } | null>(null);
   const [parkReaction, setParkReaction] = useState<{ id: string; text: string } | null>(null);
   const [spontaneousParkAction, setSpontaneousParkAction] = useState<{
     key: string;
@@ -449,8 +503,36 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
       if (feedRoomAnimTimerRef.current) window.clearTimeout(feedRoomAnimTimerRef.current);
       if (cardBubbleTimerRef.current) window.clearTimeout(cardBubbleTimerRef.current);
       if (toyJumpResetTimerRef.current) window.clearTimeout(toyJumpResetTimerRef.current);
+      if (familyToyJumpResetTimerRef.current) {
+        window.clearTimeout(familyToyJumpResetTimerRef.current);
+      }
     };
   }, []);
+
+  useEffect(() => {
+    setFamilyToyGameActive(false);
+    setFamilyToyFunScore(0);
+    setFamilyToySparkles([]);
+    familyToyLastPointerRef.current = null;
+    familyToyScoreAccumRef.current = 0;
+    familyToyCompletedRef.current = false;
+    familyToyCatXRef.current = 50;
+    familyToyLastNearEffectRef.current = 0;
+    if (familyToyJumpResetTimerRef.current) {
+      window.clearTimeout(familyToyJumpResetTimerRef.current);
+      familyToyJumpResetTimerRef.current = null;
+    }
+    setFamilyToyCatState({
+      x: 50,
+      jumpY: 0,
+      facing: 1,
+      tilt: 0,
+      leanDeg: 0,
+      pounceSquash: false,
+      rollDeg: 0,
+      bounceTick: 0,
+    });
+  }, [selectedFamilyGoalId, editingFamilyCat]);
 
   // Support Android System Back Gesture & Escape for Cat Sanctuary local modals
   useEffect(() => {
@@ -1394,8 +1476,20 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
   const buildCoopGoalCatSpeech = (
     catName: string,
     goalTitle: string,
-    mode: 'tap' | 'pet' | 'treat'
+    mode: 'tap' | 'pet' | 'treat' | 'play'
   ): string => {
+    if (mode === 'play') {
+      const pool = isEn
+        ? [
+            `Yay~ Leaping for the feather wand was so fun! Let's cheer on "${goalTitle}"! 🪶`,
+            `Zoomies! Playing with ${catName} powered up "${goalTitle}"! 🪶✨`,
+          ]
+        : [
+            `เย้~ กระโดดตะปบไม้ตกแมวสนุกจัง! มาสู้เป้าหมาย "${goalTitle}" ด้วยกันนะ 🪶`,
+            `ฟินมากเลย~ เล่นกับ ${catName} แล้วมีแรงลุย "${goalTitle}" เต็มร้อย! 🪶✨`,
+          ];
+      return pool[Math.floor(Math.random() * pool.length)];
+    }
     if (mode === 'treat') {
       const pool = isEn
         ? [
@@ -1461,20 +1555,42 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
   const handleCareSelectedFamilyGoalCat = async (
     goal: FamilySharedGoal,
     catName: string,
-    action: 'pet' | 'treat'
+    action: 'pet' | 'treat' | 'play',
+    portion?: FeedPortionType
   ) => {
     if (!onCareFamilyGoalCat) return;
-    if (action === 'treat' && sharedTreats < FAMILY_PARK_TREAT_COST) {
+    const cost =
+      action === 'treat'
+        ? portion
+          ? FOOD_PORTIONS[portion].cost
+          : FAMILY_PARK_TREAT_COST
+        : 0;
+    if (action === 'treat' && sharedTreats < cost) {
       setFamilyGoalCareFeedback({
         goalId: goal.id,
         anim: 'idle',
         text: isEn
-          ? `Need ${FAMILY_PARK_TREAT_COST} shared treats — log family goal progress to earn more!`
-          : `ขนมส่วนกลางยังไม่พอ (ใช้ ${FAMILY_PARK_TREAT_COST} ชิ้น) — บันทึกเป้าหมายร่วมเพื่อสะสมขนมเพิ่มนะ!`,
+          ? `Need ${cost} shared treats — log family goal progress to earn more!`
+          : `ขนมส่วนกลางยังไม่พอ (ใช้ ${cost} ชิ้น) — บันทึกเป้าหมายร่วมเพื่อสะสมขนมเพิ่มนะ!`,
       });
+      if (goalCareAnimTimerRef.current) {
+        window.clearTimeout(goalCareAnimTimerRef.current);
+      }
+      goalCareAnimTimerRef.current = window.setTimeout(() => {
+        setFamilyGoalCareFeedback((prev) => (prev?.goalId === goal.id ? null : prev));
+      }, 2800);
       return;
     }
-    await onCareFamilyGoalCat(goal.id, action);
+    await onCareFamilyGoalCat(goal.id, action, portion);
+    if (action === 'treat' && cost > 0) {
+      badgeSeqRef.current += 1;
+      const badgeId = Date.now() * 1000 + (badgeSeqRef.current % 1000);
+      setFamilyFoodDeltaBadge({ id: badgeId, amount: cost });
+      window.setTimeout(() => {
+        setFamilyFoodDeltaBadge((prev) => (prev?.id === badgeId ? null : prev));
+      }, 1400);
+    }
+    setFamilyHeartBurst({ goalId: goal.id, tick: Date.now() });
     const line = buildCoopGoalCatSpeech(catName, goal.title, action);
     setFamilyGoalCareFeedback({
       goalId: goal.id,
@@ -1490,6 +1606,175 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
         prev && prev.goalId === goal.id ? { ...prev, anim: 'idle' } : prev
       );
     }, 2400);
+  };
+
+  const spawnFamilyToySparkle = (xPct: number, yPct: number, emoji: string) => {
+    familyToySparkleSeqRef.current += 1;
+    const id = Date.now() * 1000 + (familyToySparkleSeqRef.current % 1000);
+    setFamilyToySparkles((prev) => [...prev.slice(-6), { id, x: xPct, y: yPct, emoji }]);
+    window.setTimeout(() => {
+      setFamilyToySparkles((prev) => prev.filter((s) => s.id !== id));
+    }, 900);
+  };
+
+  const finishFamilyToyMiniGame = (goal: FamilySharedGoal, catName: string) => {
+    if (familyToyCompletedRef.current) return;
+    familyToyCompletedRef.current = true;
+    setFamilyToyGameActive(false);
+    setFamilyToyFunScore(0);
+    setFamilyToySparkles([]);
+    familyToyLastPointerRef.current = null;
+    familyToyScoreAccumRef.current = 0;
+    if (familyToyJumpResetTimerRef.current) {
+      window.clearTimeout(familyToyJumpResetTimerRef.current);
+      familyToyJumpResetTimerRef.current = null;
+    }
+    familyToyCatXRef.current = 50;
+    familyToyLastNearEffectRef.current = 0;
+    setFamilyToyCatState({
+      x: 50,
+      jumpY: 0,
+      facing: 1,
+      tilt: 0,
+      leanDeg: 0,
+      pounceSquash: false,
+      rollDeg: 0,
+      bounceTick: 0,
+    });
+    void handleCareSelectedFamilyGoalCat(goal, catName, 'play');
+  };
+
+  const startFamilyToyMiniGame = () => {
+    familyToyCompletedRef.current = false;
+    familyToyScoreAccumRef.current = 0;
+    familyToyLastPointerRef.current = null;
+    setFamilyToyFunScore(0);
+    setFamilyToySparkles([]);
+    setFamilyToyPointerPos({ x: 66, y: 34 });
+    familyToyCatXRef.current = 42;
+    familyToyLastNearEffectRef.current = 0;
+    setFamilyToyCatState({
+      x: 42,
+      jumpY: 0,
+      facing: 1,
+      tilt: 0,
+      leanDeg: 0,
+      pounceSquash: false,
+      rollDeg: 0,
+      bounceTick: 0,
+    });
+    setFamilyToyGameActive(true);
+  };
+
+  const updateFamilyToyFromPointer = (
+    clientX: number,
+    clientY: number,
+    goal: FamilySharedGoal,
+    catName: string,
+    isInitialTap = false
+  ) => {
+    if (!familyToyGameActive || familyToyCompletedRef.current || !familyToyStageRef.current) return;
+    const rect = familyToyStageRef.current.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+
+    const rawX = ((clientX - rect.left) / rect.width) * 100;
+    const rawY = ((clientY - rect.top) / rect.height) * 100;
+    const xPct = Math.max(8, Math.min(92, rawX));
+    const yPct = Math.max(10, Math.min(90, rawY));
+    setFamilyToyPointerPos({ x: xPct, y: yPct });
+
+    const now = performance.now();
+    const prev = familyToyLastPointerRef.current;
+    familyToyLastPointerRef.current = { x: xPct, y: yPct, time: now };
+
+    const dx = prev ? xPct - prev.x : 0;
+    const dy = prev ? yPct - prev.y : 0;
+    const dist = isInitialTap ? 8 : Math.hypot(dx, dy);
+
+    const prevCatX = familyToyCatXRef.current;
+    const nearCatDist = Math.hypot(xPct - prevCatX, yPct - 58);
+    const isNearCat = nearCatDist < 28;
+
+    setFamilyToyCatState((prevCat) => {
+      const catTargetX = Math.max(18, Math.min(82, xPct));
+      familyToyCatXRef.current = catTargetX;
+      const facing: 1 | -1 =
+        Math.abs(xPct - prevCat.x) > 1.5
+          ? xPct >= prevCat.x
+            ? 1
+            : -1
+          : prevCat.facing;
+      let nextJumpY = prevCat.jumpY;
+      let nextBounceTick = prevCat.bounceTick;
+      const nextTilt = Math.max(-28, Math.min(28, dx * 3.2));
+      const rawLean = (xPct - prevCat.x) * 0.42 + dx * 1.1;
+      const nextLeanDeg = Math.max(-13, Math.min(13, rawLean || facing * 5));
+
+      if (dist > 1.8 || yPct < 58 || isNearCat) {
+        nextJumpY = -24 - Math.min(12, Math.round(dist * 0.9) + (isNearCat ? 4 : 0));
+        nextBounceTick += 1;
+      }
+
+      return {
+        x: catTargetX,
+        jumpY: nextJumpY,
+        facing,
+        tilt: nextTilt,
+        leanDeg: nextLeanDeg,
+        pounceSquash: false,
+        rollDeg: prevCat.rollDeg,
+        bounceTick: nextBounceTick,
+      };
+    });
+
+    if (familyToyJumpResetTimerRef.current) {
+      window.clearTimeout(familyToyJumpResetTimerRef.current);
+    }
+    familyToyJumpResetTimerRef.current = window.setTimeout(() => {
+      setFamilyToyCatState((prevCat) => ({
+        ...prevCat,
+        jumpY: 0,
+        tilt: 0,
+        leanDeg: 0,
+        pounceSquash: false,
+      }));
+    }, 250);
+
+    if (dist > 0.6 || isNearCat) {
+      const prevAccum = familyToyScoreAccumRef.current;
+      const baseGain = Math.min(5.5, Math.max(isNearCat ? 1.8 : 0, dist * 0.42));
+      const gain = isNearCat ? Math.min(6.8, baseGain * 1.35) : baseGain;
+      const nextAccum = Math.min(100, prevAccum + gain);
+      familyToyScoreAccumRef.current = nextAccum;
+      const rounded = Math.min(100, Math.round(nextAccum));
+      setFamilyToyFunScore(rounded);
+
+      const nearPool = ['♡', '✨', '♪'];
+      if (isNearCat && now - familyToyLastNearEffectRef.current > 220) {
+        familyToyLastNearEffectRef.current = now;
+        const idx = familyToySparkleSeqRef.current % nearPool.length;
+        const offsetX = ((familyToySparkleSeqRef.current % 3) - 1) * 12;
+        const spawnX = Math.max(12, Math.min(88, familyToyCatXRef.current + offsetX));
+        const spawnY = 24 + (familyToySparkleSeqRef.current % 3) * 10;
+        spawnFamilyToySparkle(spawnX, spawnY, nearPool[idx]);
+      } else {
+        const prevBucket = Math.floor(prevAccum / 18);
+        const nextBucket = Math.floor(nextAccum / 18);
+        if (nextBucket > prevBucket) {
+          spawnFamilyToySparkle(
+            Math.max(12, Math.min(88, familyToyCatXRef.current)),
+            Math.max(16, Math.min(48, yPct - 10)),
+            nearPool[nextBucket % nearPool.length]
+          );
+        }
+      }
+
+      if (rounded >= 100) {
+        window.setTimeout(() => {
+          finishFamilyToyMiniGame(goal, catName);
+        }, 160);
+      }
+    }
   };
 
   const getFamilySecretProgress = (sid: SecretCatId) => {
@@ -2093,13 +2378,53 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
     };
   }, [sanctuaryScope, parkCats]);
 
+  const familyGoalList = useMemo(
+    () => familyRoom?.sharedGoals || [],
+    [familyRoom?.sharedGoals]
+  );
+
   const selectedFamilyGoal = useMemo(
     () =>
       selectedFamilyGoalId
-        ? (familyRoom?.sharedGoals || []).find((g) => g.id === selectedFamilyGoalId) || null
+        ? familyGoalList.find((g) => g.id === selectedFamilyGoalId) || null
         : null,
-    [familyRoom?.sharedGoals, selectedFamilyGoalId]
+    [familyGoalList, selectedFamilyGoalId]
   );
+
+  const selectedFamilyGoalIndex = useMemo(() => {
+    if (!selectedFamilyGoal) return 0;
+    const idx = familyGoalList.findIndex((g) => g.id === selectedFamilyGoal.id);
+    return idx >= 0 ? idx : 0;
+  }, [familyGoalList, selectedFamilyGoal]);
+
+  const handleStepFamilyGoal = (direction: -1 | 1) => {
+    if (familyGoalList.length <= 1) return;
+    const nextIdx =
+      (selectedFamilyGoalIndex + direction + familyGoalList.length) % familyGoalList.length;
+    setSelectedFamilyGoalId(familyGoalList[nextIdx].id);
+    setEditingFamilyCat(false);
+    setFamilyGoalCareFeedback(null);
+  };
+
+  const handleFamilyDetailSwipeStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (familyGoalList.length <= 1 || editingFamilyCat || familyToyGameActive) return;
+    const touch = e.touches[0];
+    if (!touch) return;
+    familyDetailSwipeStartRef.current = { x: touch.clientX, y: touch.clientY };
+  };
+
+  const handleFamilyDetailSwipeEnd = (e: React.TouchEvent<HTMLDivElement>) => {
+    const start = familyDetailSwipeStartRef.current;
+    familyDetailSwipeStartRef.current = null;
+    if (!start || familyGoalList.length <= 1 || editingFamilyCat || familyToyGameActive) return;
+    const touch = e.changedTouches[0];
+    if (!touch) return;
+    const dx = touch.clientX - start.x;
+    const dy = touch.clientY - start.y;
+    if (Math.abs(dx) >= 48 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+      handleStepFamilyGoal(dx < 0 ? 1 : -1);
+    }
+  };
 
   // Sync draft name & coat whenever the selected family goal cat changes
   useEffect(() => {
@@ -2473,6 +2798,8 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                           : isSecret
                           ? 25
                           : 26;
+                        const catWidthPercent =
+                          Math.round(((catHeightPercent * 9) / 16) * 100) / 100;
 
                         return (
                           <button
@@ -2498,6 +2825,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                             style={{
                               left: `${pc.pose.left}%`,
                               bottom: `${pc.pose.bottom}%`,
+                              width: `${catWidthPercent}%`,
                               height: `${catHeightPercent}%`,
                               zIndex: isReacting
                                 ? 40
@@ -2526,7 +2854,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                               </span>
                             )}
                             <div
-                              className={`h-full aspect-square flex items-end justify-center ${
+                              className={`w-full h-full flex items-end justify-center ${
                                 isReacting || activeParkCelebration
                                   ? 'scale-105 transition-transform'
                                   : ''
@@ -2930,23 +3258,18 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                             )}
                           </div>
                           {onCareFamilyCat && (
-                            <div className="flex items-center gap-2">
-                              <button
-                                type="button"
-                                onClick={() => void onCareFamilyCat(sid, 'pet')}
-                                className="flex-1 min-h-[40px] px-3 rounded-xl bg-[#FAF8F4] dark:bg-white/5 border border-black/10 dark:border-white/15 hover:border-[#2F6B4F] text-xs font-semibold whitespace-nowrap"
-                              >
-                                🤍 {isEn ? 'Pet' : 'ลูบหัว'} ({care?.petCount || 0})
-                              </button>
-                              <button
-                                type="button"
-                                disabled={sharedTreats <= 0}
-                                onClick={() => void onCareFamilyCat(sid, 'treat')}
-                                className="flex-1 min-h-[40px] px-3 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs font-semibold whitespace-nowrap disabled:opacity-45"
-                              >
-                                🐟 {isEn ? 'Feed Treat' : 'ป้อนขนม'} ({care?.treatCount || 0})
-                              </button>
-                            </div>
+                            <CatCareActionBar
+                              catName={isEn ? meta.nameEn : meta.nameTh}
+                              availableFood={sharedTreats}
+                              isSharedTreats
+                              toyType="wand"
+                              language={language}
+                              onFeedPortion={(portion) =>
+                                void onCareFamilyCat(sid, 'treat', portion)
+                              }
+                              onPet={() => void onCareFamilyCat(sid, 'pet')}
+                              onPlay={() => void onCareFamilyCat(sid, 'play')}
+                            />
                           )}
                         </div>
                       ) : (
@@ -3004,17 +3327,60 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                     >
                       <div
                         onClick={(e) => e.stopPropagation()}
+                        onTouchStart={
+                          familyGoalList.length > 1 ? handleFamilyDetailSwipeStart : undefined
+                        }
+                        onTouchEnd={
+                          familyGoalList.length > 1 ? handleFamilyDetailSwipeEnd : undefined
+                        }
                         className="my-auto w-full max-w-sm max-h-[85dvh] overflow-y-auto overscroll-contain pb-safe rounded-3xl bg-white dark:bg-[#17211C] border border-amber-500/30 dark:border-amber-400/25 shadow-2xl p-5 space-y-4 text-center"
                       >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-xs font-semibold text-amber-800 dark:text-amber-300">
-                            🏠 {isEn ? 'Family Co-op · Pending Reveal' : 'เป้าหมายร่วมครอบครัว · รอเปิดตัว'}
-                          </span>
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-1.5 min-w-0 text-left">
+                            {familyGoalList.length > 1 && (
+                              <div
+                                data-no-elderly-wrap="true"
+                                className="inline-flex flex-nowrap items-center gap-1 shrink-0"
+                              >
+                                <button
+                                  type="button"
+                                  data-elderly-compact="true"
+                                  onClick={() => handleStepFamilyGoal(-1)}
+                                  aria-label={
+                                    isEn ? 'Previous family cat' : 'ดูน้องแมวครอบครัวตัวก่อนหน้า'
+                                  }
+                                  className="min-h-[32px] min-w-[32px] rounded-xl bg-[#FFFDF9] dark:bg-[#231B16] border border-[#E5D4C1] dark:border-[#3A2E26] flex items-center justify-center hover:border-[var(--accent)] cursor-pointer"
+                                >
+                                  <ChevronLeft className="w-4 h-4 text-[#4A3525] dark:text-[#F4ECE4]" />
+                                </button>
+                                <span
+                                  data-senior-keep-size="true"
+                                  className="px-1.5 font-mono-num text-xs font-semibold text-[#6A5240] dark:text-[#C8B7A6] whitespace-nowrap"
+                                >
+                                  {selectedFamilyGoalIndex + 1}/{familyGoalList.length}
+                                </span>
+                                <button
+                                  type="button"
+                                  data-elderly-compact="true"
+                                  onClick={() => handleStepFamilyGoal(1)}
+                                  aria-label={
+                                    isEn ? 'Next family cat' : 'ดูน้องแมวครอบครัวตัวถัดไป'
+                                  }
+                                  className="min-h-[32px] min-w-[32px] rounded-xl bg-[#FFFDF9] dark:bg-[#231B16] border border-[#E5D4C1] dark:border-[#3A2E26] flex items-center justify-center hover:border-[var(--accent)] cursor-pointer"
+                                >
+                                  <ChevronRight className="w-4 h-4 text-[#4A3525] dark:text-[#F4ECE4]" />
+                                </button>
+                              </div>
+                            )}
+                            <span className="text-xs font-semibold text-amber-800 dark:text-amber-300">
+                              🏠 {isEn ? 'Family Co-op · Pending Reveal' : 'เป้าหมายร่วมครอบครัว · รอเปิดตัว'}
+                            </span>
+                          </div>
                           <button
                             type="button"
                             onClick={() => setSelectedFamilyGoalId(null)}
                             aria-label={isEn ? 'Close' : 'ปิด'}
-                            className="p-1.5 rounded-xl hover:bg-black/5 dark:hover:bg-white/10 text-[#5E6B63]"
+                            className="p-1.5 rounded-xl hover:bg-black/5 dark:hover:bg-white/10 text-[#5E6B63] shrink-0"
                           >
                             <X className="w-4 h-4" />
                           </button>
@@ -3085,14 +3451,57 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                   >
                     <div
                       onClick={(e) => e.stopPropagation()}
+                      onTouchStart={
+                        familyGoalList.length > 1 ? handleFamilyDetailSwipeStart : undefined
+                      }
+                      onTouchEnd={
+                        familyGoalList.length > 1 ? handleFamilyDetailSwipeEnd : undefined
+                      }
                       className="my-auto w-full max-w-lg max-h-[88dvh] overflow-y-auto overscroll-contain pb-safe bg-[#FAF5EC] dark:bg-[#191512] border border-[#E5D4C1] dark:border-[#3A2E26] rounded-3xl p-3.5 sm:p-4 shadow-2xl space-y-2.5"
                     >
-                      {/* Modal Header: Family Co-op Badge + Close (X) */}
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-amber-500/15 text-amber-800 dark:text-amber-300 text-[11px] font-bold">
-                          🏠 {isEn ? 'Family Co-op' : 'แมวส่วนกลางครอบครัว'} ·{' '}
-                          {isEn ? `By ${goal.createdByName}` : `บ้าน ${goal.createdByName}`}
-                        </span>
+                      {/* Modal Header: Stepper (< 1/5 >) + Family Co-op Badge + Close (X) */}
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                          {familyGoalList.length > 1 && (
+                            <div
+                              data-no-elderly-wrap="true"
+                              className="inline-flex flex-nowrap items-center gap-1 shrink-0"
+                            >
+                              <button
+                                type="button"
+                                data-elderly-compact="true"
+                                onClick={() => handleStepFamilyGoal(-1)}
+                                aria-label={
+                                  isEn ? 'Previous family cat' : 'ดูน้องแมวครอบครัวตัวก่อนหน้า'
+                                }
+                                className="min-h-[32px] min-w-[32px] rounded-xl bg-[#FFFDF9] dark:bg-[#231B16] border border-[#E5D4C1] dark:border-[#3A2E26] flex items-center justify-center hover:border-[var(--accent)] cursor-pointer"
+                              >
+                                <ChevronLeft className="w-4 h-4 text-[#4A3525] dark:text-[#F4ECE4]" />
+                              </button>
+                              <span
+                                data-senior-keep-size="true"
+                                className="px-2 font-mono-num text-xs font-semibold text-[#6A5240] dark:text-[#C8B7A6] whitespace-nowrap"
+                              >
+                                {selectedFamilyGoalIndex + 1}/{familyGoalList.length}
+                              </span>
+                              <button
+                                type="button"
+                                data-elderly-compact="true"
+                                onClick={() => handleStepFamilyGoal(1)}
+                                aria-label={
+                                  isEn ? 'Next family cat' : 'ดูน้องแมวครอบครัวตัวถัดไป'
+                                }
+                                className="min-h-[32px] min-w-[32px] rounded-xl bg-[#FFFDF9] dark:bg-[#231B16] border border-[#E5D4C1] dark:border-[#3A2E26] flex items-center justify-center hover:border-[var(--accent)] cursor-pointer"
+                              >
+                                <ChevronRight className="w-4 h-4 text-[#4A3525] dark:text-[#F4ECE4]" />
+                              </button>
+                            </div>
+                          )}
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-amber-500/15 text-amber-800 dark:text-amber-300 text-[11px] font-bold">
+                            🏠 {isEn ? 'Family Co-op' : 'แมวส่วนกลางครอบครัว'} ·{' '}
+                            {isEn ? `By ${goal.createdByName}` : `บ้าน ${goal.createdByName}`}
+                          </span>
+                        </div>
                         <button
                           type="button"
                           onClick={() => setSelectedFamilyGoalId(null)}
@@ -3165,93 +3574,436 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                           </div>
                         </div>
 
-                        {/* Cat Stage Canvas + Top Shared Treats Badge + Pet/Feed Bar */}
+                        {/* Cat Stage Canvas + Top Shared Treats / Last Cared Badge + House-Style Care Bar */}
                         <div className="rounded-2xl bujo-dots bg-[#FAF6EC] dark:bg-[#111915] border border-black/6 dark:border-white/8 p-2.5 sm:p-3 relative overflow-hidden space-y-2">
                           <div className="flex items-center justify-between gap-2 relative z-10">
-                            <div
-                              aria-live="polite"
-                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-white/95 dark:bg-[#17211C]/95 border border-[#D9822B]/30 shadow-2xs"
-                            >
-                              <span aria-hidden="true" className="text-sm leading-none">
-                                🐟
-                              </span>
-                              <span className="text-xs font-mono-num font-bold text-[#C26D27]">
-                                {sharedTreats.toLocaleString(locale)}
-                              </span>
-                            </div>
+                            {familyToyGameActive ? (
+                              <>
+                                <div
+                                  data-no-elderly-wrap="true"
+                                  className="inline-flex flex-nowrap items-center gap-1.5 px-2 py-1 rounded-xl bg-white/95 dark:bg-[#17211C]/95 border border-[#2F6B4F]/30 shadow-2xs max-w-full min-w-0"
+                                >
+                                  <span aria-hidden="true" className="text-xs leading-none shrink-0">
+                                    {CAT_TOY_META.wand.emoji}
+                                  </span>
+                                  <span
+                                    data-senior-keep-size="true"
+                                    data-senior-allow-truncate="true"
+                                    className="text-xs font-semibold text-[#2F6B4F] dark:text-[#7AC49D] leading-none truncate"
+                                  >
+                                    {isEn ? CAT_TOY_META.wand.nameEn : CAT_TOY_META.wand.nameTh}
+                                  </span>
+                                </div>
+                                <div
+                                  data-no-elderly-wrap="true"
+                                  className="inline-flex flex-nowrap items-center gap-1 px-2 py-1 rounded-xl bg-white/95 dark:bg-[#17211C]/95 border border-amber-400/40 shadow-2xs shrink-0 max-w-full ml-auto"
+                                >
+                                  <span
+                                    data-senior-keep-size="true"
+                                    className="text-xs font-semibold text-[#5E6B63] dark:text-[#98A69D] leading-none whitespace-nowrap"
+                                  >
+                                    {isEn ? 'Fun' : 'ความเพลิดเพลิน'}
+                                  </span>
+                                  <span
+                                    data-senior-keep-size="true"
+                                    className="text-xs font-mono-num tabular-nums font-bold text-[#2F6B4F] dark:text-[#7AC49D] leading-none whitespace-nowrap"
+                                  >
+                                    {familyToyFunScore}/100
+                                  </span>
+                                </div>
+                              </>
+                            ) : (
+                              <>
+                                <div
+                                  aria-live="polite"
+                                  data-no-elderly-wrap="true"
+                                  className="inline-flex flex-nowrap items-center gap-1 px-2.5 py-1 rounded-xl bg-white/95 dark:bg-[#17211C]/95 border border-[#D9822B]/30 shadow-2xs shrink-0"
+                                >
+                                  <span aria-hidden="true" className="text-sm leading-none">
+                                    🐟
+                                  </span>
+                                  <span
+                                    data-senior-keep-size="true"
+                                    className="text-xs font-mono-num font-bold text-[#C26D27] leading-none"
+                                  >
+                                    {sharedTreats.toLocaleString(locale)}
+                                  </span>
+                                  {familyFoodDeltaBadge && (
+                                    <span
+                                      key={familyFoodDeltaBadge.id}
+                                      data-senior-keep-size="true"
+                                      className="ml-0.5 text-[11px] font-mono-num font-bold text-rose-600 dark:text-rose-400 animate-bounce leading-none"
+                                    >
+                                      -{familyFoodDeltaBadge.amount}
+                                    </span>
+                                  )}
+                                </div>
 
-                            {(activeFeedback?.text || stats.lastCaredByName) && (
-                              <div className="px-2.5 py-1 rounded-xl bg-white/95 dark:bg-[#1D2822]/95 border border-black/10 dark:border-white/15 text-[11px] font-medium shadow-2xs text-right max-w-[200px] sm:max-w-xs truncate">
-                                {activeFeedback?.text ||
-                                  (isEn
-                                    ? `Last cared by ${stats.lastCaredByName}`
-                                    : `ดูแลล่าสุดโดย ${stats.lastCaredByName}`)}
-                              </div>
+                                {stats.lastCaredByName && (
+                                  <div className="px-2.5 py-1 rounded-xl bg-white/95 dark:bg-[#1D2822]/95 border border-black/10 dark:border-white/15 text-[11px] font-medium shadow-2xs text-right max-w-[200px] sm:max-w-xs truncate">
+                                    {isEn
+                                      ? `Last cared by ${stats.lastCaredByName}`
+                                      : `ดูแลล่าสุดโดย ${stats.lastCaredByName}`}
+                                  </div>
+                                )}
+                              </>
                             )}
                           </div>
 
-                          <div className="flex flex-col items-center justify-center relative min-h-[156px] pt-4">
-                            <div className="w-36 h-5 rounded-full bg-[#E8DEC8]/75 dark:bg-white/5 absolute bottom-1.5" />
-                            <button
-                              type="button"
-                              onClick={() => {
-                                if (!editingFamilyCat) {
-                                  void handleCareSelectedFamilyGoalCat(goal, catName, 'pet');
-                                }
-                              }}
-                              title={
-                                isEn
-                                  ? 'Tap to pet your family cat'
-                                  : 'แตะเพื่อลูบหัวน้องแมวครอบครัว'
+                          {/* Optional compact speech / play hint row strictly above cat */}
+                          {(familyToyGameActive || activeFeedback?.text) && (
+                            <div className="flex items-center justify-center relative z-10 px-1">
+                              <div className="max-w-[94%] px-3 py-1 rounded-2xl bg-white/95 dark:bg-[#1D2822]/95 border border-black/10 dark:border-white/15 text-[11px] font-medium text-[#1A2620] dark:text-[#EDF2EE] shadow-2xs text-center">
+                                <span className="block whitespace-normal break-words leading-snug line-clamp-2">
+                                  {familyToyGameActive
+                                    ? isEn
+                                      ? CAT_TOY_META.wand.hintEn
+                                      : CAT_TOY_META.wand.hintTh
+                                    : activeFeedback?.text}
+                                </span>
+                              </div>
+                            </div>
+                          )}
+
+                          <div
+                            ref={familyToyStageRef}
+                            onPointerDown={
+                              familyToyGameActive
+                                ? (e) => {
+                                    try {
+                                      e.currentTarget.setPointerCapture(e.pointerId);
+                                    } catch {
+                                      // ignore synthetic pointer errors
+                                    }
+                                    updateFamilyToyFromPointer(
+                                      e.clientX,
+                                      e.clientY,
+                                      goal,
+                                      catName,
+                                      true
+                                    );
+                                  }
+                                : undefined
+                            }
+                            onPointerMove={
+                              familyToyGameActive
+                                ? (e) => {
+                                    if (e.pointerType !== 'mouse' && e.buttons === 0) return;
+                                    updateFamilyToyFromPointer(
+                                      e.clientX,
+                                      e.clientY,
+                                      goal,
+                                      catName,
+                                      false
+                                    );
+                                  }
+                                : undefined
+                            }
+                            className={`flex flex-col items-center justify-center relative h-[144px] rounded-xl ${
+                              familyToyGameActive
+                                ? 'touch-none select-none cursor-crosshair bg-white/35 dark:bg-white/[0.02]'
+                                : ''
+                            }`}
+                          >
+                            <div
+                              style={
+                                familyToyGameActive
+                                  ? {
+                                      left: `${familyToyCatState.x}%`,
+                                      transform: `translateX(-50%) scale(${
+                                        familyToyCatState.jumpY < -10 ? 0.78 : 1
+                                      })`,
+                                    }
+                                  : undefined
                               }
-                              className="cursor-pointer transition-transform active:scale-95 focus:outline-none relative z-10"
-                            >
-                              <CatSvg
-                                coat={coatMeta.id}
-                                stage={stats.stage}
-                                progressPercent={stats.growthProgress}
-                                bodyScore={stats.bodyScore}
-                                fullness={stats.fullness}
-                                thin={stats.isHungry}
-                                variantSeed={goal.id}
-                                size={140}
-                                animState={
-                                  activeFeedback?.anim || (editingFamilyCat ? 'happy' : 'idle')
-                                }
+                              className={`w-36 h-5 rounded-full bg-[#E8DEC8]/75 dark:bg-white/5 absolute bottom-1 ${
+                                familyToyGameActive ? 'transition-all duration-150 ease-out' : ''
+                              }`}
+                            />
+
+                            {familyToyGameActive && (
+                              <CatToyOverlay
+                                toyType="wand"
+                                xPct={familyToyPointerPos.x}
+                                yPct={familyToyPointerPos.y}
+                                tiltDeg={familyToyCatState.tilt}
+                                rollDeg={familyToyCatState.rollDeg}
+                                bounceTick={familyToyCatState.bounceTick}
                               />
-                            </button>
+                            )}
+
+                            {familyToyGameActive &&
+                              familyToySparkles.map((s) => (
+                                <span
+                                  key={s.id}
+                                  aria-hidden="true"
+                                  style={{ left: `${s.x}%`, top: `${s.y}%` }}
+                                  className={`pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 z-40 text-base font-bold cat-heart-burst drop-shadow-xs ${
+                                    s.emoji === '♡'
+                                      ? 'text-rose-500'
+                                      : s.emoji === '♪'
+                                      ? 'text-[#2F6B4F] dark:text-[#7AC49D]'
+                                      : ''
+                                  }`}
+                                >
+                                  {s.emoji}
+                                </span>
+                              ))}
+
+                            {!familyToyGameActive && familyHeartBurst?.goalId === goal.id && (
+                              <div
+                                key={`fam-hearts-${familyHeartBurst.tick}`}
+                                aria-hidden="true"
+                                className="pointer-events-none absolute -top-1 left-1/2 -translate-x-1/2 z-30 flex items-center gap-4"
+                              >
+                                <span
+                                  className="cat-heart-burst text-base drop-shadow-xs"
+                                  style={{ animationDelay: '0ms' }}
+                                >
+                                  ❤️
+                                </span>
+                                <span
+                                  className="cat-heart-burst text-sm drop-shadow-xs -mt-2"
+                                  style={{ animationDelay: '130ms' }}
+                                >
+                                  💛
+                                </span>
+                                <span
+                                  className="cat-heart-burst text-base drop-shadow-xs"
+                                  style={{ animationDelay: '250ms' }}
+                                >
+                                  🩷
+                                </span>
+                              </div>
+                            )}
+
+                            {familyToyGameActive ? (
+                              <div
+                                style={{
+                                  left: `${familyToyCatState.x}%`,
+                                  transform: `translate(-50%, ${familyToyCatState.jumpY}px) rotate(${familyToyCatState.leanDeg}deg) scaleX(${familyToyCatState.facing})`,
+                                }}
+                                className="pointer-events-none absolute bottom-1 z-20 flex items-center justify-center transition-all duration-150 ease-out"
+                              >
+                                <CatSvg
+                                  coat={coatMeta.id}
+                                  stage={stats.stage}
+                                  progressPercent={stats.growthProgress}
+                                  bodyScore={stats.bodyScore}
+                                  fullness={stats.fullness}
+                                  thin={stats.isHungry}
+                                  variantSeed={goal.id}
+                                  size={134}
+                                  animState="playing"
+                                  forcePose={
+                                    stats.bodyScore >= 30 && stats.bodyScore <= 75
+                                      ? 'happy'
+                                      : undefined
+                                  }
+                                />
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (!editingFamilyCat) {
+                                    void handleCareSelectedFamilyGoalCat(goal, catName, 'pet');
+                                  }
+                                }}
+                                title={
+                                  isEn
+                                    ? 'Tap to pet your family cat'
+                                    : 'แตะเพื่อลูบหัวน้องแมวครอบครัว'
+                                }
+                                className="cursor-pointer transition-transform active:scale-95 focus:outline-none relative z-10"
+                              >
+                                <CatSvg
+                                  coat={coatMeta.id}
+                                  stage={stats.stage}
+                                  progressPercent={stats.growthProgress}
+                                  bodyScore={stats.bodyScore}
+                                  fullness={stats.fullness}
+                                  thin={stats.isHungry}
+                                  variantSeed={goal.id}
+                                  size={134}
+                                  animState={
+                                    activeFeedback?.anim || (editingFamilyCat ? 'happy' : 'idle')
+                                  }
+                                />
+                              </button>
+                            )}
                           </div>
 
-                          {/* Pet & Feed from Shared Treats Bar */}
+                          {/* Bottom Stage Controls (Mirrors Cat House: 4 Portions + Heart Pet, and Feather Wand Toy Bar) */}
                           {!editingFamilyCat && onCareFamilyGoalCat && (
-                            <div className="grid grid-cols-2 gap-2 relative z-10">
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  void handleCareSelectedFamilyGoalCat(goal, catName, 'pet')
-                                }
-                                className="min-w-0 min-h-[44px] px-3 py-1.5 rounded-xl bg-[#C44D6D] hover:bg-[#AD3E5C] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 shadow-2xs transition-all active:scale-95 cursor-pointer"
-                              >
-                                <Heart className="w-3.5 h-3.5 fill-current shrink-0" />
-                                <span className="whitespace-nowrap">
-                                  {isEn ? `Pet (${stats.petCount})` : `ลูบหัว (${stats.petCount})`}
-                                </span>
-                              </button>
-                              <button
-                                type="button"
-                                disabled={sharedTreats < FAMILY_PARK_TREAT_COST}
-                                onClick={() =>
-                                  void handleCareSelectedFamilyGoalCat(goal, catName, 'treat')
-                                }
-                                className="min-w-0 min-h-[44px] px-3 py-1.5 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 shadow-2xs disabled:opacity-45 transition-all active:scale-95 cursor-pointer"
-                              >
-                                <Fish className="w-3.5 h-3.5 shrink-0" />
-                                <span className="whitespace-nowrap">
-                                  {isEn
-                                    ? `Feed (-${FAMILY_PARK_TREAT_COST})`
-                                    : `ป้อนอาหาร (-${FAMILY_PARK_TREAT_COST})`}
-                                </span>
-                              </button>
+                            <div className="space-y-1.5 relative z-10">
+                              {familyToyGameActive ? (
+                                <div className="space-y-2 py-1">
+                                  <div className="space-y-1">
+                                    <div
+                                      data-no-elderly-wrap="true"
+                                      className="flex items-center justify-between text-[11px] font-semibold"
+                                    >
+                                      <span
+                                        data-senior-keep-size="true"
+                                        className="text-[#5E6B63] dark:text-[#98A69D]"
+                                      >
+                                        {isEn ? 'Play Fun' : 'ความเพลิดเพลิน'}
+                                      </span>
+                                      <span
+                                        data-senior-keep-size="true"
+                                        className="font-mono-num text-[#2F6B4F] dark:text-[#7AC49D]"
+                                      >
+                                        {familyToyFunScore}/100
+                                      </span>
+                                    </div>
+                                    <div className="h-2.5 w-full rounded-full bg-black/8 dark:bg-white/10 overflow-hidden">
+                                      <div
+                                        className="h-full rounded-full bg-gradient-to-r from-[#2F6B4F] to-[#4CA77B] transition-all duration-100 ease-out"
+                                        style={{ width: `${familyToyFunScore}%` }}
+                                      />
+                                    </div>
+                                  </div>
+
+                                  <button
+                                    type="button"
+                                    data-elderly-compact="true"
+                                    data-cat-care-play-btn="true"
+                                    onClick={() => finishFamilyToyMiniGame(goal, catName)}
+                                    className="w-full min-h-[42px] px-3 py-1.5 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs font-semibold flex items-center justify-center gap-1.5 shadow-xs transition-all active:scale-[0.99] cursor-pointer whitespace-nowrap"
+                                  >
+                                    <Check className="w-4 h-4 shrink-0" />
+                                    <span data-senior-keep-size="true">
+                                      {isEn ? 'Done Playing' : 'เสร็จสิ้น'}
+                                    </span>
+                                  </button>
+                                </div>
+                              ) : (
+                                <>
+                                  <div
+                                    role="group"
+                                    data-cat-care-feed-grid="true"
+                                    aria-label={
+                                      isEn
+                                        ? 'Feed snacks, meals, or pet family cat'
+                                        : 'ปุ่มให้อาหารและลูบหัวน้องแมวครอบครัว'
+                                    }
+                                    className="grid grid-cols-5 gap-1.5 rounded-2xl transition-all"
+                                  >
+                                    {(
+                                      [
+                                        {
+                                          key: 'snack' as FeedPortionType,
+                                          icon: Cookie,
+                                          tint: 'text-amber-700 dark:text-amber-300',
+                                        },
+                                        {
+                                          key: 'treat' as FeedPortionType,
+                                          icon: Fish,
+                                          tint: 'text-[#C26D27] dark:text-[#F0B45A]',
+                                        },
+                                        {
+                                          key: 'meal' as FeedPortionType,
+                                          icon: Utensils,
+                                          tint: 'text-[#2F6B4F] dark:text-[#7AC49D]',
+                                        },
+                                        {
+                                          key: 'feast' as FeedPortionType,
+                                          icon: Crown,
+                                          tint: 'text-[#9A6012] dark:text-[#F4C462]',
+                                        },
+                                      ] as const
+                                    ).map(({ key, icon: Icon, tint }) => {
+                                      const portion = FOOD_PORTIONS[key];
+                                      const affordable = sharedTreats >= portion.cost;
+                                      const label = isEn ? portion.labelEn : portion.labelTh;
+                                      return (
+                                        <button
+                                          key={key}
+                                          type="button"
+                                          data-elderly-compact="true"
+                                          data-cat-care-feed-btn="true"
+                                          onClick={() =>
+                                            void handleCareSelectedFamilyGoalCat(
+                                              goal,
+                                              catName,
+                                              'treat',
+                                              key
+                                            )
+                                          }
+                                          aria-label={`${label} (+${portion.cost})`}
+                                          title={`${label} (-${portion.cost} ${
+                                            isEn ? 'shared treats' : 'ขนมส่วนกลาง'
+                                          } · +${portion.xpGain} ${
+                                            isEn ? 'Bond' : 'แต้มความผูกพัน'
+                                          })`}
+                                          className={`min-h-[42px] px-1 py-1 rounded-xl border flex flex-col items-center justify-center gap-0.5 transition-all active:scale-95 cursor-pointer ${
+                                            affordable
+                                              ? 'bg-white/95 dark:bg-[#17211C]/95 border-black/10 dark:border-white/15 hover:border-[#2F6B4F] shadow-2xs'
+                                              : 'bg-white/50 dark:bg-[#17211C]/40 border-black/8 dark:border-white/8 opacity-45'
+                                          }`}
+                                        >
+                                          <Icon className={`w-3.5 h-3.5 ${tint}`} />
+                                          <span
+                                            data-senior-keep-size="true"
+                                            className="text-[10px] font-mono-num font-bold leading-none text-[#1A2620] dark:text-[#EDF2EE]"
+                                          >
+                                            +{portion.cost}
+                                          </span>
+                                        </button>
+                                      );
+                                    })}
+
+                                    {/* Pet Cat Button (♥) */}
+                                    <button
+                                      type="button"
+                                      data-elderly-compact="true"
+                                      data-cat-care-feed-btn="true"
+                                      onClick={() =>
+                                        void handleCareSelectedFamilyGoalCat(goal, catName, 'pet')
+                                      }
+                                      aria-label={isEn ? `Pet ${catName}` : `ลูบหัว ${catName}`}
+                                      title={
+                                        isEn
+                                          ? `Pet ${catName} (+8 Happiness)`
+                                          : `ลูบหัว ${catName} (+8 ความสุข)`
+                                      }
+                                      className="min-h-[42px] px-1 py-1 rounded-xl bg-[#C44D6D] hover:bg-[#AD3E5C] text-white shadow-2xs flex items-center justify-center transition-all active:scale-95 cursor-pointer"
+                                    >
+                                      <Heart className="w-4 h-4 fill-current" />
+                                    </button>
+                                  </div>
+
+                                  {/* Row 2: Dedicated Feather Wand Play Button */}
+                                  <button
+                                    type="button"
+                                    data-elderly-compact="true"
+                                    data-cat-care-play-btn="true"
+                                    onClick={startFamilyToyMiniGame}
+                                    className={`w-full min-h-[42px] px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 transition-all active:scale-[0.99] cursor-pointer whitespace-nowrap ${
+                                      stats.bodyCondition === 'chubby'
+                                        ? 'bg-[#2F6B4F] hover:bg-[#25573F] text-white shadow-xs'
+                                        : 'bg-white/95 dark:bg-[#17211C]/95 border border-[#2F6B4F]/30 text-[#2F6B4F] dark:text-[#7AC49D] hover:border-[#2F6B4F]'
+                                    }`}
+                                  >
+                                    <span
+                                      aria-hidden="true"
+                                      className="text-sm leading-none shrink-0"
+                                    >
+                                      {CAT_TOY_META.wand.emoji}
+                                    </span>
+                                    <span data-senior-keep-size="true">
+                                      {isEn
+                                        ? stats.bodyCondition === 'chubby'
+                                          ? CAT_TOY_META.wand.buttonChubbyEn
+                                          : CAT_TOY_META.wand.buttonEn
+                                        : stats.bodyCondition === 'chubby'
+                                        ? CAT_TOY_META.wand.buttonChubbyTh
+                                        : CAT_TOY_META.wand.buttonTh}
+                                    </span>
+                                  </button>
+                                </>
+                              )}
                             </div>
                           )}
                         </div>
@@ -3644,6 +4396,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
       {sanctuaryTab === 'overview' ? (
         <CatComparisonWorkspace
           cats={activeCats}
+          quotaCats={cats}
           goals={goals}
           dailyLogs={dailyLogs}
           todayKey={todayKey}
@@ -4612,23 +5365,18 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                                     : 'พาไปเดินเล่นในสวนแมวส่วนกลาง'}
                                 </button>
                                 {onCareFamilyCat && (
-                                  <div className="flex items-center gap-2">
-                                    <button
-                                      type="button"
-                                      onClick={() => void onCareFamilyCat(meta.id, 'pet')}
-                                      className="flex-1 min-h-[38px] rounded-xl bg-[#FAF8F4] dark:bg-white/5 border border-black/10 dark:border-white/15 hover:border-[#2F6B4F] text-xs font-semibold"
-                                    >
-                                      🤍 {isEn ? 'Pet' : 'ลูบหัว'} ({familyCare?.petCount ?? 0})
-                                    </button>
-                                    <button
-                                      type="button"
-                                      disabled={sharedTreats < FAMILY_PARK_TREAT_COST}
-                                      onClick={() => void onCareFamilyCat(meta.id, 'treat')}
-                                      className="flex-1 min-h-[38px] rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold disabled:opacity-45"
-                                    >
-                                      🐟 {isEn ? 'Treat' : 'ป้อนขนม'} ({familyCare?.treatCount ?? 0})
-                                    </button>
-                                  </div>
+                                  <CatCareActionBar
+                                    catName={isEn ? meta.nameEn : meta.nameTh}
+                                    availableFood={sharedTreats}
+                                    isSharedTreats
+                                    toyType="wand"
+                                    language={language}
+                                    onFeedPortion={(portion) =>
+                                      void onCareFamilyCat(meta.id, 'treat', portion)
+                                    }
+                                    onPet={() => void onCareFamilyCat(meta.id, 'pet')}
+                                    onPlay={() => void onCareFamilyCat(meta.id, 'play')}
+                                  />
                                 )}
                               </>
                             ) : ownedPersonalSecret ? (
@@ -5222,24 +5970,47 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
         return (
           <React.Fragment key="catDetailCard">
       {activeCats.length === 0 ? (
-        <div className="bg-[#FFFDF9] dark:bg-[#231B16] border border-dashed border-[#DFCBB8] dark:border-[#3A2E26] rounded-3xl p-10 text-center space-y-3">
-          <Sparkles className="w-8 h-8 text-[var(--accent)] mx-auto" />
-          <h3 className="text-base font-semibold text-[#4A3525] dark:text-[#F4ECE4]">
-            {isEn ? 'No cats in your sanctuary yet' : 'ยังไม่มีน้องแมวในบ้าน'}
-          </h3>
-          <p className="text-sm text-[#7A5E48] dark:text-[#C8B7A6]">
-            {isEn
-              ? 'Create your first goal to adopt a companion kitten.'
-              : 'ตั้งเป้าหมายแรกของคุณเพื่อรับลูกแมวประจำเป้าหมายมาดูแลได้เลย'}
-          </p>
-          <button
-            type="button"
-            onClick={() => onOpenOnboarding()}
-            className="min-h-[44px] px-5 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-sm font-semibold whitespace-nowrap"
-          >
-            {isEn ? 'Set Goal & Adopt a Cat' : 'ตั้งเป้าหมายและรับน้องแมว'}
-          </button>
-        </div>
+        (() => {
+          const atFreeGoalCap =
+            !isPro && countPersonalGoalsForQuota(goals, cats) >= FREE_MAX_GOALS;
+          return (
+            <div className="bg-[#FFFDF9] dark:bg-[#231B16] border border-dashed border-[#DFCBB8] dark:border-[#3A2E26] rounded-3xl p-10 text-center space-y-3">
+              <Sparkles className="w-8 h-8 text-[var(--accent)] mx-auto" />
+              <h3 className="text-base font-semibold text-[#4A3525] dark:text-[#F4ECE4]">
+                {isEn ? 'No cats in your sanctuary yet' : 'ยังไม่มีน้องแมวในบ้าน'}
+              </h3>
+              <p className="text-sm text-[#7A5E48] dark:text-[#C8B7A6]">
+                {atFreeGoalCap
+                  ? isEn
+                    ? `Free plan includes up to ${FREE_MAX_GOALS} lifetime goals (including Hall of Fame). Upgrade to Cattery Pro for unlimited goals & cats.`
+                    : `แพ็กเกจฟรีตั้งเป้าหมายได้สูงสุด ${FREE_MAX_GOALS} ข้อ (นับรวมหอเกียรติยศ) อัปเกรดเป็น Cattery Pro เพื่อรับน้องแมวได้ไม่จำกัด`
+                  : isEn
+                  ? 'Create your first goal to adopt a companion kitten.'
+                  : 'ตั้งเป้าหมายแรกของคุณเพื่อรับลูกแมวประจำเป้าหมายมาดูแลได้เลย'}
+              </p>
+              <button
+                type="button"
+                onClick={() => onOpenOnboarding()}
+                className={`min-h-[44px] px-5 rounded-xl text-sm font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer ${
+                  atFreeGoalCap
+                    ? 'bg-amber-500/15 hover:bg-amber-500/25 text-amber-800 dark:text-amber-300 border border-amber-500/35'
+                    : 'bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white'
+                }`}
+              >
+                {atFreeGoalCap && <Lock className="w-4 h-4 shrink-0" />}
+                <span>
+                  {atFreeGoalCap
+                    ? isEn
+                      ? `Adopt New Cat (${FREE_MAX_GOALS}/${FREE_MAX_GOALS} · Pro)`
+                      : `รับน้องแมวเพิ่ม (${FREE_MAX_GOALS}/${FREE_MAX_GOALS} · Pro)`
+                    : isEn
+                    ? 'Set Goal & Adopt a Cat'
+                    : 'ตั้งเป้าหมายและรับน้องแมว'}
+                </span>
+              </button>
+            </div>
+          );
+        })()
       ) : (
         <div ref={detailCardRef} className="space-y-3 scroll-mt-20">
           {/* Compact Grid Header + Filter Chips */}

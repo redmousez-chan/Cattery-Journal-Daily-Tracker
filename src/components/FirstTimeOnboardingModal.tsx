@@ -878,7 +878,7 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
   existingCatNames = [],
   cloudUser = null,
   cloudSyncBusy = false,
-  isPro = true,
+  isPro = false,
   onSignInCloud,
   onSelectLanguage,
   onUpdateUserName,

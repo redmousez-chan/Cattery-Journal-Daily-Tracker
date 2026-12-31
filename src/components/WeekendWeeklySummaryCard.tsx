@@ -34,7 +34,7 @@ export const WeekendWeeklySummaryCard: React.FC<WeekendWeeklySummaryCardProps> =
   summary,
   sisterAvatarSrc,
   language,
-  isPro = true,
+  isPro = false,
   onRequestPro,
   onOpenInsights,
   onPlanNextWeek,
