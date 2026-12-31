@@ -1,23 +1,34 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Activity,
   ArrowLeft,
   ArrowRight,
+  Bell,
+  BellOff,
   BookOpen,
   Briefcase,
   Check,
+  Clock,
+  Fish,
   Gift,
   Heart,
   HeartHandshake,
+  HelpCircle,
   Leaf,
+  Lock,
+  Monitor,
   Moon,
   NotebookPen,
   Plus,
+  Smartphone,
   Sparkles,
+  Sun,
   Target,
   Wallet,
-  X,
+  Watch,
 } from 'lucide-react';
 import {
+  ACCENT_THEMES,
   DIMENSION_MAP,
   SECRET_CAT_MAP,
   formatLocalDateKey,
@@ -25,21 +36,32 @@ import {
   pickDiverseCatCoat,
   pickUniqueCatName,
 } from '../data/dimensions';
-import { getSisterAvatarUrl } from '../data/githubAssets';
+import { getCatSpriteUrl, getSisterAvatarUrl } from '../data/githubAssets';
+import {
+  checkPhoneNotificationPermission,
+  requestPhoneNotificationPermission,
+} from '../services/nativeNotifications';
 import { getLogicalTodayDate } from '../utils/logicalDate';
 import { getRecommendedDimensionsForSupportAreas } from '../utils/onboardingProfile';
 import { CatSvg } from './CatSvg';
 import type { CloudUserProfile } from '../services/firebaseCloudSync';
 import type {
+  AccentTheme,
   AppFontSize,
   AppLanguage,
+  AppState,
   CatCoat,
+  CustomDayStartSettings,
   Goal,
   GoalFrequency,
   LifeDimension,
+  OnboardingBedtimeSlot,
+  OnboardingGender,
+  OnboardingHealthTrackingMode,
   OnboardingLifestyleProfile,
   OnboardingStartPace,
   OnboardingSupportArea,
+  PeriodTrackerSettings,
   SecretCatId,
 } from '../types/journal';
 
@@ -47,7 +69,8 @@ export type OnboardingStartStage = 'language' | 'font' | 'tour' | 'goal';
 export type OnboardingSessionMode = 'first_time' | 'replay';
 export type OnboardingPreviewTab = 'dashboard' | 'goals' | 'planner' | 'garden';
 
-type OnboardingStep = 1 | 2 | 3 | 4;
+const TOTAL_STEPS = 13;
+type OnboardingStep = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13;
 
 interface PaceGoalSpec {
   titleTh: string;
@@ -107,8 +130,6 @@ interface StartPaceOption {
   labelEn: string;
   subTh: string;
   subEn: string;
-  badgeTh: string;
-  badgeEn: string;
   Icon: React.ComponentType<{ className?: string }>;
 }
 
@@ -142,32 +163,32 @@ const SUPPORT_AREA_OPTIONS: SupportAreaOption[] = [
     id: 'rest_heart',
     labelTh: 'พักใจ / คลายเหนื่อย',
     labelEn: 'Rest & Unwind',
-    descTh: 'หายใจช้าๆ ลดความล้า และใจดีกับตัวเอง',
-    descEn: 'Slow breaths, release tension, and be kind to yourself',
+    descTh: 'หายใจช้าๆ ใจดีกับตัวเอง',
+    descEn: 'Slow down & breathe easy',
     Icon: Leaf,
   },
   {
     id: 'sleep_health',
     labelTh: 'นอนหลับ / สุขภาพดี',
     labelEn: 'Sleep & Health',
-    descTh: 'ดื่มน้ำ ยืดเหยียด และเข้านอนให้เป็นเวลา',
-    descEn: 'Hydrate, stretch, and build restful sleep habits',
+    descTh: 'ดื่มน้ำ ยืดเหยียด นอนอิ่ม',
+    descEn: 'Hydrate, stretch & rest',
     Icon: Moon,
   },
   {
     id: 'light_work_money',
-    labelTh: 'จัดการงาน / เงินแบบเบาๆ',
-    labelEn: 'Light Work & Money',
-    descTh: 'จดรายจ่าย ออมเงิน และโฟกัสงานทีละอย่าง',
-    descEn: 'Track spending, save steadily, and focus calmly',
+    labelTh: 'งาน / การเงินเบาๆ',
+    labelEn: 'Work & Money',
+    descTh: 'จดรายจ่าย ออม และโฟกัส',
+    descEn: 'Track, save & focus softly',
     Icon: Wallet,
   },
   {
     id: 'journal_reflect',
-    labelTh: 'จดบันทึก / ทบทวนตัวเอง',
+    labelTh: 'จดบันทึก / ทบทวนใจ',
     labelEn: 'Journal & Reflect',
-    descTh: 'อ่านหนังสือ เก็บความคิด และทบทวนใจทุกวัน',
-    descEn: 'Read daily, capture thoughts, and reflect softly',
+    descTh: 'เก็บความคิดและเรื่องราว',
+    descEn: 'Capture thoughts daily',
     Icon: NotebookPen,
   },
 ];
@@ -175,22 +196,18 @@ const SUPPORT_AREA_OPTIONS: SupportAreaOption[] = [
 const START_PACE_OPTIONS: StartPaceOption[] = [
   {
     id: 'gentle',
-    labelTh: 'ค่อยเป็นค่อยไป (Gentle Start)',
+    labelTh: 'ค่อยเป็นค่อยไป',
     labelEn: 'Gentle Start',
-    subTh: 'เน้นง่าย ไม่กดดัน ค่อยๆ ขยับทีละนิด',
-    subEn: 'Easy, pressure-free targets to build momentum softly',
-    badgeTh: 'เบาๆ สบายใจ',
-    badgeEn: 'Low pressure',
+    subTh: 'เบาๆ ไม่กดดัน ค่อยๆ ขยับทีละนิด',
+    subEn: 'Easy, pressure-free steps',
     Icon: Leaf,
   },
   {
     id: 'steady',
-    labelTh: 'ตั้งเป้าแบบจริงจัง (Steady Track)',
+    labelTh: 'ตั้งเป้าสม่ำเสมอ',
     labelEn: 'Steady Track',
-    subTh: 'ตั้งเป้าระยะยาวที่ติดตามจริงได้ทันที',
-    subEn: 'Structured long-term targets ready to track right away',
-    badgeTh: 'ติดตามจริงจัง',
-    badgeEn: 'Consistent track',
+    subTh: 'ตั้งเป้าระยะยาว ติดตามจริงได้ทันที',
+    subEn: 'Clear targets ready to track',
     Icon: Target,
   },
 ];
@@ -199,11 +216,11 @@ const DIMENSION_CHOICES: DimensionChoice[] = [
   {
     id: 'mental',
     labelTh: 'พักใจและลดความเครียด',
-    labelEn: 'Mind & Stress Relief',
+    labelEn: 'Mind & Calm',
     shortLabelTh: 'พักใจ',
     shortLabelEn: 'Mind & Calm',
-    descTh: 'ทำสมาธิ เช็กอารมณ์ และใจดีกับตัวเอง',
-    descEn: 'Meditate, check in gently, calm your mind',
+    descTh: 'ทำสมาธิ เช็กอารมณ์ ใจดีกับตัวเอง',
+    descEn: 'Meditate & check in gently',
     Icon: Leaf,
   },
   {
@@ -212,8 +229,8 @@ const DIMENSION_CHOICES: DimensionChoice[] = [
     labelEn: 'Body & Sleep',
     shortLabelTh: 'สุขภาพกายและการนอน',
     shortLabelEn: 'Health & Sleep',
-    descTh: 'ดื่มน้ำ ยืดเหยียด และนอนพักผ่อนให้เพียงพอ',
-    descEn: 'Hydrate, stretch, and rest consistently',
+    descTh: 'ดื่มน้ำ ยืดเหยียด พักผ่อนให้พอ',
+    descEn: 'Hydrate, stretch & sleep well',
     Icon: Heart,
   },
   {
@@ -222,18 +239,18 @@ const DIMENSION_CHOICES: DimensionChoice[] = [
     labelEn: 'Finance & Saving',
     shortLabelTh: 'การเงินและการออม',
     shortLabelEn: 'Finance & Saving',
-    descTh: 'จดรายจ่าย ออมเงิน และทบทวนงบอย่างสบายใจ',
-    descEn: 'Track spending & build steady savings',
+    descTh: 'จดรายจ่าย ออมเงินอย่างสบายใจ',
+    descEn: 'Track spending & save steadily',
     Icon: Wallet,
   },
   {
     id: 'work',
     labelTh: 'งานและการจัดการ',
-    labelEn: 'Work & Organization',
+    labelEn: 'Work & Focus',
     shortLabelTh: 'งานและการจัดการ',
     shortLabelEn: 'Work & Focus',
-    descTh: 'จัดลำดับงาน โฟกัสทีละอย่างอย่างมีระบบ',
-    descEn: 'Prioritize clearly and focus one task at a time',
+    descTh: 'จัดลำดับงาน โฟกัสทีละอย่าง',
+    descEn: 'Prioritize one calm step at a time',
     Icon: Briefcase,
   },
   {
@@ -242,8 +259,8 @@ const DIMENSION_CHOICES: DimensionChoice[] = [
     labelEn: 'Personal Growth',
     shortLabelTh: 'พัฒนาตัวเอง',
     shortLabelEn: 'Personal Growth',
-    descTh: 'อ่านหนังสือ จดบันทึกทบทวน และเรียนรู้ทุกวัน',
-    descEn: 'Read daily, reflect, and grow steadily',
+    descTh: 'อ่านหนังสือ จดบันทึกทบทวนใจ',
+    descEn: 'Read daily & reflect softly',
     Icon: BookOpen,
   },
   {
@@ -252,9 +269,61 @@ const DIMENSION_CHOICES: DimensionChoice[] = [
     labelEn: 'Relationships',
     shortLabelTh: 'ความสัมพันธ์',
     shortLabelEn: 'Relationships',
-    descTh: 'ส่งข้อความและคุยกับคนสำคัญ เติมความอบอุ่นใจ',
-    descEn: 'Stay warmly connected with loved ones',
+    descTh: 'ทักทายคนสำคัญ เติมความอบอุ่น',
+    descEn: 'Stay warmly connected',
     Icon: HeartHandshake,
+  },
+];
+
+const BEDTIME_OPTIONS: Array<{
+  id: OnboardingBedtimeSlot;
+  titleTh: string;
+  titleEn: string;
+  subTh: string;
+  subEn: string;
+  cutoffLabelTh: string;
+  cutoffLabelEn: string;
+  dayStart: CustomDayStartSettings;
+}> = [
+  {
+    id: 'before_midnight',
+    titleTh: 'ก่อนเที่ยงคืน',
+    titleEn: 'Before midnight',
+    subTh: 'ประมาณ 21:00 – 23:59 น.',
+    subEn: 'Around 9:00 – 11:59 PM',
+    cutoffLabelTh: 'ตัดวัน 00:00 น.',
+    cutoffLabelEn: 'New day at 12:00 AM',
+    dayStart: { mode: 'midnight', cutoffHour: 4 },
+  },
+  {
+    id: 'late_00_02',
+    titleTh: 'นอนดึกนิดหน่อย',
+    titleEn: 'A little late',
+    subTh: 'ประมาณ 00:00 – 02:00 น.',
+    subEn: 'Around 12:00 – 2:00 AM',
+    cutoffLabelTh: 'ตัดวัน 03:00 น.',
+    cutoffLabelEn: 'New day at 3:00 AM',
+    dayStart: { mode: 'custom_hour', cutoffHour: 3 },
+  },
+  {
+    id: 'late_02_04',
+    titleTh: 'นอนดึกมาก',
+    titleEn: 'Night owl',
+    subTh: 'ประมาณ 02:00 – 04:00 น.',
+    subEn: 'Around 2:00 – 4:00 AM',
+    cutoffLabelTh: 'ตัดวัน 05:00 น.',
+    cutoffLabelEn: 'New day at 5:00 AM',
+    dayStart: { mode: 'custom_hour', cutoffHour: 5 },
+  },
+  {
+    id: 'flexible',
+    titleTh: 'เวลาไม่แน่นอน',
+    titleEn: 'Flexible schedule',
+    subTh: 'อยากกดเริ่มวันใหม่เองเมื่อตื่น',
+    subEn: 'Start a new day when I wake',
+    cutoffLabelTh: 'เริ่มวันใหม่เมื่อตื่น',
+    cutoffLabelEn: 'Manual morning start',
+    dayStart: { mode: 'manual_morning', cutoffHour: 4 },
   },
 ];
 
@@ -265,7 +334,7 @@ const STARTER_GOALS_BY_DIMENSION: Record<LifeDimension, StarterGoalPreset[]> = {
       dimension: 'physical',
       reminderTime: '10:00',
       gentle: {
-        titleTh: 'ดื่มน้ำ',
+        titleTh: 'ดื่มน้ำสะอาด',
         titleEn: 'Drink water',
         actionTh: 'ดื่มน้ำสะอาดให้ครบวันละ 4 แก้ว',
         actionEn: 'Drink 4 glasses of clean water daily',
@@ -277,7 +346,7 @@ const STARTER_GOALS_BY_DIMENSION: Record<LifeDimension, StarterGoalPreset[]> = {
         miniEn: 'Drink 1 glass of water',
       },
       steady: {
-        titleTh: 'ดื่มน้ำ',
+        titleTh: 'ดื่มน้ำสะอาด',
         titleEn: 'Drink water',
         actionTh: 'ดื่มน้ำสะอาดให้ครบวันละ 8 แก้ว',
         actionEn: 'Drink 8 glasses of clean water daily',
@@ -358,8 +427,8 @@ const STARTER_GOALS_BY_DIMENSION: Record<LifeDimension, StarterGoalPreset[]> = {
       dimension: 'mental',
       reminderTime: '14:00',
       gentle: {
-        titleTh: 'ทำสมาธิ/พักใจ',
-        titleEn: 'Meditate / Mindful pause',
+        titleTh: 'พักใจ หายใจลึกๆ',
+        titleEn: 'Mindful pause',
         actionTh: 'หยุดพัก หายใจลึกๆ และอยู่กับตัวเองอย่างสงบ',
         actionEn: 'Pause, breathe deeply, and calm your mind',
         frequency: 'daily',
@@ -370,10 +439,10 @@ const STARTER_GOALS_BY_DIMENSION: Record<LifeDimension, StarterGoalPreset[]> = {
         miniEn: '3 slow calming exhales',
       },
       steady: {
-        titleTh: 'ทำสมาธิ/พักใจ 3–5 นาที',
-        titleEn: 'Meditate / Unwind 3–5 mins',
-        actionTh: 'นั่งสมาธิหรือพักใจอยู่กับลมหายใจ 3–5 นาที',
-        actionEn: 'Spend 3–5 calm minutes meditating or breathing',
+        titleTh: 'ทำสมาธิ/พักใจ 5 นาที',
+        titleEn: 'Meditate 5 mins',
+        actionTh: 'นั่งสมาธิหรือพักใจอยู่กับลมหายใจ 5 นาที',
+        actionEn: 'Spend 5 calm minutes meditating or breathing',
         frequency: 'daily',
         dailyTarget: 1,
         unitTh: 'ครั้ง',
@@ -388,7 +457,7 @@ const STARTER_GOALS_BY_DIMENSION: Record<LifeDimension, StarterGoalPreset[]> = {
       reminderTime: '21:00',
       gentle: {
         titleTh: 'เช็กอินอารมณ์ก่อนนอน',
-        titleEn: 'Check in with my mood before bed',
+        titleEn: 'Evening mood check-in',
         actionTh: 'แวะรับรู้ความรู้สึกของตัวเองก่อนพักผ่อน',
         actionEn: 'Notice how my heart feels tonight',
         frequency: 'daily',
@@ -399,8 +468,8 @@ const STARTER_GOALS_BY_DIMENSION: Record<LifeDimension, StarterGoalPreset[]> = {
         miniEn: 'Tap 1 mood emoji',
       },
       steady: {
-        titleTh: 'เช็กอินอารมณ์และจดสาเหตุสั้นๆ',
-        titleEn: 'Mood check-in & brief reflection',
+        titleTh: 'เช็กอารมณ์และจดสั้นๆ',
+        titleEn: 'Mood & brief reflection',
         actionTh: 'เช็กอารมณ์พร้อมจดสั้นๆ ว่าอะไรส่งผลกับใจวันนี้',
         actionEn: 'Log my mood and note what influenced it today',
         frequency: 'daily',
@@ -416,8 +485,8 @@ const STARTER_GOALS_BY_DIMENSION: Record<LifeDimension, StarterGoalPreset[]> = {
       dimension: 'mental',
       reminderTime: '21:30',
       gentle: {
-        titleTh: 'เขียนขอบคุณตัวเอง 1 เรื่อง',
-        titleEn: 'Write 1 self-gratitude note',
+        titleTh: 'ขอบคุณตัวเอง 1 เรื่อง',
+        titleEn: '1 self-gratitude note',
         actionTh: 'ชื่นชมเรื่องเล็กๆ ที่ตัวเองทำได้ดีวันนี้',
         actionEn: 'Appreciate one small thing I did well today',
         frequency: 'daily',
@@ -428,8 +497,8 @@ const STARTER_GOALS_BY_DIMENSION: Record<LifeDimension, StarterGoalPreset[]> = {
         miniEn: 'One kind thought to myself',
       },
       steady: {
-        titleTh: 'เขียนขอบคุณ 3 เรื่องดีๆ วันนี้',
-        titleEn: 'Write 3 good things today',
+        titleTh: 'เขียน 3 เรื่องดีๆ วันนี้',
+        titleEn: '3 good things today',
         actionTh: 'บันทึก 3 เรื่องดีๆ หรือเรื่องที่ภูมิใจในวันนี้',
         actionEn: 'Capture 3 bright moments or wins from today',
         frequency: 'daily',
@@ -447,7 +516,7 @@ const STARTER_GOALS_BY_DIMENSION: Record<LifeDimension, StarterGoalPreset[]> = {
       dimension: 'growth',
       reminderTime: '20:30',
       gentle: {
-        titleTh: 'อ่านหนังสือ',
+        titleTh: 'อ่านหนังสือเพลินๆ',
         titleEn: 'Read a book',
         actionTh: 'หยิบหนังสือที่ชอบมาอ่านเพลินๆ วันละ 5 หน้า',
         actionEn: 'Read 5 pages of a book you enjoy',
@@ -476,8 +545,8 @@ const STARTER_GOALS_BY_DIMENSION: Record<LifeDimension, StarterGoalPreset[]> = {
       dimension: 'growth',
       reminderTime: '21:15',
       gentle: {
-        titleTh: 'จดบันทึกทบทวนวันละ 1 บรรทัด',
-        titleEn: 'Write 1 daily reflection line',
+        titleTh: 'จดทบทวนวันละ 1 บรรทัด',
+        titleEn: '1 daily reflection line',
         actionTh: 'บันทึกความคิดหรือสิ่งที่ได้เรียนรู้วันนี้สั้นๆ',
         actionEn: 'Capture one thought or takeaway from today',
         frequency: 'daily',
@@ -488,8 +557,8 @@ const STARTER_GOALS_BY_DIMENSION: Record<LifeDimension, StarterGoalPreset[]> = {
         miniEn: 'Write 1 keyword',
       },
       steady: {
-        titleTh: 'จดบันทึกทบทวนตัวเองทุกวัน',
-        titleEn: 'Daily self-reflection journal',
+        titleTh: 'จดบันทึกทบทวนตัวเอง',
+        titleEn: 'Daily self-reflection',
         actionTh: 'ทบทวนสิ่งที่ทำได้ดีและสิ่งที่อยากปรับปรุงวันนี้',
         actionEn: 'Reflect on today’s highlights and tomorrow’s focus',
         frequency: 'daily',
@@ -506,7 +575,7 @@ const STARTER_GOALS_BY_DIMENSION: Record<LifeDimension, StarterGoalPreset[]> = {
       reminderTime: '19:00',
       gentle: {
         titleTh: 'เรียนรู้เรื่องใหม่ 10 นาที',
-        titleEn: 'Learn something new (10 mins)',
+        titleEn: 'Learn something new',
         actionTh: 'ฟังพอดแคสต์หรือฝึกทักษะใหม่เบาๆ 10 นาที',
         actionEn: 'Listen to a lesson or practice a skill for 10 mins',
         frequency: 'daily',
@@ -517,7 +586,7 @@ const STARTER_GOALS_BY_DIMENSION: Record<LifeDimension, StarterGoalPreset[]> = {
         miniEn: 'Note 1 new takeaway',
       },
       steady: {
-        titleTh: 'เรียนรู้ทักษะใหม่ 20 นาที',
+        titleTh: 'ฝึกทักษะใหม่ 20 นาที',
         titleEn: 'Practice a skill (20 mins)',
         actionTh: 'ฝึกฝนทักษะหรือเรียนออนไลน์ต่อเนื่อง 20 นาที',
         actionEn: 'Dedicate 20 focused minutes to a core skill',
@@ -536,7 +605,7 @@ const STARTER_GOALS_BY_DIMENSION: Record<LifeDimension, StarterGoalPreset[]> = {
       dimension: 'finance',
       reminderTime: '20:30',
       gentle: {
-        titleTh: 'จดรายจ่าย',
+        titleTh: 'จดรายจ่ายประจำวัน',
         titleEn: 'Log daily expenses',
         actionTh: 'บันทึกรายจ่ายหลักๆ ของวันนี้ให้เห็นภาพชัดเจน',
         actionEn: 'Record today’s main expenses clearly',
@@ -548,8 +617,8 @@ const STARTER_GOALS_BY_DIMENSION: Record<LifeDimension, StarterGoalPreset[]> = {
         miniEn: 'Log 1 expense item',
       },
       steady: {
-        titleTh: 'จดรายจ่าย',
-        titleEn: 'Log daily expenses',
+        titleTh: 'จดรายรับ–รายจ่ายครบ',
+        titleEn: 'Log income & expenses',
         actionTh: 'บันทึกรายรับ-รายจ่ายครบทุกยอดของวันนี้',
         actionEn: 'Log all income & expenses accurately today',
         frequency: 'daily',
@@ -565,7 +634,7 @@ const STARTER_GOALS_BY_DIMENSION: Record<LifeDimension, StarterGoalPreset[]> = {
       dimension: 'finance',
       reminderTime: '19:30',
       gentle: {
-        titleTh: 'ออมเงินประจำวัน',
+        titleTh: 'ออมเงินเบาๆ ประจำวัน',
         titleEn: 'Daily savings',
         actionTh: 'หยอดกระปุกหรือโอนเก็บเบาๆ วันละ 20 บาท',
         actionEn: 'Set aside a gentle 20 THB today',
@@ -594,7 +663,7 @@ const STARTER_GOALS_BY_DIMENSION: Record<LifeDimension, StarterGoalPreset[]> = {
       dimension: 'finance',
       reminderTime: '20:00',
       gentle: {
-        titleTh: 'ทบทวนงบประจำสัปดาห์',
+        titleTh: 'ทบทวนงบสัปดาห์ละครั้ง',
         titleEn: 'Weekly budget check-in',
         actionTh: 'แวะดูภาพรวมรายจ่ายและยอดออมสัปดาห์นี้',
         actionEn: 'Take a calm look at this week’s spending & savings',
@@ -629,8 +698,8 @@ const STARTER_GOALS_BY_DIMENSION: Record<LifeDimension, StarterGoalPreset[]> = {
       dimension: 'work',
       reminderTime: '09:30',
       gentle: {
-        titleTh: 'จัดลำดับงานสำคัญ 1 อย่าง',
-        titleEn: 'Pick 1 top priority today',
+        titleTh: 'เลือกงานสำคัญ 1 อย่าง',
+        titleEn: 'Pick 1 top priority',
         actionTh: 'เลือกงานสำคัญที่สุด 1 อย่างที่อยากทำวันนี้',
         actionEn: 'Choose the single most important task today',
         frequency: 'daily',
@@ -642,7 +711,7 @@ const STARTER_GOALS_BY_DIMENSION: Record<LifeDimension, StarterGoalPreset[]> = {
       },
       steady: {
         titleTh: 'วางแผนงานสำคัญ 3 อย่าง',
-        titleEn: 'Plan top 3 priorities today',
+        titleEn: 'Plan top 3 priorities',
         actionTh: 'เรียงลำดับงานสำคัญ 3 อย่างก่อนเริ่มทำงาน',
         actionEn: 'Outline your top 3 priorities before starting',
         frequency: 'daily',
@@ -658,8 +727,8 @@ const STARTER_GOALS_BY_DIMENSION: Record<LifeDimension, StarterGoalPreset[]> = {
       dimension: 'work',
       reminderTime: '10:30',
       gentle: {
-        titleTh: 'โฟกัสงานสำคัญ 15 นาที',
-        titleEn: '15-min deep focus block',
+        titleTh: 'โฟกัสงาน 15 นาที',
+        titleEn: '15-min calm focus',
         actionTh: 'ตั้งใจทำงานตรงหน้าแบบไม่วอกแวก 15 นาที',
         actionEn: 'Spend 15 calm, distraction-free minutes on key work',
         frequency: 'daily',
@@ -670,7 +739,7 @@ const STARTER_GOALS_BY_DIMENSION: Record<LifeDimension, StarterGoalPreset[]> = {
         miniEn: 'Start for 3 minutes',
       },
       steady: {
-        titleTh: 'โฟกัสงานสำคัญ 25 นาที',
+        titleTh: 'โฟกัสงาน 25 นาที',
         titleEn: '25-min Pomodoro focus',
         actionTh: 'ทำรอบโฟกัสเต็มที่ 25 นาทีโดยไม่สลับหน้าจอ',
         actionEn: 'Complete one focused 25-minute deep work session',
@@ -687,7 +756,7 @@ const STARTER_GOALS_BY_DIMENSION: Record<LifeDimension, StarterGoalPreset[]> = {
       dimension: 'work',
       reminderTime: '08:30',
       gentle: {
-        titleTh: 'เก็บที่นอน / โต๊ะทำงาน',
+        titleTh: 'เก็บโต๊ะ / ที่นอนให้โล่ง',
         titleEn: 'Tidy bed or desk',
         actionTh: 'จัดพื้นที่รอบตัวให้โล่งสบายตารับวันใหม่',
         actionEn: 'Tidy your bed or workspace to start fresh',
@@ -699,8 +768,8 @@ const STARTER_GOALS_BY_DIMENSION: Record<LifeDimension, StarterGoalPreset[]> = {
         miniEn: 'Put away 2 items',
       },
       steady: {
-        titleTh: 'เคลียร์โต๊ะและปิดจบงานประจำวัน',
-        titleEn: 'Daily desk & work shutdown',
+        titleTh: 'เคลียร์โต๊ะปิดจบงาน',
+        titleEn: 'Daily workspace reset',
         actionTh: 'เคลียร์พื้นที่และสรุปงานค้างก่อนจบวัน',
         actionEn: 'Clear your workspace and wrap up daily tasks',
         frequency: 'daily',
@@ -718,8 +787,8 @@ const STARTER_GOALS_BY_DIMENSION: Record<LifeDimension, StarterGoalPreset[]> = {
       dimension: 'relationships',
       reminderTime: '18:00',
       gentle: {
-        titleTh: 'ส่งข้อความทักทายคนที่รัก',
-        titleEn: 'Send a warm message to a loved one',
+        titleTh: 'ส่งข้อความทักคนที่รัก',
+        titleEn: 'Message a loved one',
         actionTh: 'ส่งข้อความหรือสติกเกอร์น่ารักๆ ทักทายคนสำคัญ',
         actionEn: 'Send a kind text or sticker to someone dear',
         frequency: 'daily',
@@ -730,7 +799,7 @@ const STARTER_GOALS_BY_DIMENSION: Record<LifeDimension, StarterGoalPreset[]> = {
         miniEn: 'Send 1 warm sticker',
       },
       steady: {
-        titleTh: 'ส่งข้อความถามไถ่คนสำคัญ',
+        titleTh: 'ถามไถ่คนสำคัญทุกวัน',
         titleEn: 'Check in with someone dear',
         actionTh: 'ทักทายถามไถ่และใส่ใจคนใกล้ตัวทุกวัน',
         actionEn: 'Reach out and check in warmly every day',
@@ -761,8 +830,8 @@ const STARTER_GOALS_BY_DIMENSION: Record<LifeDimension, StarterGoalPreset[]> = {
         miniEn: 'Ask how their day went',
       },
       steady: {
-        titleTh: 'ใช้เวลาคุณภาพกับครอบครัวหรือเพื่อน',
-        titleEn: 'Quality time with family or friends',
+        titleTh: 'ใช้เวลาคุณภาพกับคนรัก',
+        titleEn: 'Quality time together',
         actionTh: 'คุยหรือใช้เวลาคุณภาพร่วมกับคนใกล้ตัวสัปดาห์ละ 5 ครั้ง',
         actionEn: 'Share quality conversation 5 times a week',
         frequency: 'custom_weekly',
@@ -781,7 +850,7 @@ const STARTER_GOALS_BY_DIMENSION: Record<LifeDimension, StarterGoalPreset[]> = {
       reminderTime: '17:00',
       gentle: {
         titleTh: 'ขอบคุณคนรอบตัว 1 ครั้ง',
-        titleEn: 'Thank someone around me',
+        titleEn: 'Thank someone today',
         actionTh: 'พูดคำขอบคุณด้วยความจริงใจกับใครสักคนวันนี้',
         actionEn: 'Say a sincere thank-you to someone today',
         frequency: 'daily',
@@ -792,8 +861,8 @@ const STARTER_GOALS_BY_DIMENSION: Record<LifeDimension, StarterGoalPreset[]> = {
         miniEn: 'Share a grateful smile',
       },
       steady: {
-        titleTh: 'ขอบคุณและชื่นชมคนรอบตัว',
-        titleEn: 'Express gratitude to someone daily',
+        titleTh: 'ขอบคุณและชื่นชมทุกวัน',
+        titleEn: 'Express gratitude daily',
         actionTh: 'กล่าวขอบคุณหรือชมเชยคนรอบตัวอย่างจริงใจทุกวัน',
         actionEn: 'Express genuine appreciation to someone each day',
         frequency: 'daily',
@@ -821,7 +890,7 @@ function resolvePresetForPace(
   };
 }
 
-function formatStarterGoalTargetBadge(goal: ResolvedStarterGoal, isEn: boolean): string {
+function formatStarterGoalTargetLabel(goal: ResolvedStarterGoal, isEn: boolean): string {
   const isWeekly = goal.frequency === 'custom_weekly' || goal.frequency === 'weekly_once';
   if (isWeekly) {
     const count = goal.weeklyTarget ?? goal.daysPerWeek ?? 1;
@@ -829,6 +898,59 @@ function formatStarterGoalTargetBadge(goal: ResolvedStarterGoal, isEn: boolean):
   }
   return isEn ? `${goal.dailyTarget} ${goal.unitEn}/day` : `${goal.dailyTarget} ${goal.unitTh}/วัน`;
 }
+
+function inferBedtimeFromDayStart(dayStart?: CustomDayStartSettings): OnboardingBedtimeSlot {
+  if (!dayStart || dayStart.mode === 'midnight') return 'before_midnight';
+  if (dayStart.mode === 'manual_morning') return 'flexible';
+  if ((dayStart.cutoffHour ?? 4) <= 3) return 'late_00_02';
+  return 'late_02_04';
+}
+
+const SisterPortrait: React.FC<{
+  pose: 'happy' | 'idle' | 'comfort';
+  alt: string;
+  sizeClass?: string;
+}> = ({ pose, alt, sizeClass = 'max-h-24 sm:max-h-28' }) => {
+  const localSrc = `/Sister/sister-${pose}.png`;
+  const [src, setSrc] = useState(localSrc);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setSrc(`/Sister/sister-${pose}.png`);
+    setFailed(false);
+  }, [pose]);
+
+  if (failed) {
+    return (
+      <div className="w-20 h-20 rounded-full bg-[var(--accent-soft)] flex items-center justify-center mx-auto text-[var(--accent)]">
+        <Sparkles className="w-8 h-8" />
+      </div>
+    );
+  }
+
+  return (
+    <div className="relative mx-auto flex items-center justify-center">
+      <div
+        aria-hidden="true"
+        className="absolute w-24 h-24 sm:w-28 sm:h-28 rounded-full bg-[var(--accent-soft)] blur-md opacity-75"
+      />
+      <img
+        src={src}
+        alt={alt}
+        referrerPolicy="no-referrer"
+        onError={() => {
+          const remote = getSisterAvatarUrl({ pose });
+          if (src !== remote) {
+            setSrc(remote);
+          } else {
+            setFailed(true);
+          }
+        }}
+        className={`relative z-10 w-auto ${sizeClass} object-contain drop-shadow-sm select-none pointer-events-none`}
+      />
+    </div>
+  );
+};
 
 export interface OnboardingStarterGoalItem {
   goal: Omit<Goal, 'id' | 'createdAt' | 'currentProgress'>;
@@ -847,6 +969,12 @@ interface FirstTimeOnboardingModalProps {
   isOpen: boolean;
   language: AppLanguage;
   fontSize?: AppFontSize;
+  themeMode?: AppState['theme'];
+  accentTheme?: AccentTheme;
+  customDayStart?: CustomDayStartSettings;
+  periodEnabled?: boolean;
+  healthTrackingInitial?: OnboardingHealthTrackingMode;
+  notificationsEnabled?: boolean;
   initialStage?: OnboardingStartStage;
   sessionMode?: OnboardingSessionMode;
   hasExistingGoals?: boolean;
@@ -858,19 +986,32 @@ interface FirstTimeOnboardingModalProps {
   isPro?: boolean;
   onSignInCloud?: () => void;
   onSelectLanguage: (lang: AppLanguage) => void;
+  onSetTheme?: (theme: AppState['theme']) => void;
+  onSetAccentTheme?: (accent: AccentTheme) => void;
   onUpdateUserName?: (name: string) => void;
+  onUpdatePeriodSettings?: (patch: Partial<PeriodTrackerSettings>) => void;
+  onUpdateCustomDayStart?: (patch: Partial<CustomDayStartSettings>) => void;
+  onConfigureHealthTracking?: (mode: OnboardingHealthTrackingMode) => void;
+  onSetNotificationsEnabled?: (enabled: boolean) => void;
   onSaveOnboardingProfile?: (profile: OnboardingLifestyleProfile) => void;
   onSelectFontSize?: (size: AppFontSize) => void;
   onConfirmFontSize?: (size: AppFontSize) => void;
   onSaveStarterGoals: (payload: OnboardingSavePayload) => void;
   onPreviewTab?: (tab: OnboardingPreviewTab) => void;
   onFinishAll: (info?: { wasDryRunDemo?: boolean; createdGoalsCount?: number }) => void;
-  onSkip: () => void;
+  onSkip?: () => void;
 }
 
 export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> = ({
   isOpen,
   language,
+  fontSize = 'normal',
+  themeMode = 'system',
+  accentTheme = 'forest',
+  customDayStart,
+  periodEnabled = true,
+  healthTrackingInitial = 'manual',
+  notificationsEnabled = true,
   sessionMode = 'first_time',
   hasExistingGoals = false,
   initialUserName = '',
@@ -881,11 +1022,17 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
   isPro = false,
   onSignInCloud,
   onSelectLanguage,
+  onSetTheme,
+  onSetAccentTheme,
   onUpdateUserName,
+  onUpdatePeriodSettings,
+  onUpdateCustomDayStart,
+  onConfigureHealthTracking,
+  onSetNotificationsEnabled,
   onSaveOnboardingProfile,
+  onSelectFontSize,
   onSaveStarterGoals,
   onFinishAll,
-  onSkip,
 }) => {
   const isEn = language === 'en';
   const isDryRunReplay = sessionMode === 'replay' && hasExistingGoals;
@@ -893,6 +1040,23 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
 
   const [step, setStep] = useState<OnboardingStep>(1);
   const [nickname, setNickname] = useState(initialUserName);
+  const [gender, setGender] = useState<OnboardingGender>(
+    initialOnboardingProfile?.gender || (periodEnabled ? 'female' : 'unspecified')
+  );
+  const [bedtimeSlot, setBedtimeSlot] = useState<OnboardingBedtimeSlot>(
+    initialOnboardingProfile?.bedtimeSlot || inferBedtimeFromDayStart(customDayStart)
+  );
+  const [healthTrackingMode, setHealthTrackingMode] = useState<OnboardingHealthTrackingMode>(() => {
+    const initialMode = initialOnboardingProfile?.healthTrackingMode || healthTrackingInitial;
+    if (!isPro && initialMode === 'wearable') return 'manual';
+    return initialMode;
+  });
+  const [showWearableProHint, setShowWearableProHint] = useState(false);
+  const [notifStatus, setNotifStatus] = useState<'idle' | 'granted' | 'skipped' | 'denied'>(
+    notificationsEnabled ? 'idle' : 'skipped'
+  );
+  const [notifBusy, setNotifBusy] = useState(false);
+
   const [supportAreas, setSupportAreas] = useState<OnboardingSupportArea[]>(
     initialOnboardingProfile?.supportAreas?.length
       ? initialOnboardingProfile.supportAreas.slice(0, 2)
@@ -916,15 +1080,15 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
   ]);
   const [customGoals, setCustomGoals] = useState<StarterGoalPreset[]>([]);
   const [customGoalInput, setCustomGoalInput] = useState('');
+  const [showCustomGoalInput, setShowCustomGoalInput] = useState(false);
   const [goalLimitHint, setGoalLimitHint] = useState(false);
 
-  // Step 4 sequential unboxing state
-  const [step4Phase, setStep4Phase] = useState<'summary' | 'unboxing'>('summary');
+  // Slide 12 sequential unboxing state
   const [unboxingBoxes, setUnboxingBoxes] = useState<UnboxingBoxItem[]>([]);
   const [activeBoxIndex, setActiveBoxIndex] = useState(0);
   const [openedBoxIds, setOpenedBoxIds] = useState<string[]>([]);
 
-  const scrollBodyRef = useRef<HTMLDivElement | null>(null);
+  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
   const wasOpenRef = useRef(false);
   const hasSubmittedRef = useRef(false);
 
@@ -933,11 +1097,21 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
     if (isOpen && !wasOpenRef.current) {
       hasSubmittedRef.current = false;
       setStep(1);
-      setStep4Phase('summary');
       setUnboxingBoxes([]);
       setActiveBoxIndex(0);
       setOpenedBoxIds([]);
       setNickname(initialUserName || '');
+      setGender(
+        initialOnboardingProfile?.gender || (periodEnabled ? 'female' : 'unspecified')
+      );
+      setBedtimeSlot(
+        initialOnboardingProfile?.bedtimeSlot || inferBedtimeFromDayStart(customDayStart)
+      );
+      const nextHealthMode = initialOnboardingProfile?.healthTrackingMode || healthTrackingInitial;
+      setHealthTrackingMode(!isPro && nextHealthMode === 'wearable' ? 'manual' : nextHealthMode);
+      setShowWearableProHint(false);
+      setNotifStatus('idle');
+      setNotifBusy(false);
 
       const initAreas: OnboardingSupportArea[] = initialOnboardingProfile?.supportAreas?.length
         ? initialOnboardingProfile.supportAreas.slice(0, 2)
@@ -954,6 +1128,7 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
       setHasUserEditedDimensions(Boolean(initialOnboardingProfile?.focusDimensions?.length));
       setCustomGoals([]);
       setCustomGoalInput('');
+      setShowCustomGoalInput(false);
       setGoalLimitHint(false);
 
       const firstGoal = STARTER_GOALS_BY_DIMENSION[initDims[0]]?.[0];
@@ -961,16 +1136,32 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
       setSelectedGoalIds([firstGoal?.id, secondGoal?.id].filter((id): id is string => Boolean(id)));
     }
     wasOpenRef.current = isOpen;
-  }, [isOpen, initialUserName, initialOnboardingProfile]);
+  }, [
+    isOpen,
+    initialUserName,
+    initialOnboardingProfile,
+    periodEnabled,
+    customDayStart,
+    healthTrackingInitial,
+    isPro,
+  ]);
 
-  // Scroll card body back to top when switching steps or unboxing stage
+  // Sync actual OS/browser notification permission status when arriving on Slide 10
   useEffect(() => {
-    if (scrollBodyRef.current) {
-      scrollBodyRef.current.scrollTop = 0;
-    }
-  }, [step, step4Phase, activeBoxIndex]);
+    if (!isOpen || step !== 10) return;
+    let active = true;
+    void checkPhoneNotificationPermission().then((perm) => {
+      if (!active) return;
+      if (perm === 'granted' && notificationsEnabled) {
+        setNotifStatus((prev) => (prev === 'skipped' ? prev : 'granted'));
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [isOpen, step, notificationsEnabled]);
 
-  // Priority-ordered dimensions based on Step 1's Q1 (supportAreas)
+  // Priority-ordered dimensions based on Slide 8 support areas
   const orderedDimensionIds = useMemo(
     () => getRecommendedDimensionsForSupportAreas(supportAreas),
     [supportAreas]
@@ -988,7 +1179,6 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
     [orderedDimensionIds]
   );
 
-  // Order the selected dimensions in Step 3 according to Step 1 Q1 priority
   const orderedSelectedDimensions = useMemo(() => {
     const dims = selectedDimensions.length > 0 ? selectedDimensions : (['mental'] as LifeDimension[]);
     const rank = new Map<LifeDimension, number>();
@@ -996,7 +1186,19 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
     return [...dims].sort((a, b) => (rank.get(a) ?? 99) - (rank.get(b) ?? 99));
   }, [selectedDimensions, orderedDimensionIds]);
 
-  const availableStarterGoals = useMemo<ResolvedStarterGoal[]>(() => {
+  // Curated compact goal list for Slide 10 (fits cleanly in 100dvh with no scroll)
+  const displayedStarterGoals = useMemo<ResolvedStarterGoal[]>(() => {
+    const perDimLimit = orderedSelectedDimensions.length === 1 ? 3 : 2;
+    const presetList = orderedSelectedDimensions.flatMap((dim) =>
+      (STARTER_GOALS_BY_DIMENSION[dim] || [])
+        .slice(0, perDimLimit)
+        .map((preset) => resolvePresetForPace(preset, startPace))
+    );
+    const customResolved = customGoals.map((preset) => resolvePresetForPace(preset, startPace));
+    return [...presetList, ...customResolved];
+  }, [orderedSelectedDimensions, startPace, customGoals]);
+
+  const allAvailableStarterGoals = useMemo<ResolvedStarterGoal[]>(() => {
     const presetList = orderedSelectedDimensions.flatMap((dim) =>
       (STARTER_GOALS_BY_DIMENSION[dim] || []).map((preset) =>
         resolvePresetForPace(preset, startPace)
@@ -1008,11 +1210,11 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
 
   const selectedGoalObjects = useMemo(() => {
     const map = new Map<string, ResolvedStarterGoal>();
-    availableStarterGoals.forEach((g) => map.set(g.id, g));
+    allAvailableStarterGoals.forEach((g) => map.set(g.id, g));
     return selectedGoalIds
       .map((id) => map.get(id))
       .filter((g): g is ResolvedStarterGoal => Boolean(g));
-  }, [availableStarterGoals, selectedGoalIds]);
+  }, [allAvailableStarterGoals, selectedGoalIds]);
 
   const selectedDimensionSummary = useMemo(() => {
     const labels = orderedSelectedDimensions.map((dimId) => {
@@ -1027,31 +1229,410 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
     return isEn ? `${labels[0]} & ${labels[1]}` : `${labels[0]} และ ${labels[1]}`;
   }, [orderedSelectedDimensions, isEn]);
 
-  const supportAreaSummary = useMemo(() => {
-    const labels = supportAreas.map((areaId) => {
-      const found = SUPPORT_AREA_OPTIONS.find((a) => a.id === areaId);
-      if (!found) return areaId;
-      return isEn ? found.labelEn : found.labelTh;
+  const buildCurrentProfile = useCallback(
+    (dimsOverride?: LifeDimension[]): OnboardingLifestyleProfile => ({
+      supportAreas: supportAreas.slice(0, 2),
+      startPace,
+      focusDimensions: (dimsOverride || selectedDimensions).slice(0, 2),
+      gender,
+      bedtimeSlot,
+      healthTrackingMode,
+    }),
+    [supportAreas, startPace, selectedDimensions, gender, bedtimeSlot, healthTrackingMode]
+  );
+
+  const prepareUnboxingBoxes = useCallback(() => {
+    const chosenList: ResolvedStarterGoal[] =
+      selectedGoalObjects.length > 0
+        ? selectedGoalObjects.slice(0, 3)
+        : [
+            resolvePresetForPace(
+              STARTER_GOALS_BY_DIMENSION[orderedSelectedDimensions[0] || 'mental'][0],
+              startPace
+            ),
+          ];
+
+    const usedCoats: CatCoat[] = [];
+    const usedNames: string[] = [...existingCatNames];
+    const boxes: UnboxingBoxItem[] = chosenList.map((item, idx) => {
+      const assignedCoat = pickDiverseCatCoat(item.dimension, usedCoats);
+      usedCoats.push(assignedCoat);
+      const assignedName = pickUniqueCatName(usedNames, language);
+      usedNames.push(assignedName);
+      return {
+        id: `box-goal-${idx}-${item.id}`,
+        kind: 'goal',
+        goalPreset: item,
+        goalTitleTh: item.titleTh,
+        goalTitleEn: item.titleEn,
+        targetSummaryTh: formatStarterGoalTargetLabel(item, false),
+        targetSummaryEn: formatStarterGoalTargetLabel(item, true),
+        dimension: item.dimension,
+        coat: assignedCoat,
+        catName: assignedName,
+      };
     });
-    if (labels.length === 0) {
-      return isEn ? 'taking care of yourself' : 'ดูแลตัวเอง';
+
+    if (hasCrystalGift) {
+      const crystalMeta = SECRET_CAT_MAP.secret_crystal;
+      boxes.push({
+        id: 'box-crystal-welcome',
+        kind: 'crystal',
+        goalTitleTh: 'แมวพิเศษต้อนรับสมาชิกใหม่',
+        goalTitleEn: 'Special Welcome Companion Cat',
+        targetSummaryTh: crystalMeta?.buffShortTh || '+10% แต้มความผูกพันทุกตัว',
+        targetSummaryEn: crystalMeta?.buffShortEn || '+10% Cat Bond',
+        dimension: crystalMeta?.dimension || 'growth',
+        coat: crystalMeta?.baseCoat || 'white_cream',
+        secretId: 'secret_crystal',
+        catName: isEn
+          ? crystalMeta?.nameEn || 'Crystal'
+          : crystalMeta?.nameTh || 'น้องคริสตัล',
+      });
     }
-    if (labels.length === 1) return labels[0];
-    return isEn ? `${labels[0]} & ${labels[1]}` : `${labels[0]} และ ${labels[1]}`;
-  }, [supportAreas, isEn]);
+
+    setUnboxingBoxes(boxes);
+    setActiveBoxIndex(0);
+    setOpenedBoxIds([]);
+
+    // Eagerly preload every revealed cat sprite so Slide 12 & summary circles render immediately
+    if (typeof window !== 'undefined') {
+      boxes.forEach((box) => {
+        const happyImg = new Image();
+        happyImg.src = getCatSpriteUrl({
+          coat: box.coat,
+          secretId: box.secretId,
+          pose: 'happy',
+        });
+        const idleImg = new Image();
+        idleImg.src = getCatSpriteUrl({
+          coat: box.coat,
+          secretId: box.secretId,
+          pose: 'idle',
+        });
+      });
+    }
+  }, [
+    selectedGoalObjects,
+    orderedSelectedDimensions,
+    startPace,
+    existingCatNames,
+    language,
+    hasCrystalGift,
+    isEn,
+  ]);
+
+  // Auto-prepare unboxing boxes whenever landing on Slide 12 if not prepared yet
+  useEffect(() => {
+    if (isOpen && step === 12 && unboxingBoxes.length === 0) {
+      prepareUnboxingBoxes();
+    }
+  }, [isOpen, step, unboxingBoxes.length, prepareUnboxingBoxes]);
+
+  const syncSelectedGoalsToDimensions = useCallback(
+    (dims: LifeDimension[]) => {
+      const perDimLimit = dims.length === 1 ? 3 : 2;
+      const allowedIds = new Set<string>([
+        ...dims.flatMap((d) =>
+          (STARTER_GOALS_BY_DIMENSION[d] || []).slice(0, perDimLimit).map((g) => g.id)
+        ),
+        ...customGoals.map((g) => g.id),
+      ]);
+      setSelectedGoalIds((prev) => {
+        const kept = prev.filter((id) => allowedIds.has(id));
+        if (kept.length > 0) return kept.slice(0, 3);
+        const defaults = dims
+          .map((d) => STARTER_GOALS_BY_DIMENSION[d]?.[0]?.id)
+          .filter((id): id is string => Boolean(id));
+        return defaults.slice(0, 2);
+      });
+    },
+    [customGoals]
+  );
+
+  const activeBox = unboxingBoxes[activeBoxIndex] || null;
+  const isCurrentBoxOpened = activeBox ? openedBoxIds.includes(activeBox.id) : false;
+  const allBoxesOpened =
+    unboxingBoxes.length > 0 && unboxingBoxes.every((b) => openedBoxIds.includes(b.id));
+
+  const handleOpenCurrentBox = () => {
+    if (!activeBox) return;
+    setOpenedBoxIds((prev) => (prev.includes(activeBox.id) ? prev : [...prev, activeBox.id]));
+  };
+
+  const handleAdvanceNextBox = () => {
+    if (activeBoxIndex < unboxingBoxes.length - 1) {
+      setActiveBoxIndex((prev) => prev + 1);
+    }
+  };
+
+  const handleEnterCatHouse = useCallback(() => {
+    if (hasSubmittedRef.current) return;
+    hasSubmittedRef.current = true;
+
+    const profile = buildCurrentProfile();
+    if (onUpdateUserName && nickname.trim() !== (initialUserName || '').trim()) {
+      onUpdateUserName(nickname.trim());
+    }
+    onSaveOnboardingProfile?.(profile);
+
+    if (isDryRunReplay) {
+      onFinishAll({ wasDryRunDemo: true, createdGoalsCount: 0 });
+      return;
+    }
+
+    const today = getLogicalTodayDate();
+    const targetDateObj = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 30);
+    const targetDateStr = formatLocalDateKey(targetDateObj);
+
+    const goalBoxes = unboxingBoxes.filter(
+      (b): b is UnboxingBoxItem & { goalPreset: ResolvedStarterGoal } =>
+        b.kind === 'goal' && Boolean(b.goalPreset)
+    );
+
+    const starterGoals: OnboardingStarterGoalItem[] =
+      goalBoxes.length > 0
+        ? goalBoxes.map((box) => {
+            const item = box.goalPreset;
+            const isWeekly =
+              item.frequency === 'custom_weekly' || item.frequency === 'weekly_once';
+            const weeklyTarget = isWeekly ? item.weeklyTarget ?? item.daysPerWeek ?? 1 : undefined;
+            const totalTarget = isWeekly
+              ? Math.max(4, (weeklyTarget || 1) * 4)
+              : Math.max(30, item.dailyTarget * 30);
+            const actionText = isEn ? item.actionEn : item.actionTh;
+            return {
+              catName: box.catName,
+              goal: {
+                title: isEn ? item.titleEn : item.titleTh,
+                dimension: item.dimension,
+                horizon: 'month',
+                actionPlanTitle: actionText,
+                actionLabel: actionText,
+                dailyTarget: item.dailyTarget,
+                ...(isWeekly
+                  ? {
+                      weeklyTarget,
+                      daysPerWeek: item.daysPerWeek ?? weeklyTarget,
+                    }
+                  : {}),
+                totalTarget,
+                unit: isEn ? item.unitEn : item.unitTh,
+                miniHabitLabel: isEn ? item.miniEn : item.miniTh,
+                reminderTime: item.reminderTime,
+                targetDate: targetDateStr,
+                frequency: item.frequency,
+                trackingMode: 'periodic',
+                catCoat: box.coat,
+                rewardUnitLabel: isEn ? 'fish' : 'ปลา',
+              },
+            };
+          })
+        : [];
+
+    onSaveStarterGoals({
+      goals: starterGoals,
+      onboardingProfile: profile,
+      welcomeFishAmount: 10,
+      triggerFirstCatReveal: false,
+      includeCrystalWelcomeCat: hasCrystalGift,
+    });
+    onFinishAll({ wasDryRunDemo: false, createdGoalsCount: starterGoals.length });
+  }, [
+    buildCurrentProfile,
+    hasCrystalGift,
+    initialUserName,
+    isDryRunReplay,
+    isEn,
+    nickname,
+    onFinishAll,
+    onSaveOnboardingProfile,
+    onSaveStarterGoals,
+    onUpdateUserName,
+    unboxingBoxes,
+  ]);
+
+  const handleNext = useCallback(() => {
+    setGoalLimitHint(false);
+
+    if (step === 3) {
+      if (onUpdateUserName && nickname.trim() !== (initialUserName || '').trim()) {
+        onUpdateUserName(nickname.trim());
+      }
+    }
+
+    if (step === 8) {
+      const nextDims = hasUserEditedDimensions
+        ? selectedDimensions
+        : getRecommendedDimensionsForSupportAreas(supportAreas).slice(0, 2);
+      if (!hasUserEditedDimensions) {
+        setSelectedDimensions(nextDims);
+      }
+      onSaveOnboardingProfile?.(buildCurrentProfile(nextDims));
+      setStep(9);
+      return;
+    }
+
+    if (step === 9) {
+      const dims =
+        selectedDimensions.length > 0 ? selectedDimensions : (['mental'] as LifeDimension[]);
+      syncSelectedGoalsToDimensions(dims);
+      onSaveOnboardingProfile?.(buildCurrentProfile(dims));
+      setStep(10);
+      return;
+    }
+
+    if (step === 10) {
+      if (selectedGoalObjects.length === 0) return;
+      onSaveOnboardingProfile?.(buildCurrentProfile());
+      setStep(11);
+      return;
+    }
+
+    if (step === 11) {
+      prepareUnboxingBoxes();
+      setStep(12);
+      return;
+    }
+
+    if (step === 12) {
+      if (!isCurrentBoxOpened) {
+        handleOpenCurrentBox();
+        return;
+      }
+      if (activeBoxIndex < unboxingBoxes.length - 1) {
+        handleAdvanceNextBox();
+        return;
+      }
+      setStep(13);
+      return;
+    }
+
+    if (step === 13) {
+      handleEnterCatHouse();
+      return;
+    }
+
+    setStep((prev) => (prev < TOTAL_STEPS ? ((prev + 1) as OnboardingStep) : prev));
+  }, [
+    step,
+    nickname,
+    initialUserName,
+    onUpdateUserName,
+    hasUserEditedDimensions,
+    selectedDimensions,
+    supportAreas,
+    onSaveOnboardingProfile,
+    buildCurrentProfile,
+    syncSelectedGoalsToDimensions,
+    selectedGoalObjects.length,
+    prepareUnboxingBoxes,
+    isCurrentBoxOpened,
+    activeBoxIndex,
+    unboxingBoxes.length,
+    handleEnterCatHouse,
+  ]);
+
+  const handleBack = useCallback(() => {
+    setGoalLimitHint(false);
+    if (step === 12 && activeBoxIndex > 0) {
+      setActiveBoxIndex((prev) => prev - 1);
+      return;
+    }
+    if (step > 1) {
+      setStep((prev) => (prev - 1) as OnboardingStep);
+    }
+  }, [step, activeBoxIndex]);
+
+  // Keyboard arrow support
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
+      if (e.key === 'ArrowRight') {
+        if (step < 12 || (step === 12 && allBoxesOpened)) {
+          handleNext();
+        }
+      } else if (e.key === 'ArrowLeft') {
+        if (step > 1) {
+          handleBack();
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, step, allBoxesOpened, handleNext, handleBack]);
 
   if (!isOpen) return null;
 
-  const sisterAvatarSrc = getSisterAvatarUrl({ isCelebrating: true });
   const displayName = nickname.trim();
-
   const chosenGoalCount = Math.max(1, selectedGoalObjects.length);
   const totalWelcomeBoxes = chosenGoalCount + (hasCrystalGift ? 1 : 0);
+  const currentBedtimeMeta =
+    BEDTIME_OPTIONS.find((b) => b.id === bedtimeSlot) || BEDTIME_OPTIONS[0];
+  const progressPercent = (step / TOTAL_STEPS) * 100;
+
+  const handleSelectGenderChoice = (nextGender: OnboardingGender) => {
+    setGender(nextGender);
+    onUpdatePeriodSettings?.({ enabled: nextGender === 'female' });
+  };
+
+  const handleSelectBedtimeChoice = (slot: OnboardingBedtimeSlot) => {
+    setBedtimeSlot(slot);
+    const meta = BEDTIME_OPTIONS.find((b) => b.id === slot);
+    if (meta) {
+      onUpdateCustomDayStart?.(meta.dayStart);
+    }
+  };
+
+  const handleSelectHealthTrackingChoice = (mode: OnboardingHealthTrackingMode) => {
+    if (mode === 'wearable' && !isPro) {
+      setShowWearableProHint(true);
+      setHealthTrackingMode('manual');
+      onConfigureHealthTracking?.('manual');
+      return;
+    }
+    setShowWearableProHint(false);
+    setHealthTrackingMode(mode);
+    onConfigureHealthTracking?.(mode);
+  };
+
+  const handleRequestNotifications = async () => {
+    if (notifBusy) return;
+    setNotifBusy(true);
+    try {
+      const perm = await requestPhoneNotificationPermission();
+      if (perm === 'granted') {
+        setNotifStatus('granted');
+        onSetNotificationsEnabled?.(true);
+      } else if (perm === 'denied') {
+        setNotifStatus('denied');
+        onSetNotificationsEnabled?.(false);
+      } else if (perm === 'prompt') {
+        // User dismissed the system prompt without choosing — allow retrying or skipping
+        setNotifStatus('idle');
+      } else {
+        // Unsupported shell (e.g. embedded preview) — enable gentle in-app reminders
+        setNotifStatus('granted');
+        onSetNotificationsEnabled?.(true);
+      }
+    } catch {
+      setNotifStatus('idle');
+    } finally {
+      setNotifBusy(false);
+    }
+  };
+
+  const handleSkipNotifications = () => {
+    setNotifStatus('skipped');
+    onSetNotificationsEnabled?.(false);
+  };
 
   const handleToggleSupportArea = (areaId: OnboardingSupportArea) => {
     setSupportAreas((prev) => {
       if (prev.includes(areaId)) {
-        if (prev.length === 1) return prev; // Keep at least 1 selected
+        if (prev.length === 1) return prev;
         return prev.filter((a) => a !== areaId);
       }
       if (prev.length >= 2) {
@@ -1065,28 +1646,13 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
     setHasUserEditedDimensions(true);
     setSelectedDimensions((prev) => {
       if (prev.includes(dimId)) {
-        if (prev.length === 1) return prev; // Keep at least 1 selected
+        if (prev.length === 1) return prev;
         return prev.filter((d) => d !== dimId);
       }
       if (prev.length >= 2) {
         return [prev[1], dimId];
       }
       return [...prev, dimId];
-    });
-  };
-
-  const syncSelectedGoalsToDimensions = (dims: LifeDimension[]) => {
-    const allowedIds = new Set<string>([
-      ...dims.flatMap((d) => (STARTER_GOALS_BY_DIMENSION[d] || []).map((g) => g.id)),
-      ...customGoals.map((g) => g.id),
-    ]);
-    setSelectedGoalIds((prev) => {
-      const kept = prev.filter((id) => allowedIds.has(id));
-      if (kept.length > 0) return kept.slice(0, 3);
-      const defaults = dims
-        .map((d) => STARTER_GOALS_BY_DIMENSION[d]?.[0]?.id)
-        .filter((id): id is string => Boolean(id));
-      return defaults.slice(0, 2);
     });
   };
 
@@ -1118,8 +1684,8 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
       dailyTarget: 1,
       unitTh: 'ครั้ง',
       unitEn: 'time',
-      miniTh: `เริ่มทำ "${trimmed}" สักเล็กน้อยก็เก่งแล้ว`,
-      miniEn: `Spend a quick moment on "${trimmed}"`,
+      miniTh: `เริ่มทำ "${trimmed}" สักนิดก็เก่งมากแล้ว`,
+      miniEn: `Spend a gentle moment on "${trimmed}"`,
     };
     const customItem: StarterGoalPreset = {
       id,
@@ -1131,400 +1697,300 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
     };
     setCustomGoals((prev) => [...prev, customItem]);
     setCustomGoalInput('');
+    setShowCustomGoalInput(false);
     setGoalLimitHint(false);
-    setSelectedGoalIds((prev) => {
-      if (prev.length >= 3) {
-        return [...prev.slice(1), id];
+    setSelectedGoalIds((prev) => (prev.length >= 3 ? [...prev.slice(1), id] : [...prev, id]));
+  };
+
+  // Horizontal swipe gesture handlers (left = next, right = back)
+  const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    const target = e.target as HTMLElement | null;
+    if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
+    const touch = e.touches[0];
+    if (!touch) return;
+    touchStartRef.current = { x: touch.clientX, y: touch.clientY };
+  };
+
+  const handleTouchEnd = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (!touchStartRef.current) return;
+    const touch = e.changedTouches[0];
+    const start = touchStartRef.current;
+    touchStartRef.current = null;
+    if (!touch) return;
+
+    const dx = touch.clientX - start.x;
+    const dy = touch.clientY - start.y;
+    if (Math.abs(dx) < 48 || Math.abs(dx) < Math.abs(dy) * 1.2) return;
+
+    if (dx < 0) {
+      // Swipe Left -> Next
+      if (step === 10 && selectedGoalObjects.length === 0) return;
+      if (step === 12 && !allBoxesOpened) return;
+      if (step < TOTAL_STEPS) {
+        handleNext();
       }
-      return [...prev, id];
-    });
-  };
-
-  const buildCurrentProfile = (dimsOverride?: LifeDimension[]): OnboardingLifestyleProfile => ({
-    supportAreas: supportAreas.slice(0, 2),
-    startPace,
-    focusDimensions: (dimsOverride || selectedDimensions).slice(0, 2),
-  });
-
-  const handleNext = () => {
-    if (step === 1) {
-      if (onUpdateUserName && nickname.trim() !== (initialUserName || '').trim()) {
-        onUpdateUserName(nickname.trim());
+    } else if (dx > 0) {
+      // Swipe Right -> Back
+      if (step > 1) {
+        handleBack();
       }
-      const nextDims = hasUserEditedDimensions
-        ? selectedDimensions
-        : getRecommendedDimensionsForSupportAreas(supportAreas).slice(0, 2);
-      if (!hasUserEditedDimensions) {
-        setSelectedDimensions(nextDims);
+    }
+  };
+
+  const primaryCtaLabel = (() => {
+    if (step === 11) {
+      return isEn ? 'Open Cat Boxes' : 'เปิดกล่องรับน้องแมว';
+    }
+    if (step === 12) {
+      if (!isCurrentBoxOpened) {
+        return isEn
+          ? `Open Box (${activeBoxIndex + 1}/${unboxingBoxes.length})`
+          : `เปิดกล่อง (${activeBoxIndex + 1}/${unboxingBoxes.length})`;
       }
-      onSaveOnboardingProfile?.(buildCurrentProfile(nextDims));
-      setStep(2);
-      return;
+      if (activeBoxIndex < unboxingBoxes.length - 1) {
+        return isEn
+          ? `Next Box (${activeBoxIndex + 2}/${unboxingBoxes.length})`
+          : `กล่องถัดไป (${activeBoxIndex + 2}/${unboxingBoxes.length})`;
+      }
+      return isEn ? 'Cat Care Guide' : 'ดูวิธีดูแลน้องแมว';
     }
-    if (step === 2) {
-      const dims = selectedDimensions.length > 0 ? selectedDimensions : (['mental'] as LifeDimension[]);
-      syncSelectedGoalsToDimensions(dims);
-      onSaveOnboardingProfile?.(buildCurrentProfile(dims));
-      setStep(3);
-      return;
+    if (step === 13) {
+      return isDryRunReplay
+        ? isEn
+          ? 'Finish Preview'
+          : 'จบการดูตัวอย่าง'
+        : isEn
+        ? 'Enter Cat House'
+        : 'เข้าบ้านแมวกันเลยค่ะ';
     }
-    if (step === 3) {
-      setStep4Phase('summary');
-      setUnboxingBoxes([]);
-      setActiveBoxIndex(0);
-      setOpenedBoxIds([]);
-      setStep(4);
-    }
-  };
-
-  const handleBack = () => {
-    setGoalLimitHint(false);
-    if (step === 4 && step4Phase === 'unboxing') {
-      setStep4Phase('summary');
-      return;
-    }
-    if (step === 2) setStep(1);
-    else if (step === 3) setStep(2);
-    else if (step === 4) setStep(3);
-  };
-
-  const handleSkipPress = () => {
-    if (onUpdateUserName && nickname.trim() && nickname.trim() !== (initialUserName || '').trim()) {
-      onUpdateUserName(nickname.trim());
-    }
-    onSaveOnboardingProfile?.(buildCurrentProfile());
-    onSkip();
-  };
-
-  // Start step-by-step unboxing on Step 4/4 — pre-rolls exact cats so summary, boxes, and Cat House match 100%
-  const handleStartUnboxing = () => {
-    const chosenList: ResolvedStarterGoal[] =
-      selectedGoalObjects.length > 0
-        ? selectedGoalObjects.slice(0, 3)
-        : [
-            resolvePresetForPace(
-              STARTER_GOALS_BY_DIMENSION[orderedSelectedDimensions[0] || 'mental'][0],
-              startPace
-            ),
-          ];
-
-    const usedCoats: CatCoat[] = [];
-    const usedNames: string[] = [...existingCatNames];
-    const boxes: UnboxingBoxItem[] = chosenList.map((item, idx) => {
-      const assignedCoat = pickDiverseCatCoat(item.dimension, usedCoats);
-      usedCoats.push(assignedCoat);
-      const assignedName = pickUniqueCatName(usedNames, language);
-      usedNames.push(assignedName);
-      return {
-        id: `box-goal-${idx}-${item.id}`,
-        kind: 'goal',
-        goalPreset: item,
-        goalTitleTh: item.titleTh,
-        goalTitleEn: item.titleEn,
-        targetSummaryTh: formatStarterGoalTargetBadge(item, false),
-        targetSummaryEn: formatStarterGoalTargetBadge(item, true),
-        dimension: item.dimension,
-        coat: assignedCoat,
-        catName: assignedName,
-      };
-    });
-
-    if (hasCrystalGift) {
-      const crystalMeta = SECRET_CAT_MAP.secret_crystal;
-      boxes.push({
-        id: 'box-crystal-welcome',
-        kind: 'crystal',
-        goalTitleTh: 'แมวพิเศษต้อนรับสมาชิกใหม่',
-        goalTitleEn: 'Special Welcome Companion Cat',
-        targetSummaryTh: crystalMeta?.buffShortTh || '+10% แต้มความผูกพันทุกตัว',
-        targetSummaryEn: crystalMeta?.buffShortEn || '+10% Cat Bond',
-        dimension: crystalMeta?.dimension || 'growth',
-        coat: crystalMeta?.baseCoat || 'white_cream',
-        secretId: 'secret_crystal',
-        catName: isEn
-          ? crystalMeta?.nameEn || 'Crystal'
-          : crystalMeta?.nameTh || 'น้องคริสตัล',
-      });
-    }
-
-    setUnboxingBoxes(boxes);
-    setActiveBoxIndex(0);
-    setOpenedBoxIds([]);
-    setStep4Phase('unboxing');
-  };
-
-  const activeBox = unboxingBoxes[activeBoxIndex] || null;
-  const isCurrentBoxOpened = activeBox ? openedBoxIds.includes(activeBox.id) : false;
-  const allBoxesOpened =
-    unboxingBoxes.length > 0 && unboxingBoxes.every((b) => openedBoxIds.includes(b.id));
-
-  const handleOpenCurrentBox = () => {
-    if (!activeBox) return;
-    setOpenedBoxIds((prev) => (prev.includes(activeBox.id) ? prev : [...prev, activeBox.id]));
-  };
-
-  const handleAdvanceNextBox = () => {
-    if (activeBoxIndex < unboxingBoxes.length - 1) {
-      setActiveBoxIndex((prev) => prev + 1);
-    }
-  };
-
-  const handleEnterCatHouse = () => {
-    if (hasSubmittedRef.current) return;
-    hasSubmittedRef.current = true;
-
-    const profile = buildCurrentProfile();
-    if (onUpdateUserName && nickname.trim() !== (initialUserName || '').trim()) {
-      onUpdateUserName(nickname.trim());
-    }
-    onSaveOnboardingProfile?.(profile);
-
-    if (isDryRunReplay) {
-      onFinishAll({ wasDryRunDemo: true, createdGoalsCount: 0 });
-      return;
-    }
-
-    const today = getLogicalTodayDate();
-    const targetDateObj = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 30);
-    const targetDateStr = formatLocalDateKey(targetDateObj);
-
-    const goalBoxes = unboxingBoxes.filter(
-      (b): b is UnboxingBoxItem & { goalPreset: ResolvedStarterGoal } =>
-        b.kind === 'goal' && Boolean(b.goalPreset)
-    );
-
-    const starterGoals: OnboardingStarterGoalItem[] = goalBoxes.map((box) => {
-      const item = box.goalPreset;
-      const isWeekly = item.frequency === 'custom_weekly' || item.frequency === 'weekly_once';
-      const weeklyTarget = isWeekly ? item.weeklyTarget ?? item.daysPerWeek ?? 1 : undefined;
-      const totalTarget = isWeekly
-        ? Math.max(4, (weeklyTarget || 1) * 4)
-        : Math.max(30, item.dailyTarget * 30);
-      const actionText = isEn ? item.actionEn : item.actionTh;
-      return {
-        catName: box.catName,
-        goal: {
-          title: isEn ? item.titleEn : item.titleTh,
-          dimension: item.dimension,
-          horizon: 'month',
-          actionPlanTitle: actionText,
-          actionLabel: actionText,
-          dailyTarget: item.dailyTarget,
-          ...(isWeekly
-            ? {
-                weeklyTarget,
-                daysPerWeek: item.daysPerWeek ?? weeklyTarget,
-              }
-            : {}),
-          totalTarget,
-          unit: isEn ? item.unitEn : item.unitTh,
-          miniHabitLabel: isEn ? item.miniEn : item.miniTh,
-          reminderTime: item.reminderTime,
-          targetDate: targetDateStr,
-          frequency: item.frequency,
-          trackingMode: 'periodic',
-          catCoat: box.coat,
-          rewardUnitLabel: isEn ? 'fish' : 'ปลา',
-        },
-      };
-    });
-
-    onSaveStarterGoals({
-      goals: starterGoals,
-      onboardingProfile: profile,
-      welcomeFishAmount: 10,
-      triggerFirstCatReveal: false, // Every box was already unboxed cleanly inside Step 4/4!
-      includeCrystalWelcomeCat: hasCrystalGift,
-    });
-    onFinishAll({ wasDryRunDemo: false, createdGoalsCount: starterGoals.length });
-  };
-
-  // Tailored Step 4 Daily Sister note reflecting Q1 (supportAreas) + Q2 (startPace) + Step 2 dimensions
-  const sisterStep4Note = (() => {
-    if (startPace === 'steady') {
-      return isEn
-        ? `“Got it! You want a Steady Track focusing on ${selectedDimensionSummary} (${supportAreaSummary}). I have set clear, realistic targets you can follow right away — I will help track your progress and cheer you on every step.”`
-        : `“รับทราบค่ะ! ช่วงนี้เรามาตั้งเป้าแบบจริงจังด้าน${selectedDimensionSummary} (${supportAreaSummary}) พี่สาวจัดค่าเริ่มต้นที่ติดตามจริงได้ระยะยาวให้เรียบร้อยแล้ว เราจะเดินไปตามแผนนี้ด้วยกันอย่างสม่ำเสมอนะคะ”`;
-    }
-    return isEn
-      ? `“Got it! Right now we will take a Gentle Start on ${selectedDimensionSummary} (${supportAreaSummary}). No rushing, no pressure — just easy steps at your own pace, and I will always be right here cheering for you.”`
-      : `“เข้าใจแล้วค่ะ ช่วงนี้เราเริ่มแบบค่อยเป็นค่อยไปในด้าน${selectedDimensionSummary} (${supportAreaSummary}) เน้นง่าย ไม่กดดัน ค่อยๆ ขยับทีละนิดในจังหวะที่สบายใจ พี่สาวจะอยู่เป็นเพื่อนตรงนี้เสมอค่ะ”`;
+    return isEn ? 'Continue' : 'ถัดไป';
   })();
 
+  const isPrimaryDisabled =
+    (step === 8 && supportAreas.length === 0) ||
+    (step === 9 && selectedDimensions.length === 0) ||
+    (step === 10 && selectedGoalObjects.length === 0);
+
+  const firstUnboxedCat = unboxingBoxes[0] || null;
+
   return (
-    <div className="fixed inset-0 z-[80] flex items-center justify-center p-3 sm:p-5 bg-black/55 backdrop-blur-sm overflow-y-auto">
-      <div
-        className="relative my-auto w-full max-w-[468px] max-h-[90dvh] flex flex-col rounded-[28px] bg-[#FAF8F4] dark:bg-[#171F1B] border border-[#E6E2D8] dark:border-white/10 shadow-2xl overflow-hidden"
-        role="dialog"
-        aria-modal="true"
-        aria-label={isEn ? 'Welcome to Cattery Journal' : 'ต้อนรับสู่ Cattery Journal'}
-      >
-        {/* Compact 1-Line Sticky Top Header + Flush Progress Bar */}
-        <div className="shrink-0 bg-[#FAF8F4]/95 dark:bg-[#171F1B]/95 border-b border-[#ECE7DC] dark:border-white/10">
-          <div className="flex items-center justify-between gap-2 px-4 py-2.5 whitespace-nowrap">
-            <span className="shrink-0 inline-flex items-center gap-1 rounded-full bg-[#E7F2EC] dark:bg-[#1D2D24] px-2.5 py-1 text-[11px] font-bold text-[#2F6B4F] dark:text-[#86CEA6] whitespace-nowrap">
-              <Sparkles className="w-3 h-3 shrink-0" />
-              <span>{isEn ? `Step ${step}/4` : `หน้า ${step}/4`}</span>
+    <div
+      className="fixed inset-0 z-[80] h-[100dvh] w-full overflow-hidden flex flex-col bg-[#FAF8F4] dark:bg-[#111815] text-[#1A2620] dark:text-[#EEF3EF]"
+      role="dialog"
+      aria-modal="true"
+      aria-label={isEn ? 'Welcome to Cattery Journal' : 'ยินดีต้อนรับสู่ Cattery Journal'}
+      onTouchStart={handleTouchStart}
+      onTouchEnd={handleTouchEnd}
+    >
+      <div className="w-full max-w-[480px] mx-auto h-full flex flex-col">
+        {/* Ultra-clean Top Bar (Step counter + continuous thin progress bar only) */}
+        <header className="shrink-0 pt-safe">
+          <div className="flex items-center justify-between px-5 h-10">
+            <span className="text-xs font-medium text-[#5E6B63] dark:text-[#98A69D] tabular-nums whitespace-nowrap shrink-0">
+              {step} / {TOTAL_STEPS}
             </span>
-
-            <div className="shrink-0 inline-flex items-center rounded-full bg-white dark:bg-[#111714] border border-[#E6E2D8] dark:border-white/10 p-0.5 text-[11px] font-semibold whitespace-nowrap">
-              <button
-                type="button"
-                onClick={() => onSelectLanguage('th')}
-                className={`px-2 py-0.5 rounded-full transition-colors whitespace-nowrap ${
-                  !isEn
-                    ? 'bg-[#2F6B4F] text-white'
-                    : 'text-[#6B7268] dark:text-[#A3B0A8] hover:text-[#1F2A24]'
-                }`}
-              >
-                ไทย
-              </button>
-              <button
-                type="button"
-                onClick={() => onSelectLanguage('en')}
-                className={`px-2 py-0.5 rounded-full transition-colors whitespace-nowrap ${
-                  isEn
-                    ? 'bg-[#2F6B4F] text-white'
-                    : 'text-[#6B7268] dark:text-[#A3B0A8] hover:text-[#1F2A24]'
-                }`}
-              >
-                EN
-              </button>
-            </div>
-
-            <button
-              type="button"
-              onClick={handleSkipPress}
-              className="shrink-0 inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold text-[#66726A] dark:text-[#A4B2AA] hover:text-[#1F2A24] dark:hover:text-white hover:bg-[#EDE9DF] dark:hover:bg-white/10 transition-colors whitespace-nowrap"
-            >
-              <span>{isEn ? 'Skip' : 'ข้าม'}</span>
-              <X className="w-3.5 h-3.5 shrink-0" />
-            </button>
           </div>
 
-          {/* Flush thin 4-segment progress bar at bottom of Header */}
-          <div className="grid grid-cols-4 gap-1 px-0" aria-hidden="true">
-            {([1, 2, 3, 4] as OnboardingStep[]).map((idx) => (
-              <div
-                key={idx}
-                className={`h-1.5 transition-all duration-300 ${
-                  idx <= step
-                    ? 'bg-[#2F6B4F] dark:bg-[#7AC49D]'
-                    : 'bg-[#E5E0D5] dark:bg-white/10'
-                }`}
-              />
-            ))}
+          {/* Continuous thin progress bar */}
+          <div className="h-[3px] w-full bg-black/[0.06] dark:bg-white/[0.08]" aria-hidden="true">
+            <div
+              className="h-full bg-[var(--accent)] transition-all duration-300 ease-out"
+              style={{ width: `${progressPercent}%` }}
+            />
           </div>
-        </div>
+        </header>
 
-        {/* Expanded Scrollable Middle Content */}
-        <div
-          ref={scrollBodyRef}
-          className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 py-3 space-y-3"
-        >
-          {/* STEP 1: ทักทายและถามความต้องการ + จังหวะเริ่มต้น */}
+        {/* Main No-Scroll Stage (1 slide = 1 calm topic, centered cleanly inside 100dvh) */}
+        <main className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden px-5 py-3 flex flex-col justify-center">
+          {/* ==============================================================
+              SLIDE 1: ภาษา & ขนาดตัวอักษร (Language & Font Size)
+             ============================================================== */}
           {step === 1 && (
-            <div className="space-y-3">
-              {/* Warm Daily Sister Greeting */}
-              <div className="rounded-2xl bg-white dark:bg-[#1E2823] border border-[#E6E2D8] dark:border-white/10 p-3 shadow-sm">
-                <div className="flex items-start gap-3">
-                  <div className="relative shrink-0">
-                    <img
-                      src={sisterAvatarSrc}
-                      alt={isEn ? 'Daily Sister' : 'พี่สาวประจำวัน'}
-                      className="w-12 h-12 rounded-2xl object-cover border-2 border-[#D7E8DD] dark:border-[#2F6B4F]/60 bg-[#F3EFE6]"
-                    />
-                    <span className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-[#2F6B4F] text-white text-[10px] flex items-center justify-center shadow">
-                      🐾
-                    </span>
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <p className="text-[11px] font-bold text-[#2F6B4F] dark:text-[#86CEA6]">
-                      {isEn ? 'Daily Sister' : 'พี่สาวประจำวัน'}
-                    </p>
-                    <h2 className="text-[15px] font-bold text-[#1F2A24] dark:text-[#F4F6F3] leading-snug mt-0.5">
-                      {isEn
-                        ? 'Hi! Welcome to Cattery Journal 🌿'
-                        : 'สวัสดีค่ะ! ยินดีต้อนรับสู่บ้านแมว Cattery Journal 🌿'}
-                    </h2>
-                    <p className="text-xs text-[#5E6B63] dark:text-[#B5C1BA] leading-snug mt-0.5">
-                      {isEn
-                        ? 'Tell me how I can support you so I can tailor your daily tone and starter goals.'
-                        : 'บอกพี่สาวสั้นๆ 2 ข้อนะคะ พี่จะได้ปรับโทนทักทายและแนะนำเป้าหมายเริ่มต้นให้พอดีกับคุณค่ะ'}
-                    </p>
+            <div className="space-y-5 animate-fade-in">
+              <div className="text-center space-y-2">
+                <SisterPortrait
+                  pose="happy"
+                  alt={isEn ? 'Daily Sister welcoming you' : 'พี่สาวประจำวันทักทาย'}
+                  sizeClass="max-h-24 sm:max-h-28"
+                />
+                <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-balance leading-snug pt-1">
+                  {isEn
+                    ? "Hi there! I'm so glad you're here"
+                    : 'สวัสดีค่ะ พี่สาวดีใจที่ได้เจอกันนะคะ'}
+                </h1>
+                <p className="text-xs sm:text-sm text-[#5E6B63] dark:text-[#A3B1A8] leading-relaxed max-w-[34ch] mx-auto">
+                  {isEn
+                    ? 'Pick the language and text size that feels gentlest on your eyes.'
+                    : 'เลือกภาษาและขนาดตัวอักษรที่อ่านสบายตาที่สุดได้เลยนะคะ'}
+                </p>
+              </div>
+
+              <div className="space-y-3.5">
+                {/* Language */}
+                <div className="space-y-1.5">
+                  <p className="text-xs font-semibold text-[#5E6B63] dark:text-[#98A69D]">
+                    {isEn ? 'Language' : 'ภาษา'}
+                  </p>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    {(
+                      [
+                        { id: 'th' as AppLanguage, title: 'ภาษาไทย', sub: 'อบอุ่นเป็นกันเอง' },
+                        { id: 'en' as AppLanguage, title: 'English', sub: 'Warm & gentle' },
+                      ] as const
+                    ).map((opt) => {
+                      const active = language === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => onSelectLanguage(opt.id)}
+                          className={`min-h-[56px] rounded-2xl border px-3.5 py-2.5 text-left transition-all ${
+                            active
+                              ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
+                              : 'border-black/10 dark:border-white/12 bg-white dark:bg-[#17211C] hover:border-[var(--accent-border)]'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-sm font-bold">{opt.title}</span>
+                            {active && <Check className="w-4 h-4 text-[var(--accent)] shrink-0" />}
+                          </div>
+                          <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] mt-0.5">
+                            {opt.sub}
+                          </p>
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
 
-                {/* Compact optional nickname */}
-                <div className="mt-2.5 pt-2.5 border-t border-[#F0ECE3] dark:border-white/10">
-                  <input
-                    type="text"
-                    value={nickname}
-                    onChange={(e) => setNickname(e.target.value)}
-                    maxLength={24}
-                    aria-label={isEn ? 'Nickname (optional)' : 'ชื่อเล่น (ไม่ใส่ก็ได้)'}
-                    placeholder={
-                      isEn
-                        ? 'Nickname for Daily Sister to call you (optional)...'
-                        : 'ให้พี่สาวเรียกว่าอะไรดีคะ? (ไม่ใส่ก็ได้)...'
-                    }
-                    className="w-full rounded-xl bg-[#FAF8F4] dark:bg-[#141B17] border border-[#E4DFD4] dark:border-white/15 px-3 py-1.5 text-xs sm:text-sm text-[#1F2A24] dark:text-white placeholder:text-[#9AA59D] focus:outline-none focus:ring-2 focus:ring-[#2F6B4F]/40"
-                  />
+                {/* Font size */}
+                <div className="space-y-1.5">
+                  <p className="text-xs font-semibold text-[#5E6B63] dark:text-[#98A69D]">
+                    {isEn ? 'Text size' : 'ขนาดตัวอักษร'}
+                  </p>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    {(
+                      [
+                        {
+                          id: 'normal' as AppFontSize,
+                          titleTh: 'ปกติ',
+                          titleEn: 'Normal',
+                          subTh: 'พอดีสายตา อ่านคล่อง',
+                          subEn: 'Balanced & crisp',
+                          sampleClass: 'text-sm',
+                        },
+                        {
+                          id: 'large' as AppFontSize,
+                          titleTh: 'ใหญ่สบายตา',
+                          titleEn: 'Large',
+                          subTh: 'ตัวโตขึ้น อ่านง่ายขึ้น',
+                          subEn: 'Bigger & easier to read',
+                          sampleClass: 'text-base',
+                        },
+                      ] as const
+                    ).map((opt) => {
+                      const active =
+                        opt.id === 'large'
+                          ? fontSize === 'large' ||
+                            fontSize === 'xlarge' ||
+                            fontSize === 'xxlarge' ||
+                            fontSize === 'elderly'
+                          : fontSize === 'normal' || fontSize === 'small';
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => onSelectFontSize?.(opt.id)}
+                          className={`min-h-[56px] rounded-2xl border px-3.5 py-2.5 text-left transition-all ${
+                            active
+                              ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
+                              : 'border-black/10 dark:border-white/12 bg-white dark:bg-[#17211C] hover:border-[var(--accent-border)]'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className={`${opt.sampleClass} font-bold`}>
+                              {isEn ? opt.titleEn : opt.titleTh}
+                            </span>
+                            {active && <Check className="w-4 h-4 text-[var(--accent)] shrink-0" />}
+                          </div>
+                          <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] mt-0.5">
+                            {isEn ? opt.subEn : opt.subTh}
+                          </p>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               </div>
 
-              {/* Question 1: Support areas (pick 1–2) */}
-              <div className="space-y-1.5">
-                <div className="flex items-start justify-between gap-2">
-                  <p className="text-xs sm:text-sm font-bold text-[#1F2A24] dark:text-[#F4F6F3] leading-snug">
-                    {isEn
-                      ? '1. How would you like Daily Sister to support you lately?'
-                      : '1. ช่วงนี้อยากให้พี่สาวช่วยดูแลหรือเป็นเพื่อนด้านไหนดี?'}
-                  </p>
-                  <span className="shrink-0 inline-flex items-center rounded-full bg-[#E7F2EC] dark:bg-[#1D2D24] px-2 py-0.5 text-[10px] font-bold text-[#2F6B4F] dark:text-[#86CEA6] whitespace-nowrap">
-                    {isEn ? `${supportAreas.length}/2` : `เลือกได้ 1–2 ด้าน (${supportAreas.length}/2)`}
-                  </span>
+              {!cloudUser && onSignInCloud && !isDryRunReplay && (
+                <div className="text-center pt-1">
+                  <button
+                    type="button"
+                    disabled={cloudSyncBusy}
+                    onClick={onSignInCloud}
+                    className="text-xs font-medium text-[var(--accent)] dark:text-[var(--accent-dark-text)] hover:underline disabled:opacity-50"
+                  >
+                    {cloudSyncBusy
+                      ? isEn
+                        ? 'Connecting to Google...'
+                        : 'กำลังเชื่อมต่อ Google...'
+                      : isEn
+                      ? 'Already have a backup? Sign in with Google'
+                      : 'เคยมีข้อมูลเดิมอยู่แล้ว? เชื่อมต่อ Google'}
+                  </button>
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                  {SUPPORT_AREA_OPTIONS.map((opt) => {
-                    const active = supportAreas.includes(opt.id);
-                    const Icon = opt.Icon;
+              )}
+            </div>
+          )}
+
+          {/* ==============================================================
+              SLIDE 2: สีธีมคลาสสิก & โหมดแสง (Classic Color & Lighting)
+             ============================================================== */}
+          {step === 2 && (
+            <div className="space-y-5">
+              <div className="text-center space-y-1.5">
+                <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-balance">
+                  {isEn
+                    ? 'Dress your journal in calm colors'
+                    : 'แต่งสีสมุดโน้ตในแบบที่สบายใจ'}
+                </h1>
+                <p className="text-xs sm:text-sm text-[#5E6B63] dark:text-[#A3B1A8] leading-relaxed">
+                  {isEn
+                    ? 'Choose lighting and a classic accent shade — editable anytime.'
+                    : 'เลือกโหมดแสงและสีธีมคลาสสิกที่ชอบ เปลี่ยนทีหลังได้เสมอเลยนะคะ'}
+                </p>
+              </div>
+
+              {/* Light / Dark / System Mode */}
+              <div className="space-y-2">
+                <p className="text-xs font-semibold text-[#5E6B63] dark:text-[#98A69D]">
+                  {isEn ? 'Appearance' : 'โหมดแสง'}
+                </p>
+                <div className="grid grid-cols-3 gap-2">
+                  {(
+                    [
+                      { id: 'light' as const, labelTh: 'สว่าง', labelEn: 'Light', Icon: Sun },
+                      { id: 'dark' as const, labelTh: 'มืด', labelEn: 'Dark', Icon: Moon },
+                      { id: 'system' as const, labelTh: 'ตามระบบ', labelEn: 'System', Icon: Monitor },
+                    ] as const
+                  ).map((mode) => {
+                    const active = themeMode === mode.id;
+                    const Icon = mode.Icon;
                     return (
                       <button
-                        key={opt.id}
+                        key={mode.id}
                         type="button"
-                        onClick={() => handleToggleSupportArea(opt.id)}
-                        className={`relative flex items-start gap-2.5 rounded-2xl border p-2.5 text-left transition-all ${
+                        onClick={() => onSetTheme?.(mode.id)}
+                        className={`min-h-[60px] rounded-2xl border px-2 py-2.5 flex flex-col items-center justify-center gap-1.5 transition-all ${
                           active
-                            ? 'bg-[#EAF4EE] dark:bg-[#1C2F24] border-[#2F6B4F] dark:border-[#7AC49D] shadow-sm'
-                            : 'bg-white dark:bg-[#1C2420] border-[#E6E2D8] dark:border-white/10 hover:border-[#2F6B4F]/40'
+                            ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)] dark:text-[var(--accent-dark-text)]'
+                            : 'border-black/10 dark:border-white/12 bg-white dark:bg-[#17211C] text-[#5E6B63] dark:text-[#A3B1A8]'
                         }`}
                       >
-                        <div
-                          className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 mt-0.5 ${
-                            active
-                              ? 'bg-[#2F6B4F] text-white'
-                              : 'bg-[#F3EFE6] dark:bg-[#141B17] text-[#2F6B4F] dark:text-[#86CEA6]'
-                          }`}
-                        >
-                          <Icon className="w-4 h-4" />
-                        </div>
-                        <div className="min-w-0 flex-1 pr-5">
-                          <p className="text-xs font-bold text-[#1F2A24] dark:text-[#F4F6F3] leading-tight">
-                            {isEn ? opt.labelEn : opt.labelTh}
-                          </p>
-                          <p className="text-[11px] text-[#647068] dark:text-[#A4B2AA] leading-snug mt-0.5">
-                            {isEn ? opt.descEn : opt.descTh}
-                          </p>
-                        </div>
-                        <span
-                          className={`absolute top-2.5 right-2.5 w-4 h-4 rounded-full border flex items-center justify-center ${
-                            active
-                              ? 'bg-[#2F6B4F] border-[#2F6B4F] text-white'
-                              : 'border-[#CFC9BC] dark:border-white/25'
-                          }`}
-                        >
-                          {active && <Check className="w-2.5 h-2.5" />}
+                        <Icon className="w-4 h-4" />
+                        <span className="text-xs font-semibold whitespace-nowrap">
+                          {isEn ? mode.labelEn : mode.labelTh}
                         </span>
                       </button>
                     );
@@ -1532,162 +1998,161 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
                 </div>
               </div>
 
-              {/* Question 2: Starting pace (Gentle Start vs Steady Track) */}
-              <div className="space-y-1.5">
-                <p className="text-xs sm:text-sm font-bold text-[#1F2A24] dark:text-[#F4F6F3] leading-snug">
-                  {isEn
-                    ? '2. What pace feels best to start with?'
-                    : '2. อยากเริ่มต้นในจังหวะแบบไหนดี?'}
+              {/* Classic Accent Palette */}
+              <div className="space-y-2">
+                <p className="text-xs font-semibold text-[#5E6B63] dark:text-[#98A69D]">
+                  {isEn ? 'Classic accent color' : 'สีธีมคลาสสิก'}
                 </p>
-                <div className="grid grid-cols-1 gap-1.5">
-                  {START_PACE_OPTIONS.map((opt) => {
-                    const active = startPace === opt.id;
-                    const Icon = opt.Icon;
+                <div className="grid grid-cols-1 gap-2">
+                  {ACCENT_THEMES.map((themeItem) => {
+                    const active = accentTheme === themeItem.id;
                     return (
                       <button
-                        key={opt.id}
+                        key={themeItem.id}
                         type="button"
-                        onClick={() => setStartPace(opt.id)}
-                        className={`w-full flex items-center gap-2.5 rounded-2xl border px-3 py-2.5 text-left transition-all ${
+                        onClick={() => onSetAccentTheme?.(themeItem.id)}
+                        className={`min-h-[46px] rounded-2xl border px-3.5 py-2 flex items-center justify-between gap-3 transition-all ${
                           active
-                            ? 'bg-[#EAF4EE] dark:bg-[#1C2F24] border-[#2F6B4F] dark:border-[#7AC49D] shadow-sm'
-                            : 'bg-white dark:bg-[#1C2420] border-[#E6E2D8] dark:border-white/10 hover:border-[#2F6B4F]/40'
+                            ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
+                            : 'border-black/10 dark:border-white/12 bg-white dark:bg-[#17211C] hover:border-black/20 dark:hover:border-white/25'
                         }`}
                       >
-                        <div
-                          className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
-                            active
-                              ? 'bg-[#2F6B4F] text-white'
-                              : 'bg-[#F3EFE6] dark:bg-[#141B17] text-[#2F6B4F] dark:text-[#86CEA6]'
-                          }`}
-                        >
-                          <Icon className="w-4 h-4" />
+                        <div className="flex items-center gap-3 min-w-0">
+                          <span
+                            className="w-5 h-5 rounded-full shrink-0 border border-black/10 dark:border-white/20"
+                            style={{ backgroundColor: themeItem.hex }}
+                            aria-hidden="true"
+                          />
+                          <span className="text-sm font-semibold truncate">
+                            {isEn ? themeItem.labelEn : themeItem.labelTh}
+                          </span>
                         </div>
-                        <div className="min-w-0 flex-1">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <p className="text-xs sm:text-sm font-bold text-[#1F2A24] dark:text-[#F4F6F3] leading-tight">
-                              {isEn ? opt.labelEn : opt.labelTh}
-                            </p>
-                          </div>
-                          <p className="text-[11px] text-[#647068] dark:text-[#A4B2AA] leading-snug mt-0.5">
-                            {isEn ? opt.subEn : opt.subTh}
-                          </p>
-                        </div>
-                        <div
-                          className={`w-5 h-5 rounded-full border flex items-center justify-center shrink-0 ${
-                            active
-                              ? 'bg-[#2F6B4F] border-[#2F6B4F] text-white'
-                              : 'border-[#CFC9BC] dark:border-white/25'
-                          }`}
-                        >
-                          {active && <Check className="w-3 h-3" />}
-                        </div>
+                        {active && (
+                          <Check className="w-4 h-4 text-[var(--accent)] dark:text-[var(--accent-dark-text)] shrink-0" />
+                        )}
                       </button>
                     );
                   })}
                 </div>
               </div>
-
-              {/* Subtle Google restore option for returning users */}
-              {!cloudUser && onSignInCloud && !isDryRunReplay && (
-                <div className="pt-0.5 text-center">
-                  <button
-                    type="button"
-                    disabled={cloudSyncBusy}
-                    onClick={onSignInCloud}
-                    className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#2F6B4F] dark:text-[#86CEA6] hover:underline disabled:opacity-50"
-                  >
-                    <span>
-                      {cloudSyncBusy
-                        ? isEn
-                          ? 'Connecting to Google...'
-                          : 'กำลังเชื่อมต่อบัญชี Google...'
-                        : isEn
-                        ? 'Already have a backup? Sign in with Google'
-                        : 'เคยมีข้อมูลเดิมอยู่แล้ว? เชื่อมต่อ Google เพื่อดึงข้อมูลกลับ'}
-                    </span>
-                  </button>
-                </div>
-              )}
             </div>
           )}
 
-          {/* STEP 2: เลือก “มิติชีวิต” ที่อยากโฟกัสตอนนี้ (1–2 มิติ เรียงตามคำตอบหน้า 1) */}
-          {step === 2 && (
-            <div className="space-y-3">
-              <div className="flex items-center gap-2.5 rounded-2xl bg-white dark:bg-[#1E2823] border border-[#E6E2D8] dark:border-white/10 p-3">
-                <img
-                  src={sisterAvatarSrc}
-                  alt={isEn ? 'Daily Sister' : 'พี่สาวประจำวัน'}
-                  className="w-10 h-10 rounded-xl object-cover border border-[#D7E8DD] dark:border-[#2F6B4F]/60 shrink-0"
+          {/* ==============================================================
+              SLIDE 3: ทักทาย & ถามชื่อเล่น (Greeting & Nickname)
+             ============================================================== */}
+          {step === 3 && (
+            <div className="space-y-5">
+              <div className="text-center space-y-2.5">
+                <SisterPortrait
+                  pose="idle"
+                  alt={isEn ? 'Daily Sister listening warmly' : 'พี่สาวประจำวันยิ้มรับฟัง'}
+                  sizeClass="max-h-28 sm:max-h-36"
                 />
-                <div className="min-w-0 flex-1">
-                  <h2 className="text-sm font-bold text-[#1F2A24] dark:text-[#F4F6F3] leading-snug">
-                    {isEn
-                      ? 'Pick 1–2 focus areas for your starter goals'
-                      : 'เลือกมิติชีวิตที่อยากโฟกัสตอนนี้ (เรียงแนะนำให้แล้วค่ะ)'}
-                  </h2>
-                  <div className="flex flex-wrap items-center justify-between gap-1 mt-1">
-                    <p className="text-[11px] text-[#626F67] dark:text-[#A8B6AE]">
-                      {isEn ? 'Pick 1–2 areas (editable anytime)' : 'เลือกได้ 1–2 มิติ (ปรับทีหลังได้ตลอด)'}
-                    </p>
-                    <span className="inline-flex items-center rounded-full bg-[#E7F2EC] dark:bg-[#1D2D24] px-2 py-0.5 text-[11px] font-bold text-[#2F6B4F] dark:text-[#86CEA6] whitespace-nowrap">
-                      {isEn
-                        ? `${selectedDimensions.length}/2`
-                        : `เลือกแล้ว ${selectedDimensions.length}/2`}
-                    </span>
-                  </div>
-                </div>
+                <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-balance pt-1">
+                  {isEn ? 'What should I call you?' : 'ให้พี่สาวเรียกว่าอะไรดีคะ?'}
+                </h1>
+                <p className="text-xs sm:text-sm text-[#5E6B63] dark:text-[#A3B1A8] leading-relaxed max-w-[34ch] mx-auto">
+                  {isEn
+                    ? "Share a cozy nickname if you'd like — or leave it blank for now. Start gently at your own pace."
+                    : 'ใส่ชื่อเล่นที่ชอบได้เลย หรือเว้นว่างไว้ก่อนก็ได้นะคะ ค่อยๆ เริ่มในจังหวะที่สบายใจได้เลยค่ะ'}
+                </p>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                {orderedDimensionChoices.map((dim) => {
-                  const active = selectedDimensions.includes(dim.id);
-                  const isRecommended = topRecommendedDimensionSet.has(dim.id);
-                  const Icon = dim.Icon;
-                  const dimMeta = DIMENSION_MAP[dim.id];
+              <div className="space-y-2 pt-1">
+                <input
+                  type="text"
+                  value={nickname}
+                  onChange={(e) => setNickname(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      handleNext();
+                    }
+                  }}
+                  maxLength={24}
+                  aria-label={isEn ? 'Your nickname (optional)' : 'ชื่อเล่นของคุณ (ไม่ใส่ก็ได้)'}
+                  placeholder={isEn ? 'e.g. Mint, Beam, Alex...' : 'เช่น มิ้นท์, บีม, น้ำ...'}
+                  className="w-full min-h-[52px] rounded-2xl bg-white dark:bg-[#17211C] border border-black/12 dark:border-white/15 px-4 text-center text-base font-medium placeholder:text-[#9AA59D] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/40 focus:border-[var(--accent)]"
+                />
+                <p className="text-[11px] text-center text-[#78857D] dark:text-[#8E9D94]">
+                  {displayName
+                    ? isEn
+                      ? `Nice to meet you, ${displayName} — I'll cheer for you every day.`
+                      : `ยินดีที่ได้รู้จักนะคะ ${displayName} พี่สาวจะคอยส่งกำลังใจให้ทุกวันเลยค่ะ`
+                    : isEn
+                    ? 'Optional · You can always change this later'
+                    : 'ไม่ใส่ก็ได้นะคะ · แก้ไขทีหลังได้เสมอค่ะ'}
+                </p>
+              </div>
+            </div>
+          )}
+
+          {/* ==============================================================
+              SLIDE 4: ข้อมูลเพศ (เปิด/ปิดฟีเจอร์รอบเดือนอัตโนมัติ)
+             ============================================================== */}
+          {step === 4 && (
+            <div className="space-y-5">
+              <div className="text-center space-y-1.5">
+                <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-balance">
+                  {isEn ? 'One gentle question for you' : 'ขอรู้จักกันอีกนิดนะคะ'}
+                </h1>
+                <p className="text-xs sm:text-sm text-[#5E6B63] dark:text-[#A3B1A8] leading-relaxed max-w-[34ch] mx-auto">
+                  {isEn
+                    ? 'So I can automatically show or hide the cycle tracker for you — editable anytime in Settings.'
+                    : 'เพื่อช่วยเปิดหรือซ่อนฟีเจอร์ติดตามรอบเดือนให้พอดีกับคุณ ปรับเปลี่ยนในตั้งค่าได้ทุกเมื่อเลยค่ะ'}
+                </p>
+              </div>
+
+              <div className="space-y-2.5">
+                {(
+                  [
+                    {
+                      id: 'female' as OnboardingGender,
+                      titleTh: 'ผู้หญิง',
+                      titleEn: 'Female',
+                      subTh: 'เปิดใช้งานฟีเจอร์ติดตามรอบเดือนให้พร้อมใช้',
+                      subEn: 'Enable the gentle cycle tracker',
+                    },
+                    {
+                      id: 'male' as OnboardingGender,
+                      titleTh: 'ผู้ชาย',
+                      titleEn: 'Male',
+                      subTh: 'ซ่อนฟีเจอร์ติดตามรอบเดือนให้หน้าจอดูโล่งสบายตา',
+                      subEn: 'Hide the cycle tracker for a cleaner view',
+                    },
+                    {
+                      id: 'unspecified' as OnboardingGender,
+                      titleTh: 'ไม่ระบุ',
+                      titleEn: 'Prefer not to say',
+                      subTh: 'ซ่อนฟีเจอร์รอบเดือนไว้ก่อน เปิดใช้ทีหลังได้เสมอ',
+                      subEn: 'Keep hidden for now — turn on anytime',
+                    },
+                  ] as const
+                ).map((opt) => {
+                  const active = gender === opt.id;
                   return (
                     <button
-                      key={dim.id}
+                      key={opt.id}
                       type="button"
-                      onClick={() => handleToggleDimension(dim.id)}
-                      className={`relative flex items-center gap-2.5 rounded-2xl border p-3 text-left transition-all ${
+                      onClick={() => handleSelectGenderChoice(opt.id)}
+                      className={`w-full min-h-[64px] rounded-2xl border px-4 py-3 text-left flex items-center justify-between gap-3 transition-all ${
                         active
-                          ? 'bg-[#EAF4EE] dark:bg-[#1C2F24] border-[#2F6B4F] dark:border-[#7AC49D] shadow-sm ring-1 ring-[#2F6B4F]/20'
-                          : 'bg-white dark:bg-[#1C2420] border-[#E6E2D8] dark:border-white/10 hover:border-[#2F6B4F]/40'
+                          ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
+                          : 'border-black/10 dark:border-white/12 bg-white dark:bg-[#17211C] hover:border-[var(--accent-border)]'
                       }`}
                     >
-                      <div
-                        className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
-                        style={{
-                          backgroundColor: active
-                            ? '#2F6B4F'
-                            : `${dimMeta?.accentHex || '#2F6B4F'}18`,
-                          color: active ? '#FFFFFF' : dimMeta?.accentHex || '#2F6B4F',
-                        }}
-                      >
-                        <Icon className="w-4 h-4" />
-                      </div>
-                      <div className="min-w-0 flex-1 pr-5">
-                        <div className="flex flex-wrap items-center gap-1">
-                          <p className="text-xs sm:text-sm font-bold text-[#1F2A24] dark:text-[#F4F6F3] leading-tight">
-                            {isEn ? dim.labelEn : dim.labelTh}
-                          </p>
-                          {isRecommended && (
-                            <span className="inline-flex items-center px-1.5 py-0.5 rounded-md bg-[#2F6B4F]/12 dark:bg-[#7AC49D]/18 text-[10px] font-bold text-[#2F6B4F] dark:text-[#86CEA6]">
-                              {isEn ? 'Suggested' : 'แนะนำ'}
-                            </span>
-                          )}
-                        </div>
-                        <p className="text-[11px] text-[#647068] dark:text-[#A4B2AA] leading-snug mt-0.5">
-                          {isEn ? dim.descEn : dim.descTh}
+                      <div className="min-w-0">
+                        <p className="text-sm font-bold">{isEn ? opt.titleEn : opt.titleTh}</p>
+                        <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 leading-snug">
+                          {isEn ? opt.subEn : opt.subTh}
                         </p>
                       </div>
                       <span
-                        className={`absolute top-2.5 right-2.5 w-5 h-5 rounded-full border flex items-center justify-center ${
+                        className={`w-5 h-5 rounded-full border flex items-center justify-center shrink-0 ${
                           active
-                            ? 'bg-[#2F6B4F] border-[#2F6B4F] text-white'
-                            : 'border-[#D0C9BC] dark:border-white/25'
+                            ? 'bg-[var(--accent)] border-[var(--accent)] text-white'
+                            : 'border-black/20 dark:border-white/25'
                         }`}
                       >
                         {active && <Check className="w-3 h-3" />}
@@ -1699,406 +2164,759 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
             </div>
           )}
 
-          {/* STEP 3: เลือกเป้าหมายเริ่มต้นที่ติดตามจริงได้ระยะยาว (1–3 ข้อ) */}
-          {step === 3 && (
-            <div className="space-y-3">
-              <div className="rounded-2xl bg-white dark:bg-[#1E2823] border border-[#E6E2D8] dark:border-white/10 p-3">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <h2 className="text-sm font-bold text-[#1F2A24] dark:text-[#F4F6F3] leading-snug">
-                      {isEn
-                        ? 'Pick 1–3 starter goals'
-                        : 'เลือกเป้าหมายเริ่มต้น 1–3 ข้อ'}
-                    </h2>
-                    <p className="text-[11px] text-[#626F67] dark:text-[#A8B6AE] mt-0.5 leading-snug">
-                      {isEn
-                        ? `Adjusted for ${startPace === 'steady' ? 'Steady Track' : 'Gentle Start'} · 1 goal = 1 companion cat 🐾`
-                        : `ปรับค่าเริ่มต้นตามจังหวะ "${startPace === 'steady' ? 'ตั้งเป้าแบบจริงจัง' : 'ค่อยเป็นค่อยไป'}" · 1 เป้าหมาย = 1 น้องแมวคู่ใจ 🐾`}
-                    </p>
-                  </div>
-                  <span className="shrink-0 inline-flex items-center rounded-full bg-[#E7F2EC] dark:bg-[#1D2D24] px-2 py-0.5 text-[11px] font-bold text-[#2F6B4F] dark:text-[#86CEA6] whitespace-nowrap">
-                    {isEn
-                      ? `${selectedGoalObjects.length}/3`
-                      : `${selectedGoalObjects.length}/3 ข้อ`}
-                  </span>
-                </div>
+          {/* ==============================================================
+              SLIDE 5: ปกติเข้านอนกี่โมง? (ตั้งค่า Day Cutoff อัตโนมัติ)
+             ============================================================== */}
+          {step === 5 && (
+            <div className="space-y-5">
+              <div className="text-center space-y-1.5">
+                <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-balance">
+                  {isEn
+                    ? 'When do you usually head to bed?'
+                    : 'ปกติเข้านอนประมาณกี่โมงคะ?'}
+                </h1>
+                <p className="text-xs sm:text-sm text-[#5E6B63] dark:text-[#A3B1A8] leading-relaxed max-w-[35ch] mx-auto">
+                  {isEn
+                    ? "I'll tune your new-day cutoff so late-night notes still stay gently on today."
+                    : 'พี่สาวจะตั้งเวลาตัดวันใหม่ (Day Cutoff) ให้พอดี คนนอนดึกก็จดต่อได้ไม่ต้องกลัวข้ามวันนะคะ'}
+                </p>
               </div>
 
-              {goalLimitHint && (
-                <div className="rounded-xl bg-[#FCF6EA] dark:bg-[#241E16] border border-[#EBD8B7] dark:border-[#6A563B]/45 px-3 py-1.5 text-[11px] font-medium text-[#8A5A2B] dark:text-[#EBB986]">
-                  {isEn
-                    ? 'Start with up to 3 goals first! Tap a selected card to swap.'
-                    : 'เลือกเริ่มต้นได้สูงสุด 3 ข้อก่อนนะ กดยกเลิกข้อที่เลือกไว้เพื่อสลับได้เลยค่ะ'}
-                </div>
-              )}
-
-              {/* Dimension-grouped Starter Goal cards (ordered by Step 1 Q1 priority) */}
-              <div className="space-y-2.5">
-                {orderedSelectedDimensions.map((dimId) => {
-                  const dimChoice = DIMENSION_CHOICES.find((d) => d.id === dimId);
-                  const dimMeta = DIMENSION_MAP[dimId];
-                  const presets = (STARTER_GOALS_BY_DIMENSION[dimId] || []).map((p) =>
-                    resolvePresetForPace(p, startPace)
-                  );
+              <div className="space-y-2">
+                {BEDTIME_OPTIONS.map((opt) => {
+                  const active = bedtimeSlot === opt.id;
                   return (
-                    <div key={dimId} className="space-y-1.5">
-                      <div className="flex items-center gap-1.5">
-                        <span
-                          className="w-2 h-2 rounded-full shrink-0"
-                          style={{ backgroundColor: dimMeta?.accentHex || '#2F6B4F' }}
-                        />
-                        <p className="text-[11px] font-bold text-[#4B5850] dark:text-[#B9C6BE]">
-                          {isEn ? dimChoice?.labelEn : dimChoice?.labelTh}
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => handleSelectBedtimeChoice(opt.id)}
+                      className={`w-full min-h-[58px] rounded-2xl border px-4 py-2.5 text-left flex items-center justify-between gap-3 transition-all ${
+                        active
+                          ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
+                          : 'border-black/10 dark:border-white/12 bg-white dark:bg-[#17211C] hover:border-[var(--accent-border)]'
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="text-sm font-bold">
+                            {isEn ? opt.titleEn : opt.titleTh}
+                          </span>
+                          <span className="text-[11px] font-medium text-[var(--accent)] dark:text-[var(--accent-dark-text)]">
+                            · {isEn ? opt.cutoffLabelEn : opt.cutoffLabelTh}
+                          </span>
+                        </div>
+                        <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5">
+                          {isEn ? opt.subEn : opt.subTh}
                         </p>
                       </div>
-                      <div className="space-y-1.5">
-                        {presets.map((goal) => {
-                          const isSelected = selectedGoalIds.includes(goal.id);
-                          const targetBadge = formatStarterGoalTargetBadge(goal, isEn);
-                          return (
-                            <button
-                              key={goal.id}
-                              type="button"
-                              onClick={() => handleToggleGoal(goal.id)}
-                              className={`w-full flex items-center justify-between gap-2.5 rounded-2xl border px-3 py-2.5 text-left transition-all ${
-                                isSelected
-                                  ? 'bg-[#EAF4EE] dark:bg-[#1C2F24] border-[#2F6B4F] dark:border-[#7AC49D] shadow-sm'
-                                  : 'bg-white dark:bg-[#1C2420] border-[#E6E2D8] dark:border-white/10 hover:border-[#2F6B4F]/40'
-                              }`}
-                            >
-                              <div className="min-w-0 flex-1">
-                                <p className="text-xs sm:text-sm font-bold text-[#1F2A24] dark:text-[#F4F6F3] leading-snug">
-                                  {isEn ? goal.titleEn : goal.titleTh}
-                                </p>
-                                <p className="text-[11px] font-semibold text-[#2F6B4F] dark:text-[#86CEA6] mt-0.5">
-                                  {targetBadge}
-                                </p>
-                              </div>
-                              <span
-                                className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 transition-colors ${
-                                  isSelected
-                                    ? 'bg-[#2F6B4F] text-white'
-                                    : 'bg-[#F3EFE6] dark:bg-[#141B17] text-[#2F6B4F] dark:text-[#86CEA6]'
-                                }`}
-                              >
-                                {isSelected ? (
-                                  <Check className="w-3.5 h-3.5" />
-                                ) : (
-                                  <Plus className="w-3.5 h-3.5" />
-                                )}
-                              </span>
-                            </button>
-                          );
-                        })}
+                      <span
+                        className={`w-5 h-5 rounded-full border flex items-center justify-center shrink-0 ${
+                          active
+                            ? 'bg-[var(--accent)] border-[var(--accent)] text-white'
+                            : 'border-black/20 dark:border-white/25'
+                        }`}
+                      >
+                        {active && <Check className="w-3 h-3" />}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* ==============================================================
+              SLIDE 6: พี่สาวทำอะไรได้บ้าง (3–4 ฟีเจอร์หลักกระชับๆ)
+             ============================================================== */}
+          {step === 6 && (
+            <div className="space-y-4">
+              <div className="text-center space-y-2">
+                <SisterPortrait
+                  pose="comfort"
+                  alt={isEn ? 'Daily Sister here to support you' : 'พี่สาวประจำวันพร้อมอยู่ข้างๆ'}
+                  sizeClass="max-h-24 sm:max-h-28"
+                />
+                <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-balance">
+                  {isEn
+                    ? "Whenever you're tired, this is your safe space"
+                    : 'เหนื่อยเมื่อไหร่ก็แวะมาพักได้เสมอนะคะ'}
+                </h1>
+                <p className="text-xs sm:text-sm text-[#5E6B63] dark:text-[#A3B1A8]">
+                  {isEn
+                    ? 'Four quiet ways we can care for your days together'
+                    : '4 เรื่องเบาๆ ที่พี่สาวจะช่วยดูแลข้างๆ คุณในทุกวันค่ะ'}
+                </p>
+              </div>
+
+              <div className="divide-y divide-black/[0.06] dark:divide-white/[0.08] rounded-2xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 px-4">
+                {(
+                  [
+                    {
+                      Icon: NotebookPen,
+                      titleTh: 'จดไดอารี่ & เช็กอารมณ์',
+                      titleEn: 'Daily Journal & Mood',
+                      subTh: 'เก็บทุกความรู้สึกทั้งวันสดใสและวันที่เหนื่อยล้า',
+                      subEn: 'A soft place for bright days and heavy ones alike',
+                    },
+                    {
+                      Icon: Target,
+                      titleTh: 'เป้าหมายเล็กๆ + น้องแมวคู่ใจ',
+                      titleEn: 'Tiny Goals & Companion Cats',
+                      subTh: 'ค่อยๆ ทำทีละก้าว สะสมปลาไว้เลี้ยงน้องแมวในบ้าน',
+                      subEn: 'Take gentle steps and earn fish to care for your cats',
+                    },
+                    {
+                      Icon: Wallet,
+                      titleTh: 'การเงิน & สุขภาพแบบไม่กดดัน',
+                      titleEn: 'Calm Finance & Wellness',
+                      subTh: 'จดรายรับ–รายจ่าย และดูภาพรวมการพักผ่อนในที่เดียว',
+                      subEn: 'Keep spending and rest balanced in one calm spot',
+                    },
+                    {
+                      Icon: Sparkles,
+                      titleTh: 'พี่สาวฮีลใจ & ไพ่ประจำวัน',
+                      titleEn: 'Daily Sister & Cozy Tarot',
+                      subTh: 'รับคำปลอบใจและกำลังใจอุ่นๆ ทุกเช้าและก่อนนอน',
+                      subEn: 'Warm encouragement & gentle tarot guidance every day',
+                    },
+                  ] as const
+                ).map((item) => {
+                  const Icon = item.Icon;
+                  return (
+                    <div key={item.titleEn} className="py-2.5 flex items-start gap-3">
+                      <span className="w-8 h-8 rounded-xl bg-[var(--accent-soft)] text-[var(--accent)] dark:text-[var(--accent-dark-text)] flex items-center justify-center shrink-0 mt-0.5">
+                        <Icon className="w-4 h-4" />
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-sm font-bold leading-snug">
+                          {isEn ? item.titleEn : item.titleTh}
+                        </p>
+                        <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] leading-snug mt-0.5">
+                          {isEn ? item.subEn : item.subTh}
+                        </p>
                       </div>
                     </div>
                   );
                 })}
+              </div>
+            </div>
+          )}
 
-                {/* User-added custom starter goals */}
-                {customGoals.length > 0 && (
-                  <div className="space-y-1.5">
-                    <p className="text-[11px] font-bold text-[#4B5850] dark:text-[#B9C6BE]">
-                      {isEn ? 'Your custom goal' : 'เป้าหมายที่คุณเพิ่มเอง'}
-                    </p>
-                    {customGoals.map((preset) => {
-                      const goal = resolvePresetForPace(preset, startPace);
-                      const isSelected = selectedGoalIds.includes(goal.id);
-                      return (
-                        <button
-                          key={goal.id}
-                          type="button"
-                          onClick={() => handleToggleGoal(goal.id)}
-                          className={`w-full flex items-center justify-between gap-2.5 rounded-2xl border px-3 py-2.5 text-left transition-all ${
-                            isSelected
-                              ? 'bg-[#EAF4EE] dark:bg-[#1C2F24] border-[#2F6B4F] dark:border-[#7AC49D] shadow-sm'
-                              : 'bg-white dark:bg-[#1C2420] border-[#E6E2D8] dark:border-white/10'
-                          }`}
-                        >
-                          <div className="min-w-0 flex-1">
-                            <p className="text-xs sm:text-sm font-bold text-[#1F2A24] dark:text-[#F4F6F3] truncate">
-                              {goal.titleTh}
-                            </p>
-                            <p className="text-[11px] font-semibold text-[#2F6B4F] dark:text-[#86CEA6]">
-                              {formatStarterGoalTargetBadge(goal, isEn)}
-                            </p>
-                          </div>
-                          <span
-                            className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 ${
-                              isSelected
-                                ? 'bg-[#2F6B4F] text-white'
-                                : 'bg-[#F3EFE6] dark:bg-[#141B17] text-[#2F6B4F]'
-                            }`}
-                          >
-                            {isSelected ? (
-                              <Check className="w-3.5 h-3.5" />
-                            ) : (
-                              <Plus className="w-3.5 h-3.5" />
-                            )}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
+          {/* ==============================================================
+              SLIDE 7: ปกติติดตามสุขภาพอย่างไร? (Health Tracking Mode)
+             ============================================================== */}
+          {step === 7 && (
+            <div className="space-y-4">
+              <div className="text-center space-y-1.5">
+                <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-balance">
+                  {isEn
+                    ? 'How do you usually track your health?'
+                    : 'ปกติติดตามสุขภาพแบบไหนคะ?'}
+                </h1>
+                <p className="text-xs sm:text-sm text-[#5E6B63] dark:text-[#A3B1A8] leading-relaxed max-w-[34ch] mx-auto">
+                  {isEn
+                    ? "Pick whatever feels lightest — I'll tidy up your home screen to match."
+                    : 'เลือกวิธีที่สบายใจที่สุดได้เลย พี่สาวจะช่วยจัดหน้าหลักให้สะอาดตาไม่รกนะคะ'}
+                </p>
               </div>
 
-              {/* Optional compact custom starter goal input */}
-              <div className="rounded-2xl bg-[#F4F1EA] dark:bg-[#141B17] border border-[#E6E2D8] dark:border-white/10 p-2.5">
-                <div className="flex items-center gap-2">
-                  <input
-                    type="text"
-                    value={customGoalInput}
-                    onChange={(e) => setCustomGoalInput(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.preventDefault();
-                        handleAddCustomGoal();
-                      }
-                    }}
-                    maxLength={48}
-                    placeholder={
-                      isEn ? 'Add your own goal...' : 'พิมพ์เป้าหมายเพิ่มเอง...'
-                    }
-                    className="flex-1 min-w-0 rounded-xl bg-white dark:bg-[#1C2420] border border-[#E0DBD0] dark:border-white/15 px-3 py-1.5 text-xs sm:text-sm text-[#1F2A24] dark:text-white placeholder:text-[#9AA59D] focus:outline-none focus:ring-2 focus:ring-[#2F6B4F]/40"
-                  />
-                  <button
-                    type="button"
-                    onClick={handleAddCustomGoal}
-                    disabled={!customGoalInput.trim()}
-                    className="shrink-0 inline-flex items-center gap-1 rounded-xl bg-[#2F6B4F] hover:bg-[#265A42] disabled:opacity-40 text-white px-3 py-1.5 text-xs font-bold transition-colors whitespace-nowrap"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    <span>{isEn ? 'Add' : 'เพิ่ม'}</span>
-                  </button>
+              <div className="space-y-2.5">
+                {(
+                  [
+                    {
+                      id: 'none' as OnboardingHealthTrackingMode,
+                      Icon: Leaf,
+                      titleTh: 'ไม่ติดตาม',
+                      titleEn: "Don't track right now",
+                      subTh: 'ซ่อนการ์ดก้าวเดินและการนอนไว้ให้หน้าหลักโล่งสบายตา',
+                      subEn: 'Hide steps & sleep cards for a calmer home screen',
+                      proOnly: false,
+                    },
+                    {
+                      id: 'manual' as OnboardingHealthTrackingMode,
+                      Icon: Smartphone,
+                      titleTh: 'กรอกเองในแอป',
+                      titleEn: 'Log manually in-app',
+                      subTh: 'แวะจดก้าวเดินหรือชั่วโมงนอนเองง่ายๆ วันที่อยากบันทึก (ใช้ได้ฟรี)',
+                      subEn: 'Jot down steps or sleep whenever you feel like it (Free)',
+                      proOnly: false,
+                    },
+                    {
+                      id: 'wearable' as OnboardingHealthTrackingMode,
+                      Icon: Watch,
+                      titleTh: 'ใช้อุปกรณ์เสริม / Health Connect',
+                      titleEn: 'Wearable / Health Connect',
+                      subTh: 'พร้อมเชื่อมสมาร์ตวอตช์หรือ Health Connect เพื่อดึงข้อมูลอัตโนมัติ',
+                      subEn: 'Sync automatically with your watch or Health Connect',
+                      proOnly: true,
+                    },
+                  ] as const
+                ).map((opt) => {
+                  const active = healthTrackingMode === opt.id;
+                  const lockedForFree = opt.proOnly && !isPro;
+                  const Icon = opt.Icon;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => handleSelectHealthTrackingChoice(opt.id)}
+                      className={`w-full min-h-[68px] rounded-2xl border px-4 py-3 text-left flex items-center gap-3 transition-all ${
+                        active
+                          ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
+                          : lockedForFree
+                          ? 'border-black/10 dark:border-white/12 bg-white/80 dark:bg-[#17211C]/80 hover:border-[#D99B38]/50'
+                          : 'border-black/10 dark:border-white/12 bg-white dark:bg-[#17211C] hover:border-[var(--accent-border)]'
+                      }`}
+                    >
+                      <span
+                        className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                          active
+                            ? 'bg-[var(--accent)] text-white'
+                            : 'bg-black/[0.04] dark:bg-white/[0.07] text-[#5E6B63] dark:text-[#98A69D]'
+                        }`}
+                      >
+                        <Icon className="w-4 h-4" />
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <p className="text-sm font-bold leading-snug">
+                            {isEn ? opt.titleEn : opt.titleTh}
+                          </p>
+                          {opt.proOnly && (
+                            <span className="inline-flex items-center gap-0.5 text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-[#FFF6E6] dark:bg-[#2B2314] border border-[#D99B38]/45 text-[#9A6012] dark:text-[#F0B45A] shrink-0">
+                              <Lock className="w-2.5 h-2.5" />
+                              <span>PRO</span>
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 leading-snug">
+                          {isEn ? opt.subEn : opt.subTh}
+                        </p>
+                      </div>
+                      <span
+                        className={`w-5 h-5 rounded-full border flex items-center justify-center shrink-0 ${
+                          active
+                            ? 'bg-[var(--accent)] border-[var(--accent)] text-white'
+                            : 'border-black/20 dark:border-white/25'
+                        }`}
+                      >
+                        {active && <Check className="w-3 h-3" />}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {showWearableProHint && !isPro && (
+                <div className="rounded-2xl border border-[#D99B38]/40 bg-[#FFF8EB] dark:bg-[#262015] px-3.5 py-2.5 text-xs leading-relaxed text-[#7A4D10] dark:text-[#F2C379]">
+                  {isEn
+                    ? 'Automatic Wearable / Health Connect sync is a Cattery Pro feature. On the Free plan, we recommend “Log manually in-app” — 100% free anytime!'
+                    : 'การซิงก์อัตโนมัติจากอุปกรณ์เสริม / Health Connect เป็นฟีเจอร์สำหรับ Cattery Pro นะคะ สำหรับแพ็กเกจฟรีพี่สาวแนะนำเลือก “กรอกเองในแอป” ใช้งานได้ฟรีครบเลยค่ะ'}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* ==============================================================
+              SLIDE 8: อยากให้ดูแลด้านไหน & อยากเริ่มต้นแบบไหน
+             ============================================================== */}
+          {step === 8 && (
+            <div className="space-y-4">
+              <div className="text-center space-y-1">
+                <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-balance">
+                  {isEn
+                    ? 'How can I care for you lately?'
+                    : 'อยากให้พี่สาวดูแลด้านไหนดีคะ?'}
+                </h1>
+                <p className="text-xs sm:text-sm text-[#5E6B63] dark:text-[#A3B1A8]">
+                  {isEn
+                    ? `Pick 1–2 areas (${supportAreas.length}/2) & your favorite starting pace`
+                    : `เลือกได้ 1–2 ด้าน (${supportAreas.length}/2) และจังหวะที่สบายใจได้เลยค่ะ`}
+                </p>
+              </div>
+
+              {/* Support areas 2x2 */}
+              <div className="grid grid-cols-2 gap-2">
+                {SUPPORT_AREA_OPTIONS.map((opt) => {
+                  const active = supportAreas.includes(opt.id);
+                  const Icon = opt.Icon;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => handleToggleSupportArea(opt.id)}
+                      className={`rounded-2xl border p-3 text-left transition-all flex flex-col gap-1.5 ${
+                        active
+                          ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
+                          : 'border-black/10 dark:border-white/12 bg-white dark:bg-[#17211C]'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span
+                          className={`w-8 h-8 rounded-xl flex items-center justify-center ${
+                            active
+                              ? 'bg-[var(--accent)] text-white'
+                              : 'bg-black/[0.04] dark:bg-white/[0.07] text-[var(--accent)] dark:text-[var(--accent-dark-text)]'
+                          }`}
+                        >
+                          <Icon className="w-4 h-4" />
+                        </span>
+                        {active && (
+                          <Check className="w-4 h-4 text-[var(--accent)] dark:text-[var(--accent-dark-text)]" />
+                        )}
+                      </div>
+                      <p className="text-xs sm:text-sm font-bold leading-snug">
+                        {isEn ? opt.labelEn : opt.labelTh}
+                      </p>
+                      <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] leading-snug">
+                        {isEn ? opt.descEn : opt.descTh}
+                      </p>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Starting pace */}
+              <div className="space-y-1.5">
+                <p className="text-xs font-semibold text-[#5E6B63] dark:text-[#98A69D]">
+                  {isEn ? 'Starting pace' : 'อยากเริ่มต้นแบบไหน'}
+                </p>
+                <div className="grid grid-cols-2 gap-2">
+                  {START_PACE_OPTIONS.map((opt) => {
+                    const active = startPace === opt.id;
+                    const Icon = opt.Icon;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setStartPace(opt.id)}
+                        className={`relative rounded-2xl border p-3 text-left transition-all ${
+                          active
+                            ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
+                            : 'border-black/10 dark:border-white/12 bg-white dark:bg-[#17211C]'
+                        }`}
+                      >
+                        {active && (
+                          <Check className="w-3.5 h-3.5 text-[var(--accent)] dark:text-[var(--accent-dark-text)] absolute top-2.5 right-2.5" />
+                        )}
+                        <div className="flex items-center gap-1.5 pr-4">
+                          <Icon className="w-3.5 h-3.5 text-[var(--accent)] dark:text-[var(--accent-dark-text)] shrink-0" />
+                          <span className="text-xs font-bold leading-snug">
+                            {isEn ? opt.labelEn : opt.labelTh}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] mt-1 leading-snug">
+                          {isEn ? opt.subEn : opt.subTh}
+                        </p>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
             </div>
           )}
 
-          {/* STEP 4A: การ์ดสรุปสไตล์พี่สาว + สรุปจำนวนและที่มาน้องแมวก่อนเปิดกล่อง */}
-          {step === 4 && step4Phase === 'summary' && (
-            <div className="space-y-3">
-              {/* Warm Daily Sister Summary Card */}
-              <div className="rounded-2xl bg-gradient-to-br from-[#F2F8F4] via-[#FAF8F4] to-[#F7F1E5] dark:from-[#1A2A22] dark:via-[#171F1B] dark:to-[#221E18] border border-[#D4E6DA] dark:border-[#2F6B4F]/40 p-3 shadow-sm">
-                <div className="flex items-center gap-2.5 mb-2.5">
-                  <img
-                    src={sisterAvatarSrc}
-                    alt={isEn ? 'Daily Sister' : 'พี่สาวประจำวัน'}
-                    className="w-11 h-11 rounded-xl object-cover border-2 border-white dark:border-[#2F6B4F]/60 shadow-sm shrink-0"
-                  />
-                  <div className="min-w-0">
-                    <p className="text-[11px] font-bold text-[#2F6B4F] dark:text-[#86CEA6]">
-                      {isEn ? 'Note from Daily Sister 💌' : 'โน้ตอุ่นใจจากพี่สาวประจำวัน 💌'}
-                    </p>
-                    <h2 className="text-sm font-bold text-[#1F2A24] dark:text-[#F4F6F3] leading-snug">
-                      {displayName
-                        ? isEn
-                          ? `Ready whenever you are, ${displayName}!`
-                          : `พร้อมเดินไปด้วยกันแล้วนะ คุณ${displayName}!`
-                        : isEn
-                        ? 'Your cozy sanctuary is ready!'
-                        : 'บ้านแมวพร้อมต้อนรับคุณแล้วค่ะ!'}
-                    </h2>
-                  </div>
-                </div>
-
-                <div className="rounded-xl bg-white/90 dark:bg-[#141B17]/90 border border-[#E5E2D8] dark:border-white/10 p-3">
-                  <p className="text-xs sm:text-sm text-[#26342D] dark:text-[#E8EFEA] leading-relaxed font-medium">
-                    {sisterStep4Note}
-                  </p>
-                </div>
+          {/* ==============================================================
+              SLIDE 9: มิติชีวิตที่แนะนำ (สรุปจากคำตอบหน้า 8)
+             ============================================================== */}
+          {step === 9 && (
+            <div className="space-y-4">
+              <div className="text-center space-y-1">
+                <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-balance">
+                  {isEn
+                    ? 'Life areas matched for you'
+                    : 'มิติชีวิตที่พี่สาวแนะนำให้คุณ'}
+                </h1>
+                <p className="text-xs sm:text-sm text-[#5E6B63] dark:text-[#A3B1A8]">
+                  {isEn
+                    ? `Picked from your answers · Tap to adjust (${selectedDimensions.length}/2)`
+                    : `สรุปจากคำตอบเมื่อสักครู่ค่ะ แตะปรับได้ 1–2 มิติ (${selectedDimensions.length}/2)`}
+                </p>
               </div>
 
-              {/* Chosen Starter Goals Summary */}
-              <div className="rounded-2xl bg-white dark:bg-[#1C2420] border border-[#E6E2D8] dark:border-white/10 p-3 space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <p className="text-xs font-bold text-[#4B5850] dark:text-[#B9C6BE]">
-                    {isEn
-                      ? `Starter Goals (${selectedGoalObjects.length})`
-                      : `เป้าหมายเริ่มต้น (${selectedGoalObjects.length} ข้อ)`}
-                  </p>
-                  <span className="text-[11px] font-semibold text-[#2F6B4F] dark:text-[#86CEA6] whitespace-nowrap">
-                    {isEn ? '1 goal = 1 companion cat' : '1 เป้าหมาย = 1 น้องแมวคู่ใจ'}
-                  </span>
-                </div>
-                <div className="space-y-1.5">
-                  {selectedGoalObjects.map((goal) => {
-                    const dimMeta = DIMENSION_MAP[goal.dimension];
-                    return (
-                      <div
-                        key={goal.id}
-                        className="flex items-center justify-between gap-2 rounded-xl bg-[#FAF8F4] dark:bg-[#141B17] border border-[#ECE8DF] dark:border-white/10 px-2.5 py-1.5"
-                      >
-                        <div className="flex items-center gap-2 min-w-0">
-                          <span
-                            className="w-2 h-2 rounded-full shrink-0"
-                            style={{ backgroundColor: dimMeta?.accentHex || '#2F6B4F' }}
-                          />
-                          <span className="text-xs font-semibold text-[#1F2A24] dark:text-[#F4F6F3] truncate">
-                            {isEn ? goal.titleEn : goal.titleTh}
-                          </span>
-                        </div>
-                        <span className="text-[11px] font-semibold text-[#2F6B4F] dark:text-[#86CEA6] shrink-0 whitespace-nowrap">
-                          {formatStarterGoalTargetBadge(goal, isEn)}
+              <div className="grid grid-cols-2 gap-2">
+                {orderedDimensionChoices.map((dim) => {
+                  const active = selectedDimensions.includes(dim.id);
+                  const isRecommended = topRecommendedDimensionSet.has(dim.id);
+                  const Icon = dim.Icon;
+                  const dimMeta = DIMENSION_MAP[dim.id];
+                  return (
+                    <button
+                      key={dim.id}
+                      type="button"
+                      onClick={() => handleToggleDimension(dim.id)}
+                      className={`rounded-2xl border p-3 text-left transition-all flex flex-col gap-1.5 ${
+                        active
+                          ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
+                          : 'border-black/10 dark:border-white/12 bg-white dark:bg-[#17211C]'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span
+                          className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0"
+                          style={{
+                            backgroundColor: active
+                              ? 'var(--accent)'
+                              : `${dimMeta?.accentHex || '#2F6B4F'}18`,
+                            color: active ? '#FFFFFF' : dimMeta?.accentHex || '#2F6B4F',
+                          }}
+                        >
+                          <Icon className="w-4 h-4" />
+                        </span>
+                        <span className="text-[10px] font-semibold text-[var(--accent)] dark:text-[var(--accent-dark-text)]">
+                          {isRecommended ? (isEn ? 'Suggested' : 'แนะนำ') : ''}
                         </span>
                       </div>
-                    );
-                  })}
-                </div>
+                      <p className="text-xs sm:text-sm font-bold leading-snug">
+                        {isEn ? dim.shortLabelEn : dim.shortLabelTh}
+                      </p>
+                      <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] leading-snug">
+                        {isEn ? dim.descEn : dim.descTh}
+                      </p>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* ==============================================================
+              SLIDE 10: เลือกเป้าหมาย & แนะนำเปิด Notification
+             ============================================================== */}
+          {step === 10 && (
+            <div className="space-y-3.5">
+              <div className="text-center space-y-1">
+                <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-balance">
+                  {isEn ? 'Pick 1–3 gentle starter goals' : 'เลือกเป้าหมายเริ่มต้น 1–3 ข้อนะคะ'}
+                </h1>
+                <p className="text-xs text-[#5E6B63] dark:text-[#A3B1A8]">
+                  {isEn
+                    ? `${selectedGoalObjects.length}/3 chosen · 1 goal welcomes 1 companion cat`
+                    : `เลือกแล้ว ${selectedGoalObjects.length}/3 ข้อ · 1 เป้าหมาย = น้องแมวคู่ใจ 1 ตัว`}
+                </p>
               </div>
 
-              {/* Transparent Cat Count & Origin Breakdown Before Opening Boxes */}
-              <div className="rounded-2xl bg-[#EAF4EE] dark:bg-[#1B2D23] border border-[#C6DFD0] dark:border-[#2F6B4F]/50 p-3 space-y-2.5">
-                <div className="flex items-start gap-2.5">
-                  <div className="w-10 h-10 rounded-xl bg-[#2F6B4F] text-white flex items-center justify-center shrink-0 shadow-sm">
-                    <Gift className="w-5 h-5" />
+              {goalLimitHint && (
+                <p className="text-[11px] text-center font-medium text-[#8A5A2B] dark:text-[#EBB986]">
+                  {isEn
+                    ? 'Start with up to 3 gentle goals first — tap a selected one to swap.'
+                    : 'เริ่มสบายๆ สูงสุด 3 ข้อก่อนนะคะ แตะข้อที่เลือกไว้เพื่อสลับได้เลยค่ะ'}
+                </p>
+              )}
+
+              {/* Compact Starter Goal Choices */}
+              <div className="space-y-2">
+                {displayedStarterGoals.map((goal) => {
+                  const isSelected = selectedGoalIds.includes(goal.id);
+                  return (
+                    <button
+                      key={goal.id}
+                      type="button"
+                      onClick={() => handleToggleGoal(goal.id)}
+                      className={`w-full min-h-[50px] rounded-2xl border px-3.5 py-2 text-left flex items-center justify-between gap-3 transition-all ${
+                        isSelected
+                          ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
+                          : 'border-black/10 dark:border-white/12 bg-white dark:bg-[#17211C]'
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <p className="text-sm font-bold leading-snug truncate">
+                          {isEn ? goal.titleEn : goal.titleTh}
+                        </p>
+                        <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
+                          {formatStarterGoalTargetLabel(goal, isEn)}
+                        </p>
+                      </div>
+                      <span
+                        className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 ${
+                          isSelected
+                            ? 'bg-[var(--accent)] text-white'
+                            : 'bg-black/[0.05] dark:bg-white/[0.08] text-[#5E6B63] dark:text-[#98A69D]'
+                        }`}
+                      >
+                        {isSelected ? <Check className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
+                      </span>
+                    </button>
+                  );
+                })}
+
+                {/* Compact toggle for adding custom goal */}
+                {!showCustomGoalInput ? (
+                  <button
+                    type="button"
+                    onClick={() => setShowCustomGoalInput(true)}
+                    className="w-full py-1.5 text-xs font-medium text-[var(--accent)] dark:text-[var(--accent-dark-text)] inline-flex items-center justify-center gap-1 hover:underline"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>{isEn ? 'Add your own goal' : 'พิมพ์เป้าหมายเพิ่มเอง'}</span>
+                  </button>
+                ) : (
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      value={customGoalInput}
+                      onChange={(e) => setCustomGoalInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          handleAddCustomGoal();
+                        }
+                      }}
+                      maxLength={40}
+                      placeholder={isEn ? 'Type a gentle goal...' : 'พิมพ์เป้าหมายสั้นๆ...'}
+                      className="flex-1 min-w-0 min-h-[40px] rounded-xl bg-white dark:bg-[#17211C] border border-black/12 dark:border-white/15 px-3 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/40"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleAddCustomGoal}
+                      disabled={!customGoalInput.trim()}
+                      className="min-h-[40px] px-3 rounded-xl bg-[var(--accent)] text-white text-xs font-bold disabled:opacity-40 whitespace-nowrap"
+                    >
+                      {isEn ? 'Add' : 'เพิ่ม'}
+                    </button>
                   </div>
-                  <div className="min-w-0 flex-1">
-                    <p className="text-xs sm:text-sm font-bold text-[#1E4734] dark:text-[#C5EBD4] leading-snug">
-                      {isEn
-                        ? `You have ${totalWelcomeBoxes} welcome cat ${totalWelcomeBoxes === 1 ? 'box' : 'boxes'} waiting!`
-                        : `คุณมีกล่องน้องแมวต้อนรับทั้งหมด ${totalWelcomeBoxes} กล่อง`}
+                )}
+              </div>
+
+              {/* Gentle Notification Opt-in Row */}
+              <div className="rounded-2xl bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/12 px-3.5 py-2.5 flex items-center justify-between gap-2.5">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span className="w-8 h-8 rounded-xl bg-[var(--accent-soft)] text-[var(--accent)] dark:text-[var(--accent-dark-text)] flex items-center justify-center shrink-0">
+                    {notifStatus === 'skipped' || notifStatus === 'denied' ? (
+                      <BellOff className="w-4 h-4" />
+                    ) : (
+                      <Bell className="w-4 h-4" />
+                    )}
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold leading-snug">
+                      {isEn ? 'Gentle daily reminders' : 'ให้พี่สาวสะกิดเตือนเบาๆ ไหมคะ?'}
                     </p>
-                    <p className="text-[11px] text-[#3C6652] dark:text-[#9CC8B0] mt-0.5 leading-snug">
-                      {isEn
-                        ? 'Open each box one by one — your Cat House will welcome the exact cats you unbox, plus +10 welcome fish 🐟'
-                        : 'เปิดทีละกล่องจนครบ แล้วพาน้องแมวทุกตัวเข้าบ้านตรงตามจำนวนเป๊ะๆ พร้อมรับปลาต้อนรับ +10 ตัว 🐟'}
+                    <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] leading-snug">
+                      {notifStatus === 'granted'
+                        ? isEn
+                          ? 'Reminders enabled'
+                          : 'เปิดแจ้งเตือนเรียบร้อยแล้วค่ะ'
+                        : notifStatus === 'denied'
+                        ? isEn
+                          ? 'Permission blocked · Enable anytime in device Settings'
+                          : 'ระบบปิดสิทธิ์แจ้งเตือนไว้อยู่ค่ะ เปิดเพิ่มในตั้งค่าเครื่องได้เสมอนะคะ'
+                        : notifStatus === 'skipped'
+                        ? isEn
+                          ? 'Skipped · Turn on anytime'
+                          : 'ข้ามไว้ก่อน เปิดทีหลังได้เสมอนะคะ'
+                        : isEn
+                        ? 'Soft nudges, never pushy'
+                        : 'เตือนน่ารักๆ ไม่เร่งรีบ ข้ามได้นะคะ'}
                     </p>
                   </div>
                 </div>
 
-                <div className="space-y-1.5 pt-1 border-t border-[#2F6B4F]/15 dark:border-white/10">
-                  <div className="flex items-center justify-between gap-2 text-xs text-[#1E4734] dark:text-[#D5F0DF]">
-                    <span className="min-w-0 leading-snug">
-                      🐾{' '}
+                {notifStatus === 'granted' ? (
+                  <span className="text-xs font-bold text-[var(--accent)] dark:text-[var(--accent-dark-text)] whitespace-nowrap shrink-0">
+                    {isEn ? 'Enabled ✓' : 'เปิดแจ้งเตือนแล้ว ✓'}
+                  </span>
+                ) : (
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      disabled={notifBusy}
+                      onClick={handleRequestNotifications}
+                      className="min-h-[34px] px-2.5 rounded-xl bg-[var(--accent)] text-white text-xs font-bold whitespace-nowrap disabled:opacity-50"
+                    >
+                      {isEn ? 'Allow' : 'เปิดแจ้งเตือน'}
+                    </button>
+                    {notifStatus !== 'skipped' && (
+                      <button
+                        type="button"
+                        onClick={handleSkipNotifications}
+                        className="min-h-[34px] px-2 text-xs font-medium text-[#5E6B63] dark:text-[#98A69D] hover:text-[#1A2620] dark:hover:text-white whitespace-nowrap"
+                      >
+                        {isEn ? 'Skip' : 'ข้าม'}
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* ==============================================================
+              SLIDE 11: สรุปบ้านของคุณ (Warm Home Summary)
+             ============================================================== */}
+          {step === 11 && (
+            <div className="space-y-4">
+              <div className="text-center space-y-2">
+                <SisterPortrait
+                  pose="happy"
+                  alt={isEn ? 'Daily Sister celebrating with you' : 'พี่สาวประจำวันดีใจกับคุณ'}
+                  sizeClass="max-h-24 sm:max-h-28"
+                />
+                <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-balance">
+                  {displayName
+                    ? isEn
+                      ? `Your cozy home is ready, ${displayName}`
+                      : `บ้านของคุณพร้อมแล้วนะคะ ${displayName}`
+                    : isEn
+                    ? 'Your cozy sanctuary is ready'
+                    : 'บ้านแมวพร้อมต้อนรับแล้วนะคะ'}
+                </h1>
+                <p className="text-xs sm:text-sm text-[#5E6B63] dark:text-[#A3B1A8] leading-relaxed max-w-[36ch] mx-auto">
+                  {startPace === 'steady'
+                    ? isEn
+                      ? `We'll grow steadily in ${selectedDimensionSummary} together — one clear step at a time.`
+                      : `เรามาค่อยๆ เดินอย่างสม่ำเสมอในด้าน${selectedDimensionSummary} ไปด้วยกันนะคะ พี่สาวอยู่ข้างๆ เสมอค่ะ`
+                    : isEn
+                    ? `We'll start softly with ${selectedDimensionSummary} — zero rushing, always at your own pace.`
+                    : `เริ่มแบบสบายๆ ในด้าน${selectedDimensionSummary} ค่อยๆ ไปในจังหวะที่สบายใจได้เลยนะคะ`}
+                </p>
+              </div>
+
+              {/* Clean minimalist summary card */}
+              <div className="rounded-2xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 divide-y divide-black/[0.06] dark:divide-white/[0.08] px-4">
+                <div className="py-2.5 flex items-center justify-between gap-2 text-xs">
+                  <span className="text-[#5E6B63] dark:text-[#98A69D] flex items-center gap-1.5">
+                    <Clock className="w-3.5 h-3.5 shrink-0" />
+                    <span>{isEn ? 'New day cutoff' : 'เวลาตัดวันใหม่'}</span>
+                  </span>
+                  <span className="font-semibold">
+                    {isEn ? currentBedtimeMeta.cutoffLabelEn : currentBedtimeMeta.cutoffLabelTh}
+                  </span>
+                </div>
+
+                <div className="py-2.5 flex items-center justify-between gap-2 text-xs">
+                  <span className="text-[#5E6B63] dark:text-[#98A69D] flex items-center gap-1.5">
+                    <Activity className="w-3.5 h-3.5 shrink-0" />
+                    <span>{isEn ? 'Health tracking' : 'การติดตามสุขภาพ'}</span>
+                  </span>
+                  <span className="font-semibold inline-flex items-center gap-1.5">
+                    {healthTrackingMode === 'none' ? (
+                      isEn ? (
+                        'Hidden'
+                      ) : (
+                        'ซ่อนไว้ให้โล่งๆ'
+                      )
+                    ) : healthTrackingMode === 'wearable' ? (
+                      <>
+                        <span>
+                          {isEn ? 'Wearable / Health Connect' : 'อุปกรณ์เสริม / Health Connect'}
+                        </span>
+                        <span className="inline-flex items-center text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-[#FFF6E6] dark:bg-[#2B2314] border border-[#D99B38]/45 text-[#9A6012] dark:text-[#F0B45A] shrink-0">
+                          PRO
+                        </span>
+                      </>
+                    ) : isEn ? (
+                      'Manual in-app'
+                    ) : (
+                      'กรอกเองในแอป'
+                    )}
+                  </span>
+                </div>
+
+                <div className="py-2.5 space-y-1.5">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-[#5E6B63] dark:text-[#98A69D]">
                       {isEn
-                        ? 'Goal companion cats (1 per selected goal)'
-                        : 'น้องแมวคู่ใจประจำเป้าหมาย (ตามที่เลือก)'}
+                        ? `Starter goals (${selectedGoalObjects.length})`
+                        : `เป้าหมายเริ่มต้น (${selectedGoalObjects.length} ข้อ)`}
                     </span>
-                    <span className="shrink-0 font-bold whitespace-nowrap">
-                      {isEn ? `${chosenGoalCount} ${chosenGoalCount === 1 ? 'box' : 'boxes'}` : `${chosenGoalCount} กล่อง`}
+                    <span className="font-semibold text-[var(--accent)] dark:text-[var(--accent-dark-text)]">
+                      {isEn
+                        ? `${totalWelcomeBoxes} cat ${totalWelcomeBoxes === 1 ? 'box' : 'boxes'} + 10 fish`
+                        : `รับแมว ${totalWelcomeBoxes} กล่อง + ปลา 10 ตัว`}
                     </span>
                   </div>
-                  {hasCrystalGift && (
-                    <div className="flex items-center justify-between gap-2 text-xs text-[#1E4734] dark:text-[#D5F0DF]">
-                      <span className="min-w-0 leading-snug">
-                        ✨{' '}
-                        {isEn
-                          ? 'Crystal Cat (Welcome special gift cat)'
-                          : 'น้องคริสตัล (แมวพิเศษต้อนรับสมาชิกใหม่)'}
-                      </span>
-                      <span className="shrink-0 font-bold whitespace-nowrap">
-                        {isEn ? '1 box' : '1 กล่อง'}
-                      </span>
-                    </div>
-                  )}
+                  <div className="space-y-1">
+                    {selectedGoalObjects.map((g) => (
+                      <div
+                        key={g.id}
+                        className="flex items-center justify-between gap-2 text-xs"
+                      >
+                        <span className="font-medium truncate">
+                          {isEn ? g.titleEn : g.titleTh}
+                        </span>
+                        <span className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] shrink-0">
+                          {formatStarterGoalTargetLabel(g, isEn)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
                 </div>
               </div>
 
               {isDryRunReplay && (
-                <p className="text-[11px] text-center text-[#78857D] dark:text-[#98A69E]">
+                <p className="text-[11px] text-center text-[#78857D] dark:text-[#8E9D94]">
                   {isEn
-                    ? 'Preview mode — no duplicate goals or cats will be added.'
-                    : 'โหมดดูตัวอย่าง — จะไม่สร้างเป้าหมายหรือน้องแมวซ้ำในบัญชีจริงค่ะ'}
+                    ? 'Preview mode — no duplicate goals or cats will be created.'
+                    : 'โหมดดูตัวอย่าง — จะไม่สร้างเป้าหมายหรือน้องแมวซ้ำในบัญชีจริงนะคะ'}
                 </p>
               )}
             </div>
           )}
 
-          {/* STEP 4B: เปิดกล่องน้องแมวทีละกล่องจนครบ */}
-          {step === 4 && step4Phase === 'unboxing' && activeBox && (
-            <div className="space-y-3">
-              {/* Box Progress Counter + Dots */}
-              <div className="flex items-center justify-between gap-2 rounded-2xl bg-white dark:bg-[#1E2823] border border-[#E6E2D8] dark:border-white/10 px-3 py-2">
-                <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[#2F6B4F] dark:text-[#86CEA6]">
-                  <Gift className="w-4 h-4 shrink-0" />
-                  <span>
-                    {isEn
-                      ? `Box ${activeBoxIndex + 1}/${unboxingBoxes.length}`
-                      : `กล่องที่ ${activeBoxIndex + 1}/${unboxingBoxes.length}`}
-                  </span>
-                  {activeBox.kind === 'crystal' && (
-                    <span className="px-1.5 py-0.5 rounded-md bg-sky-500/15 text-sky-700 dark:text-sky-300 text-[10px] font-bold">
-                      {isEn ? 'Special ✨' : 'แมวพิเศษ ✨'}
-                    </span>
-                  )}
-                </div>
-                <div className="flex items-center gap-1.5" aria-hidden="true">
+          {/* ==============================================================
+              SLIDE 12: รับน้องแมว (เปิดกล่องตามจำนวนที่ได้)
+             ============================================================== */}
+          {step === 12 && activeBox && (
+            <div className="space-y-4">
+              {/* Quiet box counter & dots */}
+              <div className="text-center space-y-1.5">
+                <div className="flex items-center justify-center gap-1.5" aria-hidden="true">
                   {unboxingBoxes.map((b, idx) => {
                     const done = openedBoxIds.includes(b.id);
                     const current = idx === activeBoxIndex;
                     return (
                       <span
                         key={b.id}
-                        className={`h-2 rounded-full transition-all ${
+                        className={`h-1.5 rounded-full transition-all ${
                           current
-                            ? 'w-5 bg-[#2F6B4F] dark:bg-[#7AC49D]'
+                            ? 'w-5 bg-[var(--accent)]'
                             : done
-                            ? 'w-2 bg-[#7AC49D]'
-                            : 'w-2 bg-[#DDD7CA] dark:bg-white/20'
+                            ? 'w-2 bg-[var(--accent)]/60'
+                            : 'w-2 bg-black/15 dark:bg-white/20'
                         }`}
                       />
                     );
                   })}
                 </div>
-              </div>
-
-              {/* Source Goal / Crystal Header */}
-              <div className="text-center space-y-1 px-1">
-                <div className="flex justify-center">
-                  <span
-                    className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${
-                      activeBox.kind === 'crystal'
-                        ? 'bg-sky-500/12 text-sky-700 dark:text-sky-300'
-                        : 'bg-[#2F6B4F]/10 dark:bg-[#7AC49D]/15 text-[#23593E] dark:text-[#8CD4AE]'
-                    }`}
-                  >
-                    <span aria-hidden="true">{activeBox.kind === 'crystal' ? '✨' : '🎯'}</span>
-                    <span>
-                      {activeBox.kind === 'crystal'
-                        ? isEn
-                          ? 'Special Welcome Companion'
-                          : 'แมวพิเศษต้อนรับสมาชิกใหม่'
-                        : isEn
-                        ? 'Unlocked from goal'
-                        : 'ปลดล็อกจากเป้าหมาย'}
-                    </span>
-                  </span>
-                </div>
-                <h3 className="text-base sm:text-lg font-bold text-[#1A2620] dark:text-white leading-snug break-words">
+                <p className="text-xs font-medium text-[#5E6B63] dark:text-[#98A69D] tabular-nums">
+                  {isEn
+                    ? `Box ${activeBoxIndex + 1} of ${unboxingBoxes.length}`
+                    : `กล่องที่ ${activeBoxIndex + 1} จาก ${unboxingBoxes.length}`}
+                </p>
+                <h1 className="text-lg sm:text-xl font-bold tracking-tight text-balance">
+                  {!isCurrentBoxOpened
+                    ? isEn
+                      ? 'A little friend is waiting inside!'
+                      : 'มีน้องแมวแอบรออยู่ข้างในนะคะ'
+                    : isEn
+                    ? `Welcome home, ${activeBox.catName}!`
+                    : `ยินดีต้อนรับ “${activeBox.catName}” เข้าบ้านนะคะ!`}
+                </h1>
+                <p className="text-xs text-[#5E6B63] dark:text-[#98A69D]">
                   {activeBox.kind === 'crystal'
                     ? isEn
-                      ? 'Crystal Cat (Welcome Gift)'
-                      : 'น้องคริสตัล (ของขวัญต้อนรับ)'
+                      ? 'Special Welcome Companion'
+                      : 'แมวพิเศษต้อนรับสมาชิกใหม่'
                     : isEn
-                    ? activeBox.goalTitleEn
-                    : activeBox.goalTitleTh}
-                </h3>
-                <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
-                  {activeBox.kind === 'crystal'
-                    ? isEn
-                      ? activeBox.targetSummaryEn
-                      : activeBox.targetSummaryTh
-                    : isEn
-                    ? `${DIMENSION_MAP[activeBox.dimension].labelEn} · ${activeBox.targetSummaryEn}`
-                    : `มิติ${DIMENSION_MAP[activeBox.dimension].labelTh} · ${activeBox.targetSummaryTh}`}
+                    ? `${activeBox.goalTitleEn} · ${activeBox.targetSummaryEn}`
+                    : `${activeBox.goalTitleTh} · ${activeBox.targetSummaryTh}`}
                 </p>
               </div>
 
-              {/* Interactive Unboxing Stage */}
-              <div className="relative rounded-2xl overflow-hidden bujo-dots bg-[#FAF6EC] dark:bg-[#111A15] border border-black/8 dark:border-white/10 min-h-[172px] flex flex-col items-center justify-center p-4">
+              {/* Clean interactive unboxing stage */}
+              <div className="relative rounded-3xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 min-h-[196px] flex flex-col items-center justify-center p-5 overflow-hidden">
                 {!isCurrentBoxOpened ? (
                   <button
                     type="button"
                     onClick={handleOpenCurrentBox}
-                    className="group flex flex-col items-center justify-center gap-2 focus:outline-none cursor-pointer"
-                    aria-label={isEn ? 'Tap to open gift box' : 'แตะที่กล่องเพื่อเปิด'}
+                    className="flex flex-col items-center justify-center gap-2.5 focus:outline-none cursor-pointer"
+                    aria-label={isEn ? 'Tap box to open' : 'แตะที่กล่องเพื่อเปิด'}
                   >
-                    <div className="mystery-box-wiggle relative flex items-center justify-center">
+                    <div className="mystery-box-wiggle">
                       <svg
-                        width="108"
-                        height="100"
+                        width="110"
+                        height="102"
                         viewBox="0 0 124 118"
                         fill="none"
                         aria-hidden="true"
@@ -2178,231 +2996,233 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
                         </text>
                       </svg>
                     </div>
-                    <span className="text-xs font-semibold text-[#2F6B4F] dark:text-[#7AC49D]">
-                      {isEn ? 'Tap the box to open!' : 'แตะที่กล่องเพื่อเปิดเลย!'}
+                    <span className="text-xs font-semibold text-[var(--accent)] dark:text-[var(--accent-dark-text)]">
+                      {isEn ? 'Tap the box to open!' : 'แตะที่กล่องเพื่อเปิดได้เลยค่ะ'}
                     </span>
                   </button>
                 ) : (
-                  <>
-                    <div
-                      aria-hidden="true"
-                      className="pointer-events-none absolute w-28 h-28 rounded-full border-2 border-amber-400/70 reveal-ring-pulse"
-                    />
-                    <span
-                      aria-hidden="true"
-                      className="pointer-events-none absolute top-3 left-5 text-base sparkle-burst"
-                    >
-                      ✨
-                    </span>
-                    <span
-                      aria-hidden="true"
-                      className="pointer-events-none absolute top-3.5 right-6 text-sm sparkle-burst"
-                      style={{ animationDelay: '0.12s' }}
-                    >
-                      🎉
-                    </span>
-                    <span
-                      aria-hidden="true"
-                      className="pointer-events-none absolute bottom-3.5 left-8 text-xs sparkle-burst"
-                      style={{ animationDelay: '0.2s' }}
-                    >
-                      💛
-                    </span>
-
-                    <div className="cat-reveal-pop relative z-10 overflow-visible">
+                  <div
+                    key={activeBox.id}
+                    className="flex flex-col items-center text-center gap-2 cat-reveal-pop"
+                  >
+                    <div className="relative flex items-center justify-center">
+                      <div
+                        aria-hidden="true"
+                        className="pointer-events-none absolute w-28 h-28 rounded-full border-2 border-amber-400/60 reveal-ring-pulse"
+                      />
                       <CatSvg
+                        key={`${activeBox.id}-${activeBox.coat}-${activeBox.secretId || ''}`}
                         coat={activeBox.coat}
                         secretId={activeBox.secretId}
                         stage={1}
                         progressPercent={0}
                         animState="happy"
                         variantSeed={activeBox.id}
-                        size={120}
+                        size={116}
                       />
                     </div>
-                  </>
+                    {(() => {
+                      const coatMeta = getCatCoatMeta(activeBox.coat);
+                      const secretMeta = activeBox.secretId
+                        ? SECRET_CAT_MAP[activeBox.secretId]
+                        : undefined;
+                      return (
+                        <div className="space-y-0.5 max-w-[30ch]">
+                          <p className="text-xs font-semibold text-[var(--accent)] dark:text-[var(--accent-dark-text)]">
+                            {secretMeta
+                              ? isEn
+                                ? secretMeta.breedEn
+                                : secretMeta.breedTh
+                              : isEn
+                              ? coatMeta.breedEn
+                              : coatMeta.breedTh}
+                          </p>
+                          <p className="text-xs text-[#5E6B63] dark:text-[#A3B1A8] leading-relaxed">
+                            {secretMeta
+                              ? isEn
+                                ? secretMeta.buffEn
+                                : secretMeta.buffTh
+                              : isEn
+                              ? coatMeta.taglineEn
+                              : coatMeta.taglineTh}
+                          </p>
+                        </div>
+                      );
+                    })()}
+                  </div>
                 )}
               </div>
 
-              {/* Revealed Cat Info */}
-              {isCurrentBoxOpened && (() => {
-                const coatMeta = getCatCoatMeta(activeBox.coat);
-                const secretMeta = activeBox.secretId
-                  ? SECRET_CAT_MAP[activeBox.secretId]
-                  : undefined;
-                return (
-                  <div className="rounded-2xl bg-white dark:bg-[#1C2420] border border-[#E6E2D8] dark:border-white/10 p-3 text-center space-y-1.5 cat-reveal-pop">
-                    <h4 className="text-base font-bold text-[#1A2620] dark:text-white">
-                      {isEn
-                        ? `Welcome ${activeBox.catName}!`
-                        : `ยินดีต้อนรับ “${activeBox.catName}”!`}
-                    </h4>
-                    <p className="text-xs font-semibold text-[#2F6B4F] dark:text-[#7AC49D]">
-                      {secretMeta
-                        ? isEn
-                          ? `✨ Special · ${secretMeta.breedEn}`
-                          : `✨ สายพันธุ์พิเศษ · ${secretMeta.breedTh}`
-                        : isEn
-                        ? `${coatMeta.breedEn} · ${DIMENSION_MAP[activeBox.dimension].labelEn}`
-                        : `${coatMeta.breedTh} · มิติ${DIMENSION_MAP[activeBox.dimension].labelTh}`}
-                    </p>
-                    <p className="text-xs text-[#4B5850] dark:text-[#C5D1CA] leading-relaxed">
-                      {secretMeta
-                        ? isEn
-                          ? secretMeta.buffEn
-                          : secretMeta.buffTh
-                        : isEn
-                        ? coatMeta.taglineEn
-                        : coatMeta.taglineTh}
-                    </p>
-                  </div>
-                );
-              })()}
-
-              {/* Final Complete Roster Strip once ALL boxes are opened */}
+              {/* Compact roster strip once all boxes are opened */}
               {allBoxesOpened && (
-                <div className="rounded-2xl bg-[#EAF4EE] dark:bg-[#1B2D23] border border-[#C6DFD0] dark:border-[#2F6B4F]/50 p-3 space-y-2 cat-reveal-pop">
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="text-xs font-bold text-[#1E4734] dark:text-[#C5EBD4]">
+                <div className="flex items-center justify-between gap-2 rounded-2xl bg-[var(--accent-soft)] px-3.5 py-2.5 cat-reveal-pop">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <div className="flex -space-x-2 shrink-0">
+                      {unboxingBoxes.map((b) => (
+                        <div
+                          key={b.id}
+                          className="w-8 h-8 rounded-full bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/15 flex items-center justify-center overflow-hidden"
+                        >
+                          <CatSvg
+                            coat={b.coat}
+                            secretId={b.secretId}
+                            stage={1}
+                            animState="happy"
+                            variantSeed={b.id}
+                            size={28}
+                          />
+                        </div>
+                      ))}
+                    </div>
+                    <span className="text-xs font-bold whitespace-nowrap">
                       {isEn
-                        ? `All ${unboxingBoxes.length} cats ready to move in!`
-                        : `เปิดครบแล้วทั้ง ${unboxingBoxes.length} ตัว พร้อมเข้าบ้านแมว!`}
-                    </p>
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/15 text-[11px] font-bold text-[#9A5212] dark:text-[#F4C47C] whitespace-nowrap">
-                      🐟 +10 {isEn ? 'fish' : 'ปลา'}
+                        ? `All ${unboxingBoxes.length} cats ready!`
+                        : `ครบทั้ง ${unboxingBoxes.length} ตัวแล้ว!`}
                     </span>
                   </div>
-                  <div
-                    className={`grid gap-2 ${
-                      unboxingBoxes.length === 1
-                        ? 'grid-cols-1 max-w-[160px] mx-auto'
-                        : unboxingBoxes.length === 3
-                        ? 'grid-cols-3'
-                        : 'grid-cols-2'
-                    }`}
-                  >
-                    {unboxingBoxes.map((b) => (
-                      <div
-                        key={b.id}
-                        className="flex flex-col items-center justify-center gap-0.5 rounded-xl bg-white/85 dark:bg-[#141B17]/85 border border-[#D4E6DA] dark:border-white/10 px-2.5 py-2 min-w-0"
-                      >
-                        <CatSvg
-                          coat={b.coat}
-                          secretId={b.secretId}
-                          stage={1}
-                          animState="happy"
-                          variantSeed={b.id}
-                          size={44}
-                        />
-                        <span className="text-[11px] font-bold text-[#1F2A24] dark:text-[#F4F6F3] leading-tight text-center truncate max-w-full">
-                          {b.catName}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
+                  <span className="text-xs font-bold text-[var(--accent)] dark:text-[var(--accent-dark-text)] whitespace-nowrap shrink-0">
+                    +10 {isEn ? 'fish 🐟' : 'ปลา 🐟'}
+                  </span>
                 </div>
               )}
             </div>
           )}
-        </div>
 
-        {/* Compact Single-Row Horizontal Sticky Bottom Footer */}
-        <div className="shrink-0 px-3.5 sm:px-4 py-3 pb-safe border-t border-[#ECE7DC] dark:border-white/10 bg-[#FAF8F4]/95 dark:bg-[#171F1B]/95">
-          <div className="flex items-center gap-2">
-            {step > 1 && !(step === 4 && step4Phase === 'unboxing' && allBoxesOpened) && (
+          {/* ==============================================================
+              SLIDE 13: วิธีดูแลแมวเบื้องต้น & คู่มือการใช้งาน
+             ============================================================== */}
+          {step === 13 && (
+            <div className="space-y-4">
+              <div className="text-center space-y-2">
+                <div className="flex items-center justify-center">
+                  {firstUnboxedCat ? (
+                    <div className="relative flex items-center justify-center">
+                      <div
+                        aria-hidden="true"
+                        className="absolute w-24 h-24 rounded-full bg-[var(--accent-soft)] blur-md opacity-75"
+                      />
+                      <div className="relative z-10">
+                        <CatSvg
+                          key={firstUnboxedCat.id}
+                          coat={firstUnboxedCat.coat}
+                          secretId={firstUnboxedCat.secretId}
+                          stage={1}
+                          animState="happy"
+                          variantSeed={firstUnboxedCat.id}
+                          size={96}
+                        />
+                      </div>
+                    </div>
+                  ) : (
+                    <SisterPortrait
+                      pose="happy"
+                      alt={isEn ? 'Daily Sister & Cat House guide' : 'วิธีดูแลน้องแมว'}
+                      sizeClass="max-h-24 sm:max-h-28"
+                    />
+                  )}
+                </div>
+                <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-balance">
+                  {isEn ? 'How to care for your cats' : 'วิธีดูแลน้องแมว & คู่มือสั้นๆ'}
+                </h1>
+                <p className="text-xs sm:text-sm text-[#5E6B63] dark:text-[#A3B1A8] max-w-[34ch] mx-auto">
+                  {isEn
+                    ? 'Take one gentle step a day — your cats and I are always waiting here.'
+                    : 'ค่อยๆ ทำวันละนิดนะคะ น้องแมวกับพี่สาวรอต้อนรับอยู่ในบ้านเสมอค่ะ'}
+                </p>
+              </div>
+
+              <div className="divide-y divide-black/[0.06] dark:divide-white/[0.08] rounded-2xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 px-4">
+                <div className="py-3 flex items-start gap-3">
+                  <span className="w-8 h-8 rounded-xl bg-[var(--accent-soft)] text-[var(--accent)] dark:text-[var(--accent-dark-text)] flex items-center justify-center shrink-0 mt-0.5">
+                    <Fish className="w-4 h-4" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-sm font-bold leading-snug">
+                      {isEn ? 'Check goals to earn fish' : 'เช็กเป้าหมายเพื่อรับปลา'}
+                    </p>
+                    <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 leading-snug">
+                      {isEn
+                        ? 'Every tiny step rewards fish to feed your cats and decorate their cozy rooms.'
+                        : 'ทำเป้าหมายวันละนิดเพื่อรับปลาไว้ป้อนน้องแมวและแต่งห้องให้น่ารักค่ะ'}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="py-3 flex items-start gap-3">
+                  <span className="w-8 h-8 rounded-xl bg-[var(--accent-soft)] text-[var(--accent)] dark:text-[var(--accent-dark-text)] flex items-center justify-center shrink-0 mt-0.5">
+                    <Heart className="w-4 h-4" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-sm font-bold leading-snug">
+                      {isEn ? 'Pet & feed in your Cat House' : 'แวะมาลูบหัว & ป้อนอาหารได้ทุกวัน'}
+                    </p>
+                    <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 leading-snug">
+                      {isEn
+                        ? 'Drop by your Cat House to pet, feed, and watch your cats nap happily.'
+                        : 'แตะลูบหัวและป้อนปลาให้น้องแมวในหน้าบ้านแมวเพื่อเพิ่มความผูกพันนะคะ'}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="py-3 flex items-start gap-3">
+                  <span className="w-8 h-8 rounded-xl bg-[var(--accent-soft)] text-[var(--accent)] dark:text-[var(--accent-dark-text)] flex items-center justify-center shrink-0 mt-0.5">
+                    <HelpCircle className="w-4 h-4" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-sm font-bold leading-snug">
+                      {isEn ? 'Built-in guide whenever you need' : 'คู่มือการใช้งานดูได้ทุกเมื่อ'}
+                    </p>
+                    <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 leading-snug">
+                      {isEn
+                        ? 'Each page shows a quick tip the first time (which you can turn off), and you can revisit anytime in More → App Guide.'
+                        : 'แต่ละหน้าจะมีคำแนะนำตอนเปิดครั้งแรก (ปิดไม่ให้แสดงอีกได้) และย้อนดูใหม่ได้เสมอที่ เพิ่มเติม → แนะนำการใช้งานค่ะ'}
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+        </main>
+
+        {/* Clean Thumb-Zone Bottom Navigation Bar */}
+        <footer className="shrink-0 px-5 pt-2 pb-4 pb-safe space-y-2">
+          <div className="flex items-center gap-2.5">
+            {step > 1 && !(step === 12 && allBoxesOpened) && (
               <button
                 type="button"
                 onClick={handleBack}
-                className="shrink-0 inline-flex items-center justify-center gap-1 rounded-2xl border border-[#DFDBD0] dark:border-white/15 bg-white dark:bg-[#1C2420] px-3 py-2.5 text-sm font-bold text-[#49564E] dark:text-[#D5DFD9] hover:bg-[#F3EFE6] dark:hover:bg-white/10 transition-colors whitespace-nowrap"
+                aria-label={isEn ? 'Back' : 'ย้อนกลับ'}
+                className="min-h-[48px] min-w-[48px] px-3.5 rounded-2xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#17211C] text-[#1A2620] dark:text-[#EEF3EF] hover:bg-black/[0.03] dark:hover:bg-white/[0.06] inline-flex items-center justify-center gap-1.5 text-sm font-semibold transition-colors shrink-0 whitespace-nowrap"
               >
                 <ArrowLeft className="w-4 h-4 shrink-0" />
-                <span>{isEn ? 'Back' : 'ย้อนกลับ'}</span>
+                <span className="hidden sm:inline">{isEn ? 'Back' : 'ย้อนกลับ'}</span>
               </button>
             )}
 
-            {step < 4 ? (
-              <button
-                type="button"
-                onClick={handleNext}
-                disabled={
-                  (step === 1 && supportAreas.length === 0) ||
-                  (step === 2 && selectedDimensions.length === 0) ||
-                  (step === 3 && selectedGoalObjects.length === 0)
-                }
-                className="flex-1 min-w-0 inline-flex items-center justify-center gap-1.5 rounded-2xl bg-[#2F6B4F] hover:bg-[#255840] disabled:opacity-45 text-white px-4 py-2.5 text-sm font-bold shadow-sm transition-colors whitespace-nowrap"
-              >
-                <span>
-                  {step === 3
-                    ? isEn
-                      ? 'Summary'
-                      : 'ดูสรุป'
-                    : isEn
-                    ? 'Next'
-                    : 'ถัดไป'}
-                </span>
-                <ArrowRight className="w-4 h-4 shrink-0" />
-              </button>
-            ) : step4Phase === 'summary' ? (
-              <button
-                type="button"
-                onClick={handleStartUnboxing}
-                className="flex-1 min-w-0 inline-flex items-center justify-center gap-1.5 rounded-2xl bg-[#2F6B4F] hover:bg-[#255840] text-white px-4 py-2.5 text-sm font-bold shadow-md transition-colors whitespace-nowrap"
-              >
+            <button
+              type="button"
+              onClick={handleNext}
+              disabled={isPrimaryDisabled}
+              className="flex-1 min-w-0 min-h-[48px] rounded-2xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-45 text-white px-5 text-sm font-bold inline-flex items-center justify-center gap-2 shadow-sm active:scale-[0.99] transition-all whitespace-nowrap"
+            >
+              {step === 11 || (step === 12 && !isCurrentBoxOpened) ? (
                 <Gift className="w-4 h-4 shrink-0" />
-                <span>
-                  {isEn
-                    ? `Open (${totalWelcomeBoxes})`
-                    : `เปิดกล่อง (${totalWelcomeBoxes})`}
-                </span>
-                <ArrowRight className="w-4 h-4 shrink-0" />
-              </button>
-            ) : !isCurrentBoxOpened ? (
-              <button
-                type="button"
-                onClick={handleOpenCurrentBox}
-                className="flex-1 min-w-0 inline-flex items-center justify-center gap-1.5 rounded-2xl bg-[#2F6B4F] hover:bg-[#255840] text-white px-4 py-2.5 text-sm font-bold shadow-md transition-colors whitespace-nowrap"
-              >
-                <Gift className="w-4 h-4 shrink-0" />
-                <span>
-                  {isEn
-                    ? `Open (${activeBoxIndex + 1}/${unboxingBoxes.length})`
-                    : `เปิดกล่อง (${activeBoxIndex + 1}/${unboxingBoxes.length})`}
-                </span>
-              </button>
-            ) : activeBoxIndex < unboxingBoxes.length - 1 ? (
-              <button
-                type="button"
-                onClick={handleAdvanceNextBox}
-                className="flex-1 min-w-0 inline-flex items-center justify-center gap-1.5 rounded-2xl bg-[#2F6B4F] hover:bg-[#255840] text-white px-4 py-2.5 text-sm font-bold shadow-md transition-colors whitespace-nowrap"
-              >
-                <span>
-                  {isEn
-                    ? `Next (${activeBoxIndex + 2}/${unboxingBoxes.length})`
-                    : `กล่องถัดไป (${activeBoxIndex + 2}/${unboxingBoxes.length})`}
-                </span>
-                <ArrowRight className="w-4 h-4 shrink-0" />
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={handleEnterCatHouse}
-                className="flex-1 min-w-0 inline-flex items-center justify-center gap-1.5 rounded-2xl bg-[#2F6B4F] hover:bg-[#255840] text-white px-4 py-2.5 text-sm font-bold shadow-md transition-colors whitespace-nowrap"
-              >
+              ) : step === 13 ? (
                 <Sparkles className="w-4 h-4 shrink-0" />
-                <span>
-                  {isDryRunReplay
-                    ? isEn
-                      ? 'Finish Preview'
-                      : 'จบการดูตัวอย่าง'
-                    : isEn
-                    ? 'Enter Cat House'
-                    : 'เข้าบ้านแมว'}
-                </span>
+              ) : null}
+              <span>{primaryCtaLabel}</span>
+              {!(step === 12 && !isCurrentBoxOpened) && (
                 <ArrowRight className="w-4 h-4 shrink-0" />
-              </button>
-            )}
+              )}
+            </button>
           </div>
-        </div>
+
+          {step === 1 && (
+            <p className="text-[11px] text-center text-[#78857D] dark:text-[#8E9D94]">
+              {isEn ? 'Swipe left or right anytime' : 'ปัดซ้าย–ขวาเพื่อเปลี่ยนหน้าได้เลยนะคะ'}
+            </p>
+          )}
+        </footer>
       </div>
     </div>
   );

@@ -71,6 +71,7 @@ import {
   buildDemoAppState,
   isDemoModeStored,
   isDemoStateSnapshot,
+  readDemoProfileStored,
   readDemoStateFromStorage,
   saveDemoStateToStorage,
 } from '../data/demoSeedData';
@@ -840,11 +841,61 @@ function migrateState(rawInput: Partial<AppState> | null | undefined): AppState 
     );
     setActiveLogicalDaySettings(normalizedCustomDayStart);
     const todayKey = getLogicalTodayKey(normalizedCustomDayStart);
+    const isHydratingDemo = isDemoModeStored() || isDemoStateSnapshot(parsed as Partial<AppState>);
     const rawDailyLogsInput = isPlainObject(parsed.dailyLogs) ? parsed.dailyLogs : {};
     const rawDailyLogs: Record<string, DailyTrackerLog> = {};
     for (const [dateKey, rawLog] of Object.entries(rawDailyLogsInput)) {
       if (!isPlainObject(rawLog)) continue;
-      const log = rawLog as Record<string, any>;
+      const log = { ...(rawLog as Record<string, any>) };
+      if (!isHydratingDemo) {
+        const isDemoOverall =
+          log.healthDataSource === 'demo' || isDemoHealthSourceLabel(log.healthConnectSource);
+        if (log.stepsDataSource === 'demo' || (isDemoOverall && log.stepsDataSource !== 'manual')) {
+          delete log.googleFitSteps;
+          delete log.googleFitSyncedSteps;
+          delete log.healthConnectSyncedSteps;
+          delete log.stepsDataSource;
+        }
+        if (
+          log.sleepDataSource === 'demo' ||
+          isDemoHealthSourceLabel(log.sleepSource) ||
+          (isDemoOverall && log.sleepDataSource !== 'manual')
+        ) {
+          delete log.sleepMinutes;
+          delete log.sleepHours;
+          delete log.sleepQuality;
+          delete log.sleepSource;
+          delete log.sleepDataSource;
+          delete log.healthConnectSyncedSleepMinutes;
+          delete log.healthConnectSyncedSleepHours;
+        }
+        if (
+          log.workoutDataSource === 'demo' ||
+          (isDemoOverall && log.workoutDataSource !== 'manual')
+        ) {
+          delete log.workoutMinutes;
+          delete log.workoutSessions;
+          delete log.workoutTypes;
+          delete log.workoutDataSource;
+          delete log.healthConnectSyncedWorkoutMinutes;
+        }
+        if (isDemoOverall) {
+          delete log.googleFitBloodPressure;
+          delete log.googleFitHeartRateBpm;
+          delete log.googleFitCalories;
+          delete log.healthConnectSource;
+          delete log.healthConnectUpdatedAt;
+          if (
+            log.stepsDataSource === 'manual' ||
+            log.sleepDataSource === 'manual' ||
+            log.workoutDataSource === 'manual'
+          ) {
+            log.healthDataSource = 'manual';
+          } else {
+            delete log.healthDataSource;
+          }
+        }
+      }
       rawDailyLogs[dateKey] = {
         ...log,
         date: typeof log.date === 'string' && log.date ? log.date : dateKey,
@@ -1361,22 +1412,77 @@ function migrateState(rawInput: Partial<AppState> | null | undefined): AppState 
         rawHd && isPlainObject(rawHd.recordsByDate)
           ? (rawHd.recordsByDate as Record<string, HealthDailyRecord>)
           : {};
+      const hdPrimaryIsDemo = isDemoHealthSourceLabel(rawHd?.primarySource);
       const sortedKeys = Object.keys(rawRecords)
         .filter((k) => /^\d{4}-\d{2}-\d{2}$/.test(k) && isPlainObject(rawRecords[k]))
         .sort((a, b) => (a < b ? 1 : -1))
         .slice(0, 180);
       const boundedRecords: Record<string, HealthDailyRecord> = {};
       sortedKeys.forEach((k) => {
-        boundedRecords[k] = rawRecords[k];
+        const rec = rawRecords[k];
+        if (!isHydratingDemo) {
+          const recIsDemo =
+            rec.sourceOrigin === 'demo' ||
+            isDemoHealthSourceLabel(rec.source) ||
+            hdPrimaryIsDemo;
+          if (recIsDemo) {
+            const cleaned: HealthDailyRecord = {
+              date: rec.date || k,
+              source: 'Manual',
+              sourceOrigin: 'manual',
+              updatedAt: rec.updatedAt || new Date().toISOString(),
+            };
+            let hasRealMetric = false;
+            if (rec.stepsSourceOrigin === 'manual' && typeof rec.steps === 'number') {
+              cleaned.steps = rec.steps;
+              cleaned.stepsSourceOrigin = 'manual';
+              hasRealMetric = true;
+            }
+            if (
+              rec.sleepSourceOrigin === 'manual' &&
+              (typeof rec.sleepMinutes === 'number' || typeof rec.sleepHours === 'number')
+            ) {
+              cleaned.sleepMinutes = rec.sleepMinutes;
+              cleaned.sleepHours = rec.sleepHours;
+              cleaned.sleepQuality = rec.sleepQuality;
+              cleaned.sleepSourceOrigin = 'manual';
+              hasRealMetric = true;
+            }
+            if (rec.workoutSourceOrigin === 'manual' && typeof rec.workoutMinutes === 'number') {
+              cleaned.workoutMinutes = rec.workoutMinutes;
+              cleaned.workoutSourceOrigin = 'manual';
+              hasRealMetric = true;
+            }
+            if (hasRealMetric) {
+              boundedRecords[k] = cleaned;
+            }
+            return;
+          }
+        }
+        boundedRecords[k] = rec;
       });
+      const keptCount = Object.keys(boundedRecords).length;
+      const safePrimarySource =
+        !isHydratingDemo && hdPrimaryIsDemo
+          ? 'Health Connect'
+          : typeof rawHd?.primarySource === 'string' && rawHd.primarySource.trim()
+          ? rawHd.primarySource
+          : 'Health Connect';
       return {
-        enabled: typeof rawHd?.enabled === 'boolean' ? rawHd.enabled : sortedKeys.length > 0,
+        enabled:
+          !isHydratingDemo && hdPrimaryIsDemo && keptCount === 0
+            ? false
+            : typeof rawHd?.enabled === 'boolean'
+            ? rawHd.enabled
+            : keptCount > 0,
         autoSyncGoals: typeof rawHd?.autoSyncGoals === 'boolean' ? rawHd.autoSyncGoals : true,
-        primarySource:
-          typeof rawHd?.primarySource === 'string' && rawHd.primarySource.trim()
-            ? rawHd.primarySource
-            : 'Health Connect',
-        lastSyncedAt: typeof rawHd?.lastSyncedAt === 'string' ? rawHd.lastSyncedAt : undefined,
+        primarySource: safePrimarySource,
+        lastSyncedAt:
+          !isHydratingDemo && hdPrimaryIsDemo && keptCount === 0
+            ? undefined
+            : typeof rawHd?.lastSyncedAt === 'string'
+            ? rawHd.lastSyncedAt
+            : undefined,
         lastImportedFileName:
           typeof rawHd?.lastImportedFileName === 'string'
             ? rawHd.lastImportedFileName
@@ -1653,7 +1759,7 @@ function loadState(): AppState {
       const initial = createInitialAppState();
       const storedFont = readStoredFontSize();
       const baseForDemo = storedFont ? { ...initial, fontSize: storedFont } : initial;
-      const freshDemo = buildDemoAppState(baseForDemo, baseForDemo.language);
+      const freshDemo = buildDemoAppState(baseForDemo, baseForDemo.language, readDemoProfileStored());
       saveDemoStateToStorage(freshDemo);
       return migrateState(freshDemo);
     }
@@ -2413,6 +2519,18 @@ export function useJournalStore() {
     }));
   }, []);
 
+  const setDashboardWidgetVisible = useCallback(
+    (widgetId: DashboardWidgetId, visible: boolean) => {
+      setState((prev) => ({
+        ...prev,
+        dashboardConfig: normalizeDashboardWidgets(prev.dashboardConfig).map((w) =>
+          w.id === widgetId ? { ...w, visible } : w
+        ),
+      }));
+    },
+    []
+  );
+
   const moveDashboardWidget = useCallback(
     (widgetId: DashboardWidgetId, direction: 'up' | 'down') => {
       setState((prev) => {
@@ -2984,6 +3102,118 @@ export function useJournalStore() {
         provisionalLogs[targetDate].noSpendingDay = true;
       }
 
+      // Single Source of Truth: sync health goal progress (Steps / Sleep / Workout) into dailyLogs & healthData
+      let syncedHealthDataForGoal = prev.healthData;
+      const linkedHealthMetric = inferHealthConnectMetricForGoal(goal);
+      if (
+        linkedHealthMetric &&
+        isHealthConnectMetricCompatibleWithUnit(linkedHealthMetric, goal.unit)
+      ) {
+        const dayGoalProg = provisionalLogs[targetDate].goalProgress || {};
+        const matchingGoals = updatedGoals.filter(
+          (g) =>
+            !g.trackingEnded &&
+            inferHealthConnectMetricForGoal(g) === linkedHealthMetric &&
+            isHealthConnectMetricCompatibleWithUnit(linkedHealthMetric, g.unit)
+        );
+        const nowIso = new Date().toISOString();
+        const existingHcRec = prev.healthData?.recordsByDate?.[targetDate];
+
+        if (linkedHealthMetric === 'steps') {
+          const totalSteps = matchingGoals.reduce(
+            (sum, g) => sum + Math.max(0, Math.round(Number(dayGoalProg[g.id] || 0))),
+            0
+          );
+          provisionalLogs[targetDate] = {
+            ...provisionalLogs[targetDate],
+            googleFitSteps: totalSteps,
+            stepsDataSource: 'manual',
+            healthDataSource: 'manual',
+          };
+          if (prev.healthData && existingHcRec) {
+            syncedHealthDataForGoal = {
+              ...prev.healthData,
+              recordsByDate: {
+                ...prev.healthData.recordsByDate,
+                [targetDate]: {
+                  ...existingHcRec,
+                  steps: totalSteps,
+                  stepsSourceOrigin: 'manual',
+                  updatedAt: nowIso,
+                },
+              },
+            };
+          }
+        } else if (linkedHealthMetric === 'workout') {
+          const totalMins = Math.min(
+            1440,
+            matchingGoals.reduce((sum, g) => {
+              const v = Math.max(0, Number(dayGoalProg[g.id] || 0));
+              const isHr = isHourGoalUnit(g.unit);
+              return sum + Math.round(isHr ? v * 60 : v);
+            }, 0)
+          );
+          provisionalLogs[targetDate] = {
+            ...provisionalLogs[targetDate],
+            workoutMinutes: totalMins,
+            workoutDataSource: 'manual',
+            healthDataSource: 'manual',
+          };
+          if (prev.healthData && existingHcRec) {
+            syncedHealthDataForGoal = {
+              ...prev.healthData,
+              recordsByDate: {
+                ...prev.healthData.recordsByDate,
+                [targetDate]: {
+                  ...existingHcRec,
+                  workoutMinutes: totalMins,
+                  workoutSourceOrigin: 'manual',
+                  updatedAt: nowIso,
+                },
+              },
+            };
+          }
+        } else if (linkedHealthMetric === 'sleep') {
+          const maxSleepMins = Math.min(
+            1440,
+            matchingGoals.reduce((best, g) => {
+              const v = Math.max(0, Number(dayGoalProg[g.id] || 0));
+              const isHr = isHourGoalUnit(g.unit);
+              return Math.max(best, Math.round(isHr ? v * 60 : v));
+            }, 0)
+          );
+          if (maxSleepMins > 0) {
+            const hrs = maxSleepMins / 60;
+            const quality = deriveSleepQuality(hrs);
+            provisionalLogs[targetDate] = {
+              ...provisionalLogs[targetDate],
+              sleepMinutes: maxSleepMins,
+              sleepHours: hrs,
+              sleepQuality: quality,
+              sleepSource: prev.language === 'en' ? 'Manual' : 'กรอกเอง',
+              sleepDataSource: 'manual',
+              healthDataSource: 'manual',
+            };
+            if (prev.healthData && existingHcRec) {
+              syncedHealthDataForGoal = {
+                ...prev.healthData,
+                recordsByDate: {
+                  ...prev.healthData.recordsByDate,
+                  [targetDate]: {
+                    ...existingHcRec,
+                    sleepMinutes: maxSleepMins,
+                    sleepHours: hrs,
+                    sleepQuality: quality,
+                    sleepSourceOrigin: 'manual',
+                    updatedAt: nowIso,
+                  },
+                },
+              };
+            }
+          }
+        }
+      }
+
       const harmonyMult =
         (hasSecretBuff(prev.cats, 'secret_crystal') ? 1.1 : 1) *
         (hasSecretBuff(prev.cats, 'secret_harmony') ? 1.05 : 1);
@@ -3131,6 +3361,9 @@ export function useJournalStore() {
         weeklyBonusKeys: nextWeeklyBonusKeys,
         points: prev.points + bonusPoints,
         dailyLogs: provisionalLogs,
+        ...(syncedHealthDataForGoal !== prev.healthData
+          ? { healthData: syncedHealthDataForGoal }
+          : {}),
         snoozedGoalsUntil: nextSnoozedGoalsUntil,
         rewardHistory:
           totalTreatsLogged > 0
@@ -6045,8 +6278,9 @@ export function useJournalStore() {
           } else if (nextState && isPlainObject(nextState.shownMilestones)) {
             writeSisterShownMilestones(migrated.shownMilestones || {});
           }
-          // In Replace mode (.json backup restore), strictly use the backup file's dailyLogs/healthData
-          // without merging stale local device health telemetry on top.
+          // In Replace mode (.json backup restore or exiting Demo Mode), strictly use the incoming dailyLogs/healthData
+          // without merging stale or demo local device health telemetry on top.
+          const prevHealthIsDemo = isDemoHealthSourceLabel(prev.healthData?.primarySource);
           return {
             ...migrated,
             dailyLogs: replaceMode
@@ -6055,6 +6289,8 @@ export function useJournalStore() {
             healthData: replaceMode
               ? migrated.healthData
               : nextState?.healthData
+              ? migrated.healthData
+              : prevHealthIsDemo
               ? migrated.healthData
               : prev.healthData,
             privacy: {
@@ -7631,7 +7867,12 @@ export function useJournalStore() {
 
       setState((prev) => {
         const isEn = prev.language === 'en';
-        const effective = getEffectiveDailyHealthMetrics(dateKey, prev.dailyLogs, prev.healthData);
+        const effective = getEffectiveDailyHealthMetrics(
+          dateKey,
+          prev.dailyLogs,
+          prev.healthData,
+          prev.goals
+        );
         const summaryText = formatHealthSummaryForDiary(
           {
             steps: effective.steps ?? undefined,
@@ -8449,6 +8690,7 @@ export function useJournalStore() {
     setFontSize,
     setAccentTheme,
     toggleDashboardWidget,
+    setDashboardWidgetVisible,
     moveDashboardWidget,
     reorderDashboardWidgets,
     resetDashboardConfig,

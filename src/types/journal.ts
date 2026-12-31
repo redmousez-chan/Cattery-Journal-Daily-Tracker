@@ -757,6 +757,7 @@ export interface FamilyRoom {
   sharedCalendarItems?: FamilyCalendarItem[];
   sharedHouseList?: FamilyHouseListItem[];
   coopStats?: FamilyCoopStats;
+  isLocalDemo?: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -864,6 +865,9 @@ export type OnboardingSupportArea =
   | 'light_work_money'
   | 'journal_reflect';
 export type OnboardingStartPace = 'gentle' | 'steady';
+export type OnboardingGender = 'female' | 'male' | 'unspecified';
+export type OnboardingBedtimeSlot = 'before_midnight' | 'late_00_02' | 'late_02_04' | 'flexible';
+export type OnboardingHealthTrackingMode = 'none' | 'manual' | 'wearable';
 
 export interface OnboardingLifestyleProfile {
   supportAreas?: OnboardingSupportArea[];
@@ -871,6 +875,9 @@ export interface OnboardingLifestyleProfile {
   morningRhythm?: MorningRhythm;
   sleepBand?: AverageSleepBand;
   focusDimensions?: LifeDimension[];
+  gender?: OnboardingGender;
+  bedtimeSlot?: OnboardingBedtimeSlot;
+  healthTrackingMode?: OnboardingHealthTrackingMode;
   updatedAt?: string;
 }
 

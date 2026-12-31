@@ -19,7 +19,11 @@ import {
   FREE_MAX_STARTER_CATS,
   PRO_PRICE_THB,
   PRO_PRICE_USD,
+  PRO_REGULAR_PRICE_THB,
+  PRO_REGULAR_PRICE_USD,
+  fetchProProductPrice,
   type ProPaywallReason,
+  type ProProductPriceInfo,
   type ProPurchaseResult,
 } from '../services/proEntitlement';
 
@@ -73,10 +77,10 @@ const REASON_COPY: Record<ProPaywallReason, ReasonCopy> = {
     descEn: 'Export your journal history and health summaries to CSV (Excel) or print-ready PDF reports anytime.',
   },
   tarot: {
-    titleTh: 'เปิดไพ่ทาโรต์ประจำวันได้ไม่จำกัดครั้ง',
-    titleEn: 'Unlimited Daily Tarot draws with Cattery Pro',
-    descTh: 'เวอร์ชันฟรีเปิดไพ่ได้วันละ 1 ครั้ง อัปเกรด Cattery Pro เพื่อสุ่มเปิดไพ่เพิ่มเติมและรับคำแนะนำจากพี่สาวได้ไม่จำกัดในทุกวัน',
-    descEn: 'Free includes 1 Daily Tarot draw per day. Upgrade to Cattery Pro to draw again anytime you need extra guidance.',
+    titleTh: 'ปลดล็อกคำทำนายเจาะลึก 4 ด้าน & เปิดไพ่ไม่จำกัด',
+    titleEn: 'Unlock 4 Deep-Dive Readings & Unlimited Tarot',
+    descTh: 'เวอร์ชันฟรีเปิดไพ่ได้วันละ 1 ใบพร้อมความหมายรวม แนวทางวันนี้ และหินคริสตัล อัปเกรด Cattery Pro เพื่ออ่านคำทำนายเจาะลึกครบ 4 ด้าน (การงาน การเงิน ความรัก สุขภาพ) และสุ่มไพ่ได้ไม่จำกัด',
+    descEn: 'Free includes 1 Daily Tarot draw with general meaning, daily guidance, and crystal tip. Upgrade to Cattery Pro for full Work, Money, Love & Health readings plus unlimited redraws.',
   },
   diary: {
     titleTh: 'ปลดล็อกรูปแบบสมุดไดอารี่ครบทุกเทมเพลต',
@@ -151,14 +155,32 @@ export const CatteryProModal: React.FC<CatteryProModalProps> = ({
     text: string;
   } | null>(null);
 
+  const [storePrice, setStorePrice] = useState<ProProductPriceInfo | null>(null);
+
   useEffect(() => {
-    if (isOpen) {
-      setStatusFeedback(null);
-      setBusyAction(null);
-    }
-  }, [isOpen, reason]);
+    if (!isOpen) return;
+    setStatusFeedback(null);
+    setBusyAction(null);
+    if (isPro) return;
+    let cancelled = false;
+    fetchProProductPrice().then((info) => {
+      if (!cancelled) {
+        setStorePrice(info);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, reason, isPro]);
 
   if (!isOpen) return null;
+
+  const displayPrice = storePrice?.formattedPrice || (isEn ? PRO_PRICE_USD : PRO_PRICE_THB);
+  const regularPrice = storePrice?.fromStore
+    ? null
+    : isEn
+    ? PRO_REGULAR_PRICE_USD
+    : PRO_REGULAR_PRICE_THB;
 
   const baseCopy = REASON_COPY[reason] || REASON_COPY.general;
   const copy =
@@ -369,9 +391,16 @@ export const CatteryProModal: React.FC<CatteryProModalProps> = ({
           {!isPro && (
             <div className="p-4 rounded-2xl bg-white dark:bg-[#19241E] border border-[#2F6B4F]/25 dark:border-[#7AC49D]/30 flex flex-wrap items-center justify-between gap-3">
               <div>
-                <p className="text-sm font-bold text-[#1A2620] dark:text-[#EDF2EE]">
-                  {isEn ? 'One-Time Lifetime Unlock' : 'จ่ายครั้งเดียว ปลดล็อกถาวร'}
-                </p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="text-sm font-bold text-[#1A2620] dark:text-[#EDF2EE]">
+                    {isEn ? 'One-Time Lifetime Unlock' : 'จ่ายครั้งเดียว ปลดล็อกถาวร'}
+                  </p>
+                  {regularPrice && (
+                    <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-[#FFF3D6] dark:bg-[#3A2D14] text-[#9A5E0F] dark:text-[#F2C078] border border-[#C98827]/30">
+                      {isEn ? 'Launch Offer' : 'โปรเปิดตัว'}
+                    </span>
+                  )}
+                </div>
                 <p className="text-xs text-[#54635B] dark:text-[#A3B2A9] mt-0.5">
                   {isEn
                     ? 'No monthly subscription • Pay once via Google Play'
@@ -379,9 +408,16 @@ export const CatteryProModal: React.FC<CatteryProModalProps> = ({
                 </p>
               </div>
               <div className="text-right">
-                <p className="text-2xl font-extrabold font-mono-num tabular-nums text-[#2F6B4F] dark:text-[#7AC49D] leading-none">
-                  {isEn ? PRO_PRICE_USD : PRO_PRICE_THB}
-                </p>
+                <div className="flex items-baseline justify-end gap-1.5">
+                  {regularPrice && (
+                    <span className="text-sm font-semibold font-mono-num tabular-nums line-through text-[#8A9890] dark:text-[#7D8D84]">
+                      {regularPrice}
+                    </span>
+                  )}
+                  <p className="text-2xl font-extrabold font-mono-num tabular-nums text-[#2F6B4F] dark:text-[#7AC49D] leading-none">
+                    {displayPrice}
+                  </p>
+                </div>
                 <p className="text-xs text-[#54635B] dark:text-[#A3B2A9] mt-1">
                   {isEn ? 'Lifetime' : 'ตลอดชีพ'}
                 </p>
@@ -420,8 +456,8 @@ export const CatteryProModal: React.FC<CatteryProModalProps> = ({
                 )}
                 <span>
                   {isEn
-                    ? `Unlock Cattery Pro Forever (${PRO_PRICE_USD})`
-                    : `ปลดล็อก Cattery Pro ถาวร (${PRO_PRICE_THB})`}
+                    ? `Unlock Cattery Pro Forever (${displayPrice})`
+                    : `ปลดล็อก Cattery Pro ถาวร (${displayPrice})`}
                 </span>
               </button>
 

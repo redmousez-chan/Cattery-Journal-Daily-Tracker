@@ -46,8 +46,10 @@ export function countPersonalGoalsForQuota(
 }
 
 export const PRO_PRODUCT_ID = 'cattery_pro_lifetime';
-export const PRO_PRICE_THB = '฿149';
-export const PRO_PRICE_USD = '$4.99';
+export const PRO_PRICE_THB = '฿690';
+export const PRO_REGULAR_PRICE_THB = '฿890';
+export const PRO_PRICE_USD = '$19.99';
+export const PRO_REGULAR_PRICE_USD = '$24.99';
 
 const DEV_SECRET_CODE_HASHES = [
   'a5dbf3f7baed1dccc8573275714780a48bd6c61133d29eda386d8544fb1cc225',
@@ -89,11 +91,18 @@ export function writeDevProAccessOverride(enabled: boolean): void {
 
 /**
  * Defaults to Free (`false`) for all new users.
- * Returns `true` only when a verified purchase receipt exists or hidden Developer Pro Access is explicitly enabled.
+ * While Demo Mode is active, reflects the selected Demo Profile (`free_7d` -> false, `pro_14d` / `full_30d` -> true)
+ * without altering the user's real purchase receipt or Developer Pro switch.
+ * Otherwise returns `true` only when a verified purchase receipt exists or hidden Developer Pro Access is explicitly enabled.
  */
 export function readIsProStored(): boolean {
   try {
     if (typeof window === 'undefined') return false;
+    if (window.localStorage.getItem('cattery_demo_mode_active_v1') === 'true') {
+      const demoProfile = window.localStorage.getItem('cattery_demo_profile_v1');
+      if (demoProfile === 'free_7d') return false;
+      if (demoProfile === 'pro_14d' || demoProfile === 'full_30d') return true;
+    }
     if (readDevProAccessOverride()) return true;
     const storedFlag = window.localStorage.getItem(PRO_ENTITLEMENT_KEY) === '1';
     return storedFlag && Boolean(readProReceipt());
@@ -150,15 +159,52 @@ function getCurrentPlatform(): 'android' | 'ios' | 'web' {
   return 'web';
 }
 
+interface PlayBillingProductDetails {
+  formattedPrice?: string;
+  price?: string;
+  currencyCode?: string;
+  title?: string;
+}
+
 interface PlayBillingBridge {
   purchaseLifetimePro?: (productId: string) => Promise<{ purchased?: boolean }>;
   restorePurchases?: () => Promise<{ hasPro?: boolean }>;
+  getProductDetails?: (productId: string) => Promise<PlayBillingProductDetails | null>;
+  queryProductDetails?: (productId: string) => Promise<PlayBillingProductDetails | null>;
+}
+
+export interface ProProductPriceInfo {
+  formattedPrice: string;
+  currencyCode?: string;
+  fromStore: boolean;
 }
 
 function getPlayBillingBridge(): PlayBillingBridge | null {
   try {
     const w = window as unknown as { CatteryPlayBilling?: PlayBillingBridge };
     return w.CatteryPlayBilling || null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Fetches live localized product price from Google Play Billing when the native bridge is available.
+ * Returns null on Web or when Play Billing is not yet connected so UI can show fallback launch pricing.
+ */
+export async function fetchProProductPrice(): Promise<ProProductPriceInfo | null> {
+  const bridge = getPlayBillingBridge();
+  const fetcher = bridge?.getProductDetails || bridge?.queryProductDetails;
+  if (!fetcher) return null;
+  try {
+    const details = await fetcher(PRO_PRODUCT_ID);
+    const livePrice = (details?.formattedPrice || details?.price || '').trim();
+    if (!livePrice) return null;
+    return {
+      formattedPrice: livePrice,
+      currencyCode: details?.currencyCode,
+      fromStore: true,
+    };
   } catch {
     return null;
   }

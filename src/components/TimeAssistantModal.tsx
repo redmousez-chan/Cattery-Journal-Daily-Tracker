@@ -86,7 +86,6 @@ import {
   isHealthConnectMetricCompatibleWithUnit,
   isWeatherSnapshotFresh,
   parseHealthExportFile,
-  resolveSleepMinutes,
 } from '../services/weatherAndHealth';
 import { isActivePersonalGoal } from '../utils/goalPeriod';
 import {
@@ -729,9 +728,20 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
   );
   const [healthNoteInput, setHealthNoteInput] = useState('');
   const [sleepEditing, setSleepEditing] = useState(false);
-  const initialSleepMins = resolveSleepMinutes(todayLog) ?? 432;
-  const [sleepHoursDraft, setSleepHoursDraft] = useState(String(Math.floor(initialSleepMins / 60)));
-  const [sleepMinutesDraft, setSleepMinutesDraft] = useState(String(initialSleepMins % 60));
+  const initialDayKey = getLogicalTodayKey(customDayStart);
+  const initialHealth = getEffectiveDailyHealthMetrics(
+    initialDayKey,
+    dailyLogs || { [initialDayKey]: todayLog },
+    healthData,
+    goals
+  );
+  const initialSleepMins = initialHealth.sleepMinutes;
+  const [sleepHoursDraft, setSleepHoursDraft] = useState(
+    initialSleepMins !== null ? String(Math.floor(initialSleepMins / 60)) : ''
+  );
+  const [sleepMinutesDraft, setSleepMinutesDraft] = useState(
+    initialSleepMins !== null ? String(initialSleepMins % 60) : ''
+  );
   const [customFocusNote, setCustomFocusNote] = useState('');
   const [, setFocusCardReopened] = useState(false);
 
@@ -810,11 +820,13 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
   };
   const [bedtimeStepsEditing, setBedtimeStepsEditing] = useState(false);
   const [bedtimeStepsDraft, setBedtimeStepsDraft] = useState(
-    todayLog.googleFitSteps != null ? String(todayLog.googleFitSteps) : ''
+    initialHealth.steps != null && initialHealth.steps > 0 ? String(initialHealth.steps) : ''
   );
   const [bedtimeWorkoutEditing, setBedtimeWorkoutEditing] = useState(false);
   const [bedtimeWorkoutDraft, setBedtimeWorkoutDraft] = useState(
-    todayLog.workoutMinutes != null ? String(todayLog.workoutMinutes) : ''
+    initialHealth.workoutMinutes != null && initialHealth.workoutMinutes > 0
+      ? String(initialHealth.workoutMinutes)
+      : ''
   );
   const [addingAnotherDream, setAddingAnotherDream] = useState(false);
   const [mindfulOffset, setMindfulOffset] = useState(0);
@@ -907,12 +919,19 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
       setDreamText('');
       setSelectedDreamTags(todayLog.dreamTags || []);
       setWakeFeeling(todayLog.wakeFeeling);
-      const openingSleepMins =
-        resolveSleepMinutes(healthData?.recordsByDate?.[dayKey]) ??
-        resolveSleepMinutes(todayLog) ??
-        432;
-      setSleepHoursDraft(String(Math.floor(openingSleepMins / 60)));
-      setSleepMinutesDraft(String(openingSleepMins % 60));
+      const openingHealth = getEffectiveDailyHealthMetrics(
+        dayKey,
+        dailyLogs || { [dayKey]: todayLog },
+        healthData,
+        goals
+      );
+      const openingSleepMins = openingHealth.sleepMinutes;
+      setSleepHoursDraft(
+        openingSleepMins !== null ? String(Math.floor(openingSleepMins / 60)) : ''
+      );
+      setSleepMinutesDraft(
+        openingSleepMins !== null ? String(openingSleepMins % 60) : ''
+      );
       setBedtimeStory(todayLog.bedtimeStory || '');
       setMiddayText('');
       setFollowUpText('');
@@ -973,17 +992,21 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
 
   useEffect(() => {
     const dayKey = getLogicalTodayKey(customDayStart);
-    const todayHcRec = healthData?.recordsByDate?.[dayKey];
-    const latestHcRec = todayHcRec || getLatestHealthRecordForDate(healthData, dayKey).record;
-    const isTodayHcRec = Boolean(todayHcRec);
-    const resolvedSteps =
-      (isTodayHcRec ? todayHcRec?.steps : undefined) ??
-      todayLog.googleFitSteps ??
-      latestHcRec?.steps;
-    setBedtimeStepsDraft(
-      resolvedSteps != null && resolvedSteps > 0 ? String(resolvedSteps) : ''
+    const effective = getEffectiveDailyHealthMetrics(
+      dayKey,
+      dailyLogs || { [dayKey]: todayLog },
+      healthData,
+      goals
     );
-  }, [todayLog.googleFitSteps, healthData, customDayStart, isOpen]);
+    setBedtimeStepsDraft(
+      effective.steps != null && effective.steps > 0 ? String(effective.steps) : ''
+    );
+    setBedtimeWorkoutDraft(
+      effective.workoutMinutes != null && effective.workoutMinutes > 0
+        ? String(effective.workoutMinutes)
+        : ''
+    );
+  }, [todayLog, dailyLogs, healthData, goals, customDayStart, isOpen]);
 
   const refreshLiveWeatherNow = async (force = false) => {
     setWeatherLoading(true);
@@ -1214,7 +1237,8 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
   const todayEffectiveHealth = getEffectiveDailyHealthMetrics(
     todayKey,
     effectiveDailyLogs,
-    healthData
+    healthData,
+    goals
   );
   const liveCurrentPeriod = detectCurrentTimePeriod(new Date(), normSchedule, customDayStart);
   const currentPeriodMoodEntry = todayLog.moodByPeriod?.[period];
@@ -1628,16 +1652,27 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
   });
 
   // Shared Sleep helpers (used by Morning collapsible sleep accordion + dream save flow)
-  const sleepMins = todayEffectiveHealth.sleepMinutes ?? 432;
+  const actualSleepMins = todayEffectiveHealth.sleepMinutes;
   const sleepOrigin = todayEffectiveHealth.sleepSource;
-  const sleepHrs = sleepMins / 60;
-  const sleepQualityLabel = formatSleepQualityLabel(
-    todayLog.sleepQuality ||
-      (sleepHrs >= 7.5 ? 'ดีมาก' : sleepHrs >= 6.5 ? 'ดี' : sleepHrs >= 6 ? 'ปานกลาง' : 'พักผ่อนน้อย'),
-    language
-  );
+  const sleepHrs = actualSleepMins !== null ? actualSleepMins / 60 : null;
+  const sleepQualityLabel =
+    sleepHrs !== null
+      ? formatSleepQualityLabel(
+          todayLog.sleepQuality ||
+            (sleepHrs >= 7.5
+              ? 'ดีมาก'
+              : sleepHrs >= 6.5
+              ? 'ดี'
+              : sleepHrs >= 6
+              ? 'ปานกลาง'
+              : 'พักผ่อนน้อย'),
+          language
+        )
+      : '';
   const sleepBadgeStyle =
-    sleepHrs < 6
+    sleepHrs === null
+      ? 'bg-black/[0.04] text-[#7A5E48] dark:bg-white/[0.06] dark:text-[#C8B7A6] border-[#E5D4C1]/80 dark:border-white/15'
+      : sleepHrs < 6
       ? 'bg-rose-100 text-rose-700 dark:bg-rose-900/35 dark:text-rose-200 border-rose-200/80 dark:border-rose-500/30'
       : sleepHrs < 7
       ? 'bg-amber-100 text-amber-800 dark:bg-amber-900/35 dark:text-amber-200 border-amber-200/80 dark:border-amber-500/30'
@@ -3871,13 +3906,21 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                         {trackSleepEnabled !== false ? (
                           <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 min-w-0">
                             <Moon className="w-4 h-4 text-[var(--accent)] shrink-0" />
-                            <span className="font-mono-num font-bold text-[#4A3525] dark:text-[#F4ECE4] whitespace-nowrap">
-                              {formatSleepDuration(sleepMins, isEn)}
-                            </span>
-                            <span className="text-black/25 dark:text-white/25" aria-hidden="true">·</span>
-                            <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border whitespace-nowrap ${sleepBadgeStyle}`}>
-                              {sleepQualityLabel}
-                            </span>
+                            {actualSleepMins !== null && actualSleepMins > 0 ? (
+                              <>
+                                <span className="font-mono-num font-bold text-[#4A3525] dark:text-[#F4ECE4] whitespace-nowrap">
+                                  {formatSleepDuration(actualSleepMins, isEn)}
+                                </span>
+                                <span className="text-black/25 dark:text-white/25" aria-hidden="true">·</span>
+                                <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border whitespace-nowrap ${sleepBadgeStyle}`}>
+                                  {sleepQualityLabel}
+                                </span>
+                              </>
+                            ) : (
+                              <span className="text-xs font-medium text-[#7A5E48] dark:text-[#C8B7A6]">
+                                {isEn ? 'Sleep not logged yet' : 'ยังไม่ได้บันทึกเวลานอน'}
+                              </span>
+                            )}
                             {wakeFeelingObj && (
                               <span className="text-[11px] text-[#7A5E48] dark:text-[#C8B7A6] whitespace-nowrap">
                                 · {wakeFeelingObj.emoji}{' '}
@@ -3915,8 +3958,16 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                                 type="button"
                                 onClick={() => {
                                   if (!sleepEditing) {
-                                    setSleepHoursDraft(String(Math.floor(sleepMins / 60)));
-                                    setSleepMinutesDraft(String(sleepMins % 60));
+                                    setSleepHoursDraft(
+                                      actualSleepMins !== null && actualSleepMins > 0
+                                        ? String(Math.floor(actualSleepMins / 60))
+                                        : ''
+                                    );
+                                    setSleepMinutesDraft(
+                                      actualSleepMins !== null && actualSleepMins > 0
+                                        ? String(actualSleepMins % 60)
+                                        : ''
+                                    );
                                   }
                                   setSleepEditing(!sleepEditing);
                                 }}
@@ -4627,18 +4678,18 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
 
             const handleSaveSleepAndDream = () => {
               const draftMins = parseDraftSleepMinutes();
-              const finalMins = draftMins !== null ? draftMins : sleepMins;
-              const finalHrs = finalMins / 60;
-              const nextQuality =
-                finalHrs >= 7.5
-                  ? 'ดีมาก'
-                  : finalHrs >= 6.5
-                  ? 'ดี'
-                  : finalHrs >= 6
-                  ? 'ปานกลาง'
-                  : 'พักผ่อนน้อย';
+              const finalMins = draftMins !== null ? draftMins : actualSleepMins;
 
-              if (trackSleepEnabled !== false) {
+              if (trackSleepEnabled !== false && finalMins !== null && finalMins > 0) {
+                const finalHrs = finalMins / 60;
+                const nextQuality =
+                  finalHrs >= 7.5
+                    ? 'ดีมาก'
+                    : finalHrs >= 6.5
+                    ? 'ดี'
+                    : finalHrs >= 6
+                    ? 'ปานกลาง'
+                    : 'พักผ่อนน้อย';
                 const isManualEdit =
                   sleepEditing ||
                   (draftMins !== null && draftMins !== todayEffectiveHealth.sleepMinutes) ||
@@ -4693,7 +4744,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                 ? WAKE_FEELING_OPTIONS.find((o) => o.id === wakeFeeling)
                 : undefined;
               const summaryParts = [
-                formatSleepDuration(finalMins, isEn),
+                finalMins !== null && finalMins > 0 ? formatSleepDuration(finalMins, isEn) : '',
                 feelingLabel ? `${feelingLabel.emoji} ${isEn ? feelingLabel.labelEn : feelingLabel.labelTh}` : '',
                 trimmedDream || selectedDreamTags.length > 0 ? (isEn ? '#Dream' : '#ความฝัน') : '',
               ].filter(Boolean);
@@ -6070,7 +6121,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                 );
                 const stepGoalTarget = linkedStepGoal
                   ? Math.max(1000, linkedStepGoal.dailyTarget)
-                  : 8000;
+                  : 6000;
                 const stepPct = Math.min(100, Math.round((currentSteps / stepGoalTarget) * 100));
 
                 const handleSaveBedtimeSteps = () => {
@@ -6150,13 +6201,26 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                         </span>
                         <span className="text-black/25 dark:text-white/25" aria-hidden="true">·</span>
                         <span className="text-[11px] font-mono-num text-[#7A5E48] dark:text-[#C8B7A6] whitespace-nowrap">
-                          {currentSteps.toLocaleString(isEn ? 'en-US' : 'th-TH')}{' '}
-                          {isEn ? 'steps' : 'ก้าว'}
-                          {workoutMinsToday > 0
-                            ? isEn
-                              ? ` · ${workoutMinsToday} min`
-                              : ` · ${workoutMinsToday} นาที`
-                            : ''}
+                          {currentSteps > 0 ||
+                          workoutMinsToday > 0 ||
+                          (actualSleepMins !== null && actualSleepMins > 0) ? (
+                            <>
+                              {currentSteps.toLocaleString(isEn ? 'en-US' : 'th-TH')}{' '}
+                              {isEn ? 'steps' : 'ก้าว'}
+                              {actualSleepMins !== null && actualSleepMins > 0
+                                ? ` · ${formatSleepDuration(actualSleepMins, isEn)}`
+                                : ''}
+                              {workoutMinsToday > 0
+                                ? isEn
+                                  ? ` · ${workoutMinsToday} min`
+                                  : ` · ${workoutMinsToday} นาที`
+                                : ''}
+                            </>
+                          ) : (
+                            <span className="font-sans">
+                              {isEn ? 'Not logged yet' : 'ยังไม่ได้บันทึก'}
+                            </span>
+                          )}
                         </span>
                       </div>
                       {bedtimeHealthExpanded ? (
@@ -6295,7 +6359,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                           {onSaveHealthToDiary &&
                             (currentSteps > 0 ||
                               workoutMinsToday > 0 ||
-                              (resolveSleepMinutes(todayHcRec) ?? resolveSleepMinutes(todayLog) ?? 0) > 0) && (
+                              todayEffectiveHealth.sleepMinutesOrZero > 0) && (
                               <button
                                 type="button"
                                 onClick={() => {

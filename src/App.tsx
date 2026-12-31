@@ -69,12 +69,17 @@ import {
   buildDemoAppState,
   clearDemoModeBackup,
   clearDemoStorageCache,
+  isDemoBannerHiddenStored,
   isDemoModeStored,
+  readDemoProfileStored,
   readRealBackupSnapshot,
   readUntouchedRealStorageState,
   saveDemoStateToStorage,
   saveRealBackupSnapshot,
+  setDemoBannerHiddenStored,
   setDemoModeStored,
+  setDemoProfileStored,
+  type DemoProfileId,
 } from './data/demoSeedData';
 import { clearDemoMilestoneState } from './utils/sisterMessageEngine';
 import {
@@ -362,6 +367,7 @@ export default function App() {
     setFontSize,
     setAccentTheme,
     toggleDashboardWidget,
+    setDashboardWidgetVisible,
     moveDashboardWidget,
     resetDashboardConfig,
     toggleGoalsSection,
@@ -935,6 +941,10 @@ export default function App() {
   const [isDemoMode, setIsDemoMode] = useState<boolean>(() => isDemoModeStored());
   const isDemoModeRef = useRef<boolean>(isDemoMode);
   isDemoModeRef.current = isDemoMode;
+  const [demoProfile, setDemoProfile] = useState<DemoProfileId>(() => readDemoProfileStored());
+  const demoProfileRef = useRef<DemoProfileId>(demoProfile);
+  demoProfileRef.current = demoProfile;
+  const [hideDemoBanner, setHideDemoBanner] = useState<boolean>(() => isDemoBannerHiddenStored());
   const [isPro, setIsPro] = useState<boolean>(() => readIsProStored());
   const [devModeUnlocked, setDevModeUnlocked] = useState<boolean>(() => readDevModeStored());
   const [proPaywallOpen, setProPaywallOpen] = useState(false);
@@ -1620,32 +1630,77 @@ export default function App() {
     setToastMessage(null);
   }, []);
 
-  const handleEnterDemoMode = useCallback(() => {
-    const cur = latestStateRef.current;
-    if (!isDemoModeRef.current) {
-      saveRealBackupSnapshot(cur);
-    }
-    suppressFishToastUntilRef.current = Date.now() + 1800;
-    // Force reset ONLY demo_* cache keys so the latest 30-day demo roster loads immediately
-    clearDemoStorageCache();
-    clearDemoMilestoneState({ isDemoTransition: true });
-    isDemoModeRef.current = true;
-    setIsDemoMode(true);
-    setDemoModeStored(true);
-    skipNextAutoPushRef.current = true;
-    setCloudPendingOfflineSync(false);
-    const demoState = buildDemoAppState(cur, cur.language);
-    saveDemoStateToStorage(demoState);
-    restoreState(demoState);
-    showActionToast(
-      cur.language === 'en'
-        ? 'Full Demo Mode Active (30 Days)'
-        : 'เปิดโหมดจำลองข้อมูลเต็มรูปแบบแล้ว (30 วัน)',
-      cur.language === 'en'
-        ? 'All cats, decor, badges & 30-day history loaded. Cloud Sync is safely paused.'
-        : 'ปลดล็อกน้องแมว ของแต่ง เหรียญ และประวัติ 30 วันครบแล้ว (ระงับซิงก์ Cloud ชั่วคราว)'
-    );
-  }, [restoreState, showActionToast]);
+  const handleToggleHideDemoBanner = useCallback((hidden: boolean) => {
+    setHideDemoBanner(hidden);
+    setDemoBannerHiddenStored(hidden);
+  }, []);
+
+  const handleEnterDemoMode = useCallback(
+    (profile: DemoProfileId = 'full_30d') => {
+      const cur = latestStateRef.current;
+      if (!isDemoModeRef.current) {
+        saveRealBackupSnapshot(cur);
+      }
+      suppressFishToastUntilRef.current = Date.now() + 1800;
+      // Force reset ONLY demo_* cache keys so the chosen demo profile loads cleanly with zero leftovers
+      clearDemoStorageCache();
+      clearDemoMilestoneState({ isDemoTransition: true });
+      isDemoModeRef.current = true;
+      setIsDemoMode(true);
+      setDemoModeStored(true);
+      demoProfileRef.current = profile;
+      setDemoProfile(profile);
+      setDemoProfileStored(profile);
+      // Immediately align isPro entitlement with the selected Demo profile (without altering real receipts)
+      setIsPro(readIsProStored());
+      skipNextAutoPushRef.current = true;
+      setCloudPendingOfflineSync(false);
+      const demoState = buildDemoAppState(
+        cur,
+        cur.language,
+        profile,
+        effectiveFamilyUidRef.current
+      );
+      saveDemoStateToStorage(demoState);
+      restoreState(demoState, { replaceMode: true });
+
+      const toastCopy =
+        profile === 'free_7d'
+          ? {
+              title:
+                cur.language === 'en'
+                  ? 'Demo Free Active (7 Days)'
+                  : 'เปิดโหมดจำลอง Demo Free (เริ่มต้น 7 วัน)',
+              detail:
+                cur.language === 'en'
+                  ? '3 cats, 4 goals, 90 coins, Movies collection & local Family room loaded.'
+                  : 'โหลดน้องแมว 3 ตัว เป้าหมาย 4 ข้อ เหรียญ 90 คลังหนัง และบ้านครอบครัวจำลองแล้ว (ไม่ซิงก์ Cloud)',
+            }
+          : profile === 'pro_14d'
+          ? {
+              title:
+                cur.language === 'en'
+                  ? 'Demo Pro Active (14 Days)'
+                  : 'เปิดโหมดจำลอง Demo Pro (สมจริง 14 วัน)',
+              detail:
+                cur.language === 'en'
+                  ? '5 cats, light room decor, 5 personal + 2 family goals & 3 Collections loaded.'
+                  : 'โหลดน้องแมว 5 ตัว แต่งห้องเบาๆ เป้าหมาย 5+2 คลังสะสม 3 หมวด และบ้านครอบครัว 4 คนแล้ว',
+            }
+          : {
+              title:
+                cur.language === 'en'
+                  ? 'Full Demo Mode Active (30 Days)'
+                  : 'เปิดโหมดจำลองเต็มรูปแบบแล้ว (30 วัน)',
+              detail:
+                cur.language === 'en'
+                  ? 'All 23 cats, decor, badges & 30-day history loaded. Cloud Sync is safely paused.'
+                  : 'ปลดล็อกน้องแมวครบ 23 ตัว ของแต่ง และประวัติ 30 วันครบแล้ว (ระงับซิงก์ Cloud ชั่วคราว)',
+            };
+      showActionToast(toastCopy.title, toastCopy.detail);
+    },
+    [restoreState, showActionToast]
+  );
 
   const handleExitDemoMode = useCallback(() => {
     const cur = latestStateRef.current;
@@ -1658,15 +1713,21 @@ export default function App() {
     isDemoModeRef.current = false;
     setIsDemoMode(false);
     setDemoModeStored(false);
+    setDemoProfileStored(null);
+    // Restore user's real Pro/Free entitlement immediately
+    setIsPro(readIsProStored());
     skipNextAutoPushRef.current = true;
     if (realState) {
-      restoreState({
-        ...realState,
-        language: cur.language,
-        fontSize: cur.fontSize,
-        theme: cur.theme,
-        accentTheme: cur.accentTheme,
-      });
+      restoreState(
+        {
+          ...realState,
+          language: cur.language,
+          fontSize: cur.fontSize,
+          theme: cur.theme,
+          accentTheme: cur.accentTheme,
+        },
+        { replaceMode: true }
+      );
     } else {
       resetAllData();
     }
@@ -1675,8 +1736,8 @@ export default function App() {
         ? 'Exited Demo Mode — Real Data Restored'
         : 'ปิดโหมดจำลองและกลับสู่ข้อมูลจริงแล้ว',
       cur.language === 'en'
-        ? 'Your original journal and Cloud Sync are back to normal.'
-        : 'กู้คืนข้อมูลจริงของคุณกลับมาเรียบร้อยแล้ว และระบบซิงก์กลับมาทำงานตามปกติ'
+        ? 'Your original journal, Family Space and Cloud Sync are back to normal.'
+        : 'กู้คืนข้อมูลจริง บ้านครอบครัว และระบบซิงก์กลับมาทำงานตามปกติแล้ว'
     );
   }, [resetAllData, restoreState, showActionToast]);
 
@@ -1686,9 +1747,14 @@ export default function App() {
         suppressFishToastUntilRef.current = Date.now() + 1800;
         skipNextAutoPushRef.current = true;
         clearDemoStorageCache();
-        const rebuiltDemo = buildDemoAppState(latestStateRef.current, lang);
+        const rebuiltDemo = buildDemoAppState(
+          latestStateRef.current,
+          lang,
+          demoProfileRef.current,
+          effectiveFamilyUidRef.current
+        );
         saveDemoStateToStorage(rebuiltDemo);
-        restoreState(rebuiltDemo);
+        restoreState(rebuiltDemo, { replaceMode: true });
         return;
       }
       setLanguage(lang);
@@ -1841,12 +1907,15 @@ export default function App() {
   // FAMILY & COUPLE CO-OP SPACE (LIVE FIRESTORE + LOCAL HOUSEHOLD MODE)
   // =========================================================================
 
-  const activeFamilyRoom: FamilyRoom | null = cloudUser
+  // In Demo Mode, strictly use the local-only simulated Family Room and NEVER touch Firestore
+  const activeFamilyRoom: FamilyRoom | null = isDemoMode
+    ? state.localFamilyRoom || null
+    : cloudUser
     ? cloudFamilyRoom || state.localFamilyRoom || null
     : state.localFamilyRoom || null;
   activeFamilyRoomRef.current = activeFamilyRoom;
   cloudFamilyRoomRef.current = cloudFamilyRoom;
-  const isFamilyCloudMode = Boolean(cloudUser && cloudFamilyRoom);
+  const isFamilyCloudMode = Boolean(!isDemoMode && cloudUser && cloudFamilyRoom);
   isFamilyCloudModeRef.current = isFamilyCloudMode;
   const guestFamilyUid = useMemo(
     () => state.guestUserId || getOrCreateGuestUserId(),
@@ -2240,8 +2309,8 @@ export default function App() {
             ? `Created "${localCreated.roomName}"`
             : `สร้างบ้าน "${localCreated.roomName}" เรียบร้อยแล้ว`,
           state.language === 'en'
-            ? `Invite code: ${localCreated.inviteCode} · Ready with demo partner`
-            : `รหัสเชิญ: ${localCreated.inviteCode} · พร้อมสมาชิกจำลองให้ทดลองทันที`
+            ? `Invite code: ${localCreated.inviteCode} · Ready to add goals or invite members`
+            : `รหัสเชิญ: ${localCreated.inviteCode} · พร้อมเริ่มเพิ่มเป้าหมายหรือเชิญสมาชิกเข้าบ้าน`
         );
       }
     },
@@ -4702,6 +4771,10 @@ export default function App() {
       const requestPermissions = Boolean(options?.requestPermissions);
       const silent = Boolean(options?.silent);
       if (!isPro) {
+        if (!silent) {
+          setProPaywallReason('sync');
+          setProPaywallOpen(true);
+        }
         return null;
       }
       if (nativeHealthSyncBusyRef.current) return null;
@@ -5477,7 +5550,8 @@ export default function App() {
           sleepMinutes: getEffectiveDailyHealthMetrics(
             currentDayKey,
             state.dailyLogs,
-            state.healthData
+            state.healthData,
+            state.goals
           ).sleepMinutes,
         }).tone;
         const baseMsg = getGentleReminderMessage(
@@ -6166,8 +6240,8 @@ export default function App() {
         </div>
       </header>
 
-      {/* Subtle Demo Preview Mode Banner (only shown in Developer Mode while Demo Data Mode is active) */}
-      {devModeUnlocked && isDemoMode && (
+      {/* Subtle Demo Preview Mode Banner (hidden when Clean Screenshot Mode is enabled) */}
+      {devModeUnlocked && isDemoMode && !hideDemoBanner && (
         <div
           role="status"
           className="w-full bg-amber-50 dark:bg-[#241E12] border-b border-amber-400/40 dark:border-amber-500/30"
@@ -6176,9 +6250,17 @@ export default function App() {
             <div className="flex items-center gap-2 min-w-0 text-amber-900 dark:text-amber-200 font-medium">
               <span aria-hidden="true">🧪</span>
               <span className="leading-snug">
-                {isEn
-                  ? 'Demo Preview Mode (30 Days · All Unlocked) — Cloud Sync paused to protect your real data'
-                  : 'กำลังอยู่ในโหมดจำลองข้อมูลเต็มรูปแบบ (30 วัน) — ระงับการซิงก์ Cloud ชั่วคราวเพื่อปกป้องข้อมูลจริง'}
+                {demoProfile === 'free_7d'
+                  ? isEn
+                    ? 'Demo Free Mode (7 Days · 3 Cats · Local Family) — Cloud Sync paused'
+                    : 'โหมดจำลอง Demo Free (7 วัน · แมว 3 ตัว · ครอบครัวจำลอง) — ระงับซิงก์ Cloud ชั่วคราว'
+                  : demoProfile === 'pro_14d'
+                  ? isEn
+                    ? 'Demo Pro Mode (14 Days · 5 Cats · Local Family) — Cloud Sync paused'
+                    : 'โหมดจำลอง Demo Pro (14 วัน · แมว 5 ตัว · ครอบครัวจำลอง) — ระงับซิงก์ Cloud ชั่วคราว'
+                  : isEn
+                  ? 'Demo Preview Mode (30 Days · All 23 Cats) — Cloud Sync paused to protect your real data'
+                  : 'กำลังอยู่ในโหมดจำลองข้อมูลเต็มรูปแบบ (30 วัน · แมวครบ 23 ตัว) — ระงับซิงก์ Cloud ชั่วคราว'}
               </span>
             </div>
             <button
@@ -7627,11 +7709,20 @@ export default function App() {
         }}
       />
 
-      {/* Warm 4-Step Daily Sister Onboarding (Rhythm -> Focus Dimensions -> Easy Goals -> Summary & First Cat Reveal) */}
+      {/* Warm 13-Slide Minimalist Daily Sister Onboarding (Swipeable, No-Scroll, Live App Settings) */}
       <FirstTimeOnboardingModal
         isOpen={onboardingModalOpen && !initialFontModalOpen}
         language={state.language}
         fontSize={state.fontSize || 'normal'}
+        themeMode={state.theme}
+        accentTheme={state.accentTheme}
+        customDayStart={state.customDayStart}
+        periodEnabled={state.periodSettings?.enabled !== false}
+        healthTrackingInitial={
+          state.onboardingProfile?.healthTrackingMode ||
+          (state.trackSleepEnabled === false && state.trackStepsEnabled === false ? 'none' : 'manual')
+        }
+        notificationsEnabled={state.notificationsEnabled !== false}
         initialStage={onboardingStartStage}
         sessionMode={onboardingSessionMode}
         hasExistingGoals={state.goals.length > 0}
@@ -7643,7 +7734,27 @@ export default function App() {
         isPro={isPro}
         onSignInCloud={() => handleSignInCloud({ fromOnboarding: true })}
         onSelectLanguage={handleChooseInitialLanguage}
+        onSetTheme={setTheme}
+        onSetAccentTheme={setAccentTheme}
         onUpdateUserName={updateUserName}
+        onUpdatePeriodSettings={updatePeriodSettings}
+        onUpdateCustomDayStart={updateCustomDayStart}
+        onConfigureHealthTracking={(mode) => {
+          const effectiveMode = !isPro && mode === 'wearable' ? 'manual' : mode;
+          if (effectiveMode === 'none') {
+            setTrackSleepEnabled(false);
+            setTrackStepsEnabled(false);
+            setDashboardWidgetVisible('healthConnect', false);
+          } else {
+            setTrackSleepEnabled(true);
+            setTrackStepsEnabled(true);
+            setDashboardWidgetVisible('healthConnect', true);
+            if (!isPro) {
+              setHealthConnectSettings({ nativeAutoSyncEnabled: false });
+            }
+          }
+        }}
+        onSetNotificationsEnabled={setNotificationsEnabled}
         onSaveOnboardingProfile={(profile) => {
           if (onboardingSessionMode === 'replay' && state.goals.length > 0) {
             return;
@@ -8472,6 +8583,9 @@ export default function App() {
         onSyncCloudNow={() => handleSyncCloudNow(false)}
         onPullCloudNow={() => handlePullCloudNow()}
         isDemoMode={isDemoMode}
+        demoProfile={demoProfile}
+        hideDemoBanner={hideDemoBanner}
+        onToggleHideDemoBanner={handleToggleHideDemoBanner}
         onEnterDemoMode={handleEnterDemoMode}
         onExitDemoMode={handleExitDemoMode}
         onRestoreState={restoreState}
@@ -9084,6 +9198,7 @@ export default function App() {
         language={state.language}
         dailyLogs={state.dailyLogs}
         healthData={state.healthData}
+        goals={state.goals}
         onSave={(dk, patch) => updateDailyLog(dk, patch)}
         onActionToast={showActionToast}
         onClose={() => setManualHealthEntryDate(null)}

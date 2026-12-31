@@ -2,6 +2,9 @@ import type {
   AverageSleepBand,
   LifeDimension,
   MorningRhythm,
+  OnboardingBedtimeSlot,
+  OnboardingGender,
+  OnboardingHealthTrackingMode,
   OnboardingLifestyleProfile,
   OnboardingStartPace,
   OnboardingSupportArea,
@@ -10,6 +13,9 @@ import type {
 export type {
   AverageSleepBand,
   MorningRhythm,
+  OnboardingBedtimeSlot,
+  OnboardingGender,
+  OnboardingHealthTrackingMode,
   OnboardingLifestyleProfile,
   OnboardingStartPace,
   OnboardingSupportArea,
@@ -26,6 +32,14 @@ const VALID_SUPPORT_AREAS = new Set<OnboardingSupportArea>([
 const VALID_START_PACES = new Set<OnboardingStartPace>(['gentle', 'steady']);
 const VALID_RHYTHMS = new Set<MorningRhythm>(['early_bird', 'gentle_coffee', 'relaxed']);
 const VALID_SLEEP_BANDS = new Set<AverageSleepBand>(['under_6', '6_to_8', 'over_8']);
+const VALID_GENDERS = new Set<OnboardingGender>(['female', 'male', 'unspecified']);
+const VALID_BEDTIMES = new Set<OnboardingBedtimeSlot>([
+  'before_midnight',
+  'late_00_02',
+  'late_02_04',
+  'flexible',
+]);
+const VALID_HEALTH_MODES = new Set<OnboardingHealthTrackingMode>(['none', 'manual', 'wearable']);
 const VALID_DIMENSIONS = new Set<LifeDimension>([
   'work',
   'finance',
@@ -127,6 +141,18 @@ export function normalizeOnboardingLifestyleProfile(
     }
   }
 
+  if (profile.gender && VALID_GENDERS.has(profile.gender)) {
+    normalized.gender = profile.gender;
+  }
+
+  if (profile.bedtimeSlot && VALID_BEDTIMES.has(profile.bedtimeSlot)) {
+    normalized.bedtimeSlot = profile.bedtimeSlot;
+  }
+
+  if (profile.healthTrackingMode && VALID_HEALTH_MODES.has(profile.healthTrackingMode)) {
+    normalized.healthTrackingMode = profile.healthTrackingMode;
+  }
+
   if (typeof profile.updatedAt === 'string') {
     normalized.updatedAt = profile.updatedAt;
   }
@@ -136,7 +162,10 @@ export function normalizeOnboardingLifestyleProfile(
     !normalized.startPace &&
     !normalized.morningRhythm &&
     !normalized.sleepBand &&
-    !normalized.focusDimensions?.length
+    !normalized.focusDimensions?.length &&
+    !normalized.gender &&
+    !normalized.bedtimeSlot &&
+    !normalized.healthTrackingMode
   ) {
     return null;
   }

@@ -132,87 +132,185 @@ const WEEKDAY_SHORT_TH = ['อา', 'จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส']
 const WEEKDAY_SHORT_EN = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 const FOCUS_GOAL_INCLUDE_KEYWORDS = [
-  'นาที',
-  'ชม.',
-  'ชั่วโมง',
-  'อ่าน',
+  'โฟกัส',
   'ทำสมาธิ',
   'สมาธิ',
   'พักใจ',
-  'ยืดเหยียด',
-  'ออกกำลัง',
-  'โยคะ',
-  'วิ่ง',
-  'เดิน',
-  'โฟกัส',
+  'จับเวลา',
+  'โพโมโดโร',
+  'พอนโดโร',
+  'อ่าน',
   'เรียน',
+  'ทบทวน',
   'ฝึก',
   'เขียน',
   'วาด',
   'ทำงาน',
   'เคลียร์งาน',
-  'ทบทวน',
-  'จัดบ้าน',
+  'โปรเจกต์',
+  'โค้ด',
+  'ภาษา',
   'ซ้อม',
   'ฟังพอดแคสต์',
+  'focus',
+  'pomodoro',
+  'deep work',
+  'timer',
+  'meditat',
+  'mindful',
+  'study',
+  'learn',
+  'read',
+  'write',
+  'writing',
+  'code',
+  'coding',
+  'work',
+  'project',
+  'practice',
+  'review',
+  'language',
+  'draw',
+  'podcast',
+];
+
+const FOCUS_TIME_UNIT_KEYWORDS = [
+  'นาที',
+  'ชม.',
+  'ชั่วโมง',
   'min',
   'minute',
   'hour',
   'hr',
-  'read',
-  'meditat',
-  'mindful',
-  'relax',
-  'stretch',
-  'workout',
-  'exercise',
-  'yoga',
-  'focus',
-  'study',
-  'write',
-  'practice',
-  'deep work',
 ];
 
+const NON_FOCUS_UNIT_REGEX =
+  /(ก้าว|\bsteps?\b|แก้ว|ลิตร|\bml\b|\bliter\b|\blitre\b|บาท|\bthb\b|\busd\b|กิโล|\bkg\b|เม็ด|แคปซูล)/i;
+
 const NON_FOCUS_GOAL_EXCLUDE_KEYWORDS = [
+  // Steps & general exercise / physical movement
+  'ก้าว',
+  'เดิน',
+  'วิ่ง',
+  'ขยับร่างกาย',
+  'ออกกำลัง',
+  'ฟิตเนส',
+  'คาร์ดิโอ',
+  'เวท',
+  'ว่ายน้ำ',
+  'ปั่นจักรยาน',
+  'โยคะ',
+  'ยืดเหยียด',
+  'step',
+  'steps',
+  'walk',
+  'run',
+  'jog',
+  'workout',
+  'exercise',
+  'fitness',
+  'cardio',
+  'gym',
+  'swim',
+  'cycl',
+  'yoga',
+  'stretch',
+  // Water / meals / health vitals
   'ดื่มน้ำ',
   'กินน้ำ',
   'กินข้าว',
   'ทานข้าว',
-  'อาหารเช้า',
-  'นอนหลับ',
-  'เข้านอน',
-  'ตื่นนอน',
-  'รายรับ',
-  'รายจ่าย',
-  'จดบัญชี',
-  'ออมเงิน',
-  'เก็บเงิน',
+  'อาหาร',
   'กินยา',
   'วิตามิน',
   'ชั่งน้ำหนัก',
+  'น้ำหนัก',
+  'ลดน้ำหนัก',
+  'ความดัน',
   'drink water',
   'water',
+  'meal',
+  'diet',
+  'vitamin',
+  'medicin',
+  'weight',
+  // Sleep
+  'นอนหลับ',
+  'เข้านอน',
+  'ตื่นนอน',
+  'การนอน',
+  'นอนให้ครบ',
   'sleep',
   'bedtime',
+  'nap',
+  // Finance
+  'รายรับ',
+  'รายจ่าย',
+  'จดบัญชี',
+  'ทำบัญชี',
+  'ออมเงิน',
+  'เก็บเงิน',
+  'ลงทุน',
+  'ค่าใช้จ่าย',
+  'งบประมาณ',
   'expense',
+  'income',
   'budget',
   'save money',
-  'meal',
+  'saving',
+  'invest',
 ];
 
 export function isFocusRelevantGoal(goal: Goal): boolean {
-  const combined = `${goal.title || ''} ${goal.actionPlanTitle || ''} ${goal.unit || ''}`.toLowerCase();
-  const hasExplicitFocusKeyword = FOCUS_GOAL_INCLUDE_KEYWORDS.some((kw) =>
-    combined.includes(kw.toLowerCase())
-  );
+  const titleAndPlan = `${goal.title || ''} ${goal.actionPlanTitle || ''}`.toLowerCase();
+  const unitText = (goal.unit || '').trim().toLowerCase();
+  const combined = `${titleAndPlan} ${unitText}`;
+
+  // Hard exclude non-focus quantitative units (steps, glasses, money, weight, pills)
+  if (NON_FOCUS_UNIT_REGEX.test(unitText) || NON_FOCUS_UNIT_REGEX.test(titleAndPlan)) {
+    return false;
+  }
+
+  const hasExplicitFocusWord =
+    titleAndPlan.includes('โฟกัส') ||
+    titleAndPlan.includes('สมาธิ') ||
+    titleAndPlan.includes('focus') ||
+    titleAndPlan.includes('pomodoro') ||
+    titleAndPlan.includes('deep work');
+
+  // Exclude finance goals unless explicitly marked as focus
+  if (goal.dimension === 'finance' && !hasExplicitFocusWord) {
+    return false;
+  }
+
+  // Exclude steps, general exercise, water, sleep, meals, and finance habits
   const hasExcludedHabit = NON_FOCUS_GOAL_EXCLUDE_KEYWORDS.some((kw) =>
     combined.includes(kw.toLowerCase())
   );
-  if (hasExcludedHabit && !combined.includes('โฟกัส') && !combined.includes('focus')) {
+  if (hasExcludedHabit && !hasExplicitFocusWord) {
     return false;
   }
-  return hasExplicitFocusKeyword;
+
+  // Match explicit focus/study/learning/work/mindfulness keywords
+  const hasExplicitFocusKeyword = FOCUS_GOAL_INCLUDE_KEYWORDS.some((kw) =>
+    titleAndPlan.includes(kw.toLowerCase())
+  );
+  if (hasExplicitFocusKeyword) {
+    return true;
+  }
+
+  // Allow time-based goals ONLY in cognitive/focus dimensions (never physical or finance)
+  const isTimeBasedGoal = FOCUS_TIME_UNIT_KEYWORDS.some((kw) =>
+    combined.includes(kw.toLowerCase())
+  );
+  if (
+    isTimeBasedGoal &&
+    (goal.dimension === 'work' || goal.dimension === 'growth' || goal.dimension === 'mental')
+  ) {
+    return true;
+  }
+
+  return false;
 }
 
 export function extractFocusMinutesFromGoal(goal: Goal): number | null {
@@ -1538,29 +1636,53 @@ export const FocusTimerView: React.FC<FocusTimerViewProps> = ({
       ? 'Focus'
       : 'โฟกัส');
 
-  const renderModals = () => (
+  const renderModals = () => {
+    const hasActiveCompanion = Boolean(isPro && companionCat);
+    return (
     <>
-      {/* GENTLE EARLY-WAKE CONFIRMATION MODAL */}
+      {/* GENTLE EARLY-EXIT / EARLY-WAKE CONFIRMATION MODAL */}
       {(earlyWakeConfirmOpen || exitWhileRunningConfirm) && (
         <div
           className="fixed inset-0 z-[60] bg-black/55 backdrop-blur-xs flex items-center justify-center p-4"
           role="dialog"
           aria-modal="true"
-          aria-label={isEn ? 'Wake sleeping cat?' : 'จะปลุกน้องแมวเลยไหม?'}
+          aria-label={
+            hasActiveCompanion
+              ? isEn
+                ? 'Wake sleeping cat?'
+                : 'จะปลุกน้องแมวเลยไหม?'
+              : isEn
+              ? 'End focus session?'
+              : 'จะจบเซสชันโฟกัสเลยไหม?'
+          }
         >
           <div className="w-full max-w-sm rounded-3xl bg-white dark:bg-[#181E1B] border border-black/10 dark:border-white/12 p-6 text-center space-y-4 shadow-2xl">
             <div className="w-12 h-12 rounded-2xl bg-amber-500/12 dark:bg-amber-400/15 text-amber-700 dark:text-amber-200 mx-auto flex items-center justify-center">
-              <Moon className="w-6 h-6" />
+              {hasActiveCompanion ? (
+                <Moon className="w-6 h-6" />
+              ) : (
+                <Clock className="w-6 h-6" />
+              )}
             </div>
 
             <div className="space-y-1.5">
               <h3 className="text-[18px] font-bold text-[#1A2620] dark:text-[#F0F4F1]">
-                {isEn ? `Wake ${companionName} up now?` : `จะปลุก${companionName}ตอนนี้เลยเหรอ?`}
+                {hasActiveCompanion
+                  ? isEn
+                    ? `Wake ${companionName} up now?`
+                    : `จะปลุก${companionName}ตอนนี้เลยเหรอ?`
+                  : isEn
+                  ? 'End focus session now?'
+                  : 'จะจบเซสชันโฟกัสตอนนี้เลยเหรอ?'}
               </h3>
               <p className="text-[14px] leading-relaxed text-[#4B5A52] dark:text-[#B5C4BB]">
-                {isEn
-                  ? `If you stay for ${minutesLeftToFullSleep} more min, ${companionName} will get a full nap and earn bonus fish treats.`
-                  : `ถ้าอยู่เป็นเพื่อนอีก ${minutesLeftToFullSleep} นาที น้องจะหลับเต็มตื่นเลยนะ (ถ้าปลุกตอนนี้จะไม่ได้รับปลาโบนัส แต่ยังเก็บเวลาที่โฟกัสจริงไว้ให้)`}
+                {hasActiveCompanion
+                  ? isEn
+                    ? `If you stay for ${minutesLeftToFullSleep} more min, ${companionName} will get a full nap and earn bonus fish treats.`
+                    : `ถ้าอยู่เป็นเพื่อนอีก ${minutesLeftToFullSleep} นาที น้องจะหลับเต็มตื่นเลยนะ (ถ้าปลุกตอนนี้จะไม่ได้รับปลาโบนัส แต่ยังเก็บเวลาที่โฟกัสจริงไว้ให้)`
+                  : isEn
+                  ? `Focus for ${minutesLeftToFullSleep} more min to complete your planned session (your elapsed focus time will still be saved if you leave now).`
+                  : `ถ้าโฟกัสต่ออีก ${minutesLeftToFullSleep} นาที จะครบตามเวลาที่ตั้งไว้ (หากออกตอนนี้จะยังเก็บเวลาที่โฟกัสจริงไว้ให้)`}
               </p>
             </div>
 
@@ -1573,7 +1695,13 @@ export const FocusTimerView: React.FC<FocusTimerViewProps> = ({
                 }}
                 className="min-h-[46px] px-4 rounded-2xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-[14px] font-bold transition-colors"
               >
-                {isEn ? 'Stay together' : 'อยู่เป็นเพื่อนต่อ'}
+                {hasActiveCompanion
+                  ? isEn
+                    ? 'Stay together'
+                    : 'อยู่เป็นเพื่อนต่อ'
+                  : isEn
+                  ? 'Keep focusing'
+                  : 'โฟกัสต่อ'}
               </button>
               <button
                 type="button"
@@ -1584,13 +1712,17 @@ export const FocusTimerView: React.FC<FocusTimerViewProps> = ({
                 }
                 className="min-h-[46px] px-4 rounded-2xl bg-[#FAF8F4] dark:bg-[#222B26] border border-black/10 dark:border-white/14 text-[#4B5A52] dark:text-[#D5E1DA] text-[14px] font-semibold hover:border-black/25 transition-colors"
               >
-                {exitWhileRunningConfirm
-                  ? isEn
-                    ? 'Wake & Leave'
-                    : 'ปลุกแล้วออก'
+                {hasActiveCompanion
+                  ? exitWhileRunningConfirm
+                    ? isEn
+                      ? 'Wake & Leave'
+                      : 'ปลุกแล้วออก'
+                    : isEn
+                    ? 'Wake up'
+                    : 'ปลุกน้องเลย'
                   : isEn
-                  ? 'Wake up'
-                  : 'ปลุกน้องเลย'}
+                  ? 'Leave now'
+                  : 'ออกเลย'}
               </button>
             </div>
           </div>
@@ -1803,7 +1935,8 @@ export const FocusTimerView: React.FC<FocusTimerViewProps> = ({
         </div>
       )}
     </>
-  );
+    );
+  };
 
   /* =========================================================================
      ACTIVE FOCUS SCREEN (isRunning || isPaused — 100% NO SCROLL)
@@ -2654,47 +2787,53 @@ export const FocusTimerView: React.FC<FocusTimerViewProps> = ({
               })}
             </div>
 
-            {/* 2. Linked Focus Goal / To-Do Selector */}
-            <div className="rounded-3xl bg-white dark:bg-[#181E1B] border border-black/8 dark:border-white/10 px-4 py-3.5 shadow-2xs">
-              <label className="block space-y-2">
-                <span className="flex items-center gap-1.5 text-[13px] font-bold text-[#1A2620] dark:text-[#EDF2EE]">
-                  <Link2 className="w-4 h-4 text-[#2F6B4F] dark:text-emerald-200 shrink-0" />
-                  <span>
-                    {isEn
-                      ? 'Link Focus Goal or To-Do (Optional)'
-                      : 'ผูกเป้าหมายโฟกัส / To-Do (ไม่บังคับ)'}
+            {/* 2. Linked Focus Goal / To-Do Selector (hidden when no focus goals or open To-Dos exist) */}
+            {(focusRelevantGoals.length > 0 || openTodos.length > 0) && (
+              <div className="rounded-3xl bg-white dark:bg-[#181E1B] border border-black/8 dark:border-white/10 px-4 py-3.5 shadow-2xs">
+                <label className="block space-y-2">
+                  <span className="flex items-center gap-1.5 text-[13px] font-bold text-[#1A2620] dark:text-[#EDF2EE]">
+                    <Link2 className="w-4 h-4 text-[#2F6B4F] dark:text-emerald-200 shrink-0" />
+                    <span>
+                      {focusRelevantGoals.length > 0
+                        ? isEn
+                          ? 'Link Focus Goal or To-Do (Optional)'
+                          : 'ผูกเป้าหมายโฟกัส / To-Do (ไม่บังคับ)'
+                        : isEn
+                        ? "Link Today's To-Do (Optional)"
+                        : 'ผูก To-Do ที่ยังไม่เสร็จ (ไม่บังคับ)'}
+                    </span>
                   </span>
-                </span>
-                <select
-                  value={linkValue}
-                  onChange={(e) => handleLinkChange(e.target.value)}
-                  className="w-full min-h-[44px] px-3.5 rounded-2xl bg-[#FAF8F4] dark:bg-[#121614] border border-black/12 dark:border-white/14 text-[14px] font-semibold text-[#1A2620] dark:text-[#EDF2EE] focus:outline-none focus:border-[#2F6B4F] dark:focus:border-emerald-400"
-                >
-                  <option value="">
-                    {isEn ? 'Free focus (no link)' : 'ไม่ผูกเป้าหมาย (โฟกัสอิสระ)'}
-                  </option>
-                  {focusRelevantGoals.length > 0 && (
-                    <optgroup label={isEn ? 'Focus-Ready Goals' : 'เป้าหมายสายโฟกัส'}>
-                      {focusRelevantGoals.map((g) => (
-                        <option key={g.id} value={`goal:${g.id}`}>
-                          {g.icon ? `${g.icon} ` : ''}
-                          {g.title}
-                        </option>
-                      ))}
-                    </optgroup>
-                  )}
-                  {openTodos.length > 0 && (
-                    <optgroup label={isEn ? "Today's To-Do" : 'To-Do ที่ยังไม่เสร็จ'}>
-                      {openTodos.map((t) => (
-                        <option key={t.id} value={`todo:${t.id}`}>
-                          ✓ {t.title}
-                        </option>
-                      ))}
-                    </optgroup>
-                  )}
-                </select>
-              </label>
-            </div>
+                  <select
+                    value={linkValue}
+                    onChange={(e) => handleLinkChange(e.target.value)}
+                    className="w-full min-h-[44px] px-3.5 rounded-2xl bg-[#FAF8F4] dark:bg-[#121614] border border-black/12 dark:border-white/14 text-[14px] font-semibold text-[#1A2620] dark:text-[#EDF2EE] focus:outline-none focus:border-[#2F6B4F] dark:focus:border-emerald-400"
+                  >
+                    <option value="">
+                      {isEn ? 'Free focus (no link)' : 'ไม่ผูกเป้าหมาย (โฟกัสอิสระ)'}
+                    </option>
+                    {focusRelevantGoals.length > 0 && (
+                      <optgroup label={isEn ? 'Focus-Ready Goals' : 'เป้าหมายสายโฟกัส'}>
+                        {focusRelevantGoals.map((g) => (
+                          <option key={g.id} value={`goal:${g.id}`}>
+                            {g.icon ? `${g.icon} ` : ''}
+                            {g.title}
+                          </option>
+                        ))}
+                      </optgroup>
+                    )}
+                    {openTodos.length > 0 && (
+                      <optgroup label={isEn ? "Today's To-Do" : 'To-Do ที่ยังไม่เสร็จ'}>
+                        {openTodos.map((t) => (
+                          <option key={t.id} value={`todo:${t.id}`}>
+                            ✓ {t.title}
+                          </option>
+                        ))}
+                      </optgroup>
+                    )}
+                  </select>
+                </label>
+              </div>
+            )}
           </div>
 
           {/* 3. Middle Section: Native-Feel Vertical Scroll Wheel Picker */}

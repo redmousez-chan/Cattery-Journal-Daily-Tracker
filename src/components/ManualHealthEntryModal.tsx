@@ -3,6 +3,7 @@ import { Activity, Check, Footprints, Moon, PencilLine, RefreshCw, X } from 'luc
 import type {
   AppLanguage,
   DailyTrackerLog,
+  Goal,
   HealthConnectData,
   HealthDataOrigin,
 } from '../types/journal';
@@ -18,6 +19,7 @@ interface ManualHealthEntryModalProps {
   language?: AppLanguage;
   dailyLogs: Record<string, DailyTrackerLog>;
   healthData?: HealthConnectData;
+  goals?: Goal[];
   onSave: (
     dateKey: string,
     patch: Partial<Omit<DailyTrackerLog, 'date' | 'goalProgress'>>
@@ -56,6 +58,7 @@ export const ManualHealthEntryModal: React.FC<ManualHealthEntryModalProps> = ({
   language = 'th',
   dailyLogs,
   healthData,
+  goals,
   onSave,
   onActionToast,
   onClose,
@@ -64,8 +67,8 @@ export const ManualHealthEntryModal: React.FC<ManualHealthEntryModalProps> = ({
   const locale = isEn ? 'en-US' : 'th-TH';
 
   const effective = useMemo(
-    () => getEffectiveDailyHealthMetrics(dateKey, dailyLogs, healthData),
-    [dateKey, dailyLogs, healthData]
+    () => getEffectiveDailyHealthMetrics(dateKey, dailyLogs, healthData, goals),
+    [dateKey, dailyLogs, healthData, goals]
   );
 
   const [sleepHrs, setSleepHrs] = useState('');

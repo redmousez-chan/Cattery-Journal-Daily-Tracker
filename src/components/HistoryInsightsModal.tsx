@@ -89,6 +89,7 @@ import {
   isDemoHealthSourceLabel,
   summarizeTransactions,
 } from '../utils/journalMetrics';
+import { isDemoModeStored } from '../data/demoSeedData';
 
 type MealPeriod = NonNullable<BuJoEntry['mealPeriod']>;
 
@@ -1203,12 +1204,14 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
       const parsed = parseBloodPressureString(rawBp);
       const pulse = hdRec?.heartRateBpm || dLog?.googleFitHeartRateBpm;
       if (parsed) {
-        const key = `${dk}:${parsed.systolic}/${parsed.diastolic}`;
-        seenDaySource.add(key);
         const isDemoBp =
           hdRec?.sourceOrigin === 'demo' ||
+          dLog?.healthDataSource === 'demo' ||
           isDemoHealthSourceLabel(hdRec?.source) ||
           isDemoHealthSourceLabel(state.healthData?.primarySource);
+        if (isDemoBp && !isDemoModeStored()) return;
+        const key = `${dk}:${parsed.systolic}/${parsed.diastolic}`;
+        seenDaySource.add(key);
         list.push({
           id: `health-${dk}`,
           date: dk,
@@ -1321,7 +1324,12 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
 
   const activityDays = useMemo(() => {
     return dateKeys.map((dk) => {
-      const metrics = getEffectiveDailyHealthMetrics(dk, state.dailyLogs, state.healthData);
+      const metrics = getEffectiveDailyHealthMetrics(
+        dk,
+        state.dailyLogs,
+        state.healthData,
+        state.goals
+      );
       const steps = metrics.stepsOrZero;
       const workoutMinutes = metrics.workoutMinutesOrZero;
       return {
@@ -1333,7 +1341,7 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
         metWorkout: workoutMinutes >= workoutTarget && workoutMinutes > 0,
       };
     });
-  }, [dateKeys, state.healthData, state.dailyLogs, isEn, stepsTarget, workoutTarget]);
+  }, [dateKeys, state.healthData, state.dailyLogs, state.goals, isEn, stepsTarget, workoutTarget]);
 
   const activityStats = useMemo(() => {
     const stepsLogged = activityDays.filter((d) => d.steps > 0);
@@ -1362,7 +1370,12 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
   const sleepDays = useMemo(() => {
     const targetMinutes = Math.round(sleepTarget * 60);
     return dateKeys.map((dk) => {
-      const metrics = getEffectiveDailyHealthMetrics(dk, state.dailyLogs, state.healthData);
+      const metrics = getEffectiveDailyHealthMetrics(
+        dk,
+        state.dailyLogs,
+        state.healthData,
+        state.goals
+      );
       const sleepMinutes = metrics.sleepMinutesOrZero;
       const sleepHours = metrics.sleepHoursOrZero;
       return {
@@ -1373,7 +1386,7 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
         metTarget: sleepMinutes >= targetMinutes && sleepMinutes > 0,
       };
     });
-  }, [dateKeys, state.healthData, state.dailyLogs, isEn, sleepTarget]);
+  }, [dateKeys, state.healthData, state.dailyLogs, state.goals, isEn, sleepTarget]);
 
   const sleepStats = useMemo(() => {
     const logged = sleepDays.filter((d) => d.sleepMinutes > 0);
@@ -1405,7 +1418,12 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
     return [...dateKeys]
       .reverse()
       .map((dk) => {
-        const metrics = getEffectiveDailyHealthMetrics(dk, state.dailyLogs, state.healthData);
+        const metrics = getEffectiveDailyHealthMetrics(
+          dk,
+          state.dailyLogs,
+          state.healthData,
+          state.goals
+        );
         const steps = metrics.stepsOrZero;
         const sleepMinutes = metrics.sleepMinutesOrZero;
         const workoutMinutes = metrics.workoutMinutesOrZero;
@@ -1424,7 +1442,7 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
         };
       })
       .filter((x): x is NonNullable<typeof x> => x !== null);
-  }, [dateKeys, state.healthData, state.dailyLogs, isEn, savedHealthDiaryDates]);
+  }, [dateKeys, state.healthData, state.dailyLogs, state.goals, isEn, savedHealthDiaryDates]);
 
   const financeData = useMemo(() => {
     const inRange = state.transactions.filter(
@@ -1601,7 +1619,12 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
         ],
         ...dateKeys.map((dk) => {
           const log = state.dailyLogs[dk];
-          const health = getEffectiveDailyHealthMetrics(dk, state.dailyLogs, state.healthData);
+          const health = getEffectiveDailyHealthMetrics(
+            dk,
+            state.dailyLogs,
+            state.healthData,
+            state.goals
+          );
           const entryCount = (state.bujoEntries || []).filter((e) => e.date === dk).length;
           const fin = txByDate.get(dk);
           return [
@@ -1701,7 +1724,12 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
           .slice(-60)
           .map((dk) => {
             const log = state.dailyLogs[dk];
-            const health = getEffectiveDailyHealthMetrics(dk, state.dailyLogs, state.healthData);
+            const health = getEffectiveDailyHealthMetrics(
+              dk,
+              state.dailyLogs,
+              state.healthData,
+              state.goals
+            );
             const cnt = (state.bujoEntries || []).filter((e) => e.date === dk).length;
             const sleepCell =
               health.sleepMinutes !== null

@@ -18,6 +18,7 @@ import {
   buildPrintableHtmlReport,
 } from '../utils/reportExport';
 import { formatMoodDisplay } from '../data/moodConfig';
+import type { DemoProfileId } from '../data/demoSeedData';
 import type { AppThemePreset } from '../utils/themePreset';
 import {
   ArrowDown,
@@ -368,7 +369,10 @@ interface PrivacySettingsModalProps {
   onSyncCloudNow?: () => Promise<void>;
   onPullCloudNow?: () => Promise<void>;
   isDemoMode?: boolean;
-  onEnterDemoMode?: () => void;
+  demoProfile?: DemoProfileId;
+  hideDemoBanner?: boolean;
+  onToggleHideDemoBanner?: (hidden: boolean) => void;
+  onEnterDemoMode?: (profile?: DemoProfileId) => void;
   onExitDemoMode?: () => void;
   onRestoreState: (
     next: AppState,
@@ -519,6 +523,9 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
   onSyncCloudNow,
   onPullCloudNow,
   isDemoMode = false,
+  demoProfile = 'full_30d',
+  hideDemoBanner = false,
+  onToggleHideDemoBanner,
   onEnterDemoMode,
   onExitDemoMode,
   onRestoreState,
@@ -7704,52 +7711,189 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                           </div>
                         )}
 
-                        {/* Demo Data Mode (30 Days) */}
+                        {/* Demo Data Mode (3 Play Store / QA Profiles + Clean Screenshot Switch) */}
                         {(onEnterDemoMode || onExitDemoMode) && (
-                          <div className="p-3.5 rounded-xl bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/12 space-y-2.5">
+                          <div className="p-3.5 rounded-xl bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/12 space-y-3">
                             <div className="space-y-0.5">
-                              <div className="text-xs sm:text-sm font-bold text-[#1A2620] dark:text-white">
-                                {isEn
-                                  ? 'Demo / Preview Data Mode (30 Days)'
-                                  : 'โหมดจำลองข้อมูล 30 วัน (Demo Data Mode)'}
+                              <div className="text-xs sm:text-sm font-bold text-[#1A2620] dark:text-white flex items-center justify-between gap-2">
+                                <span>
+                                  {isEn
+                                    ? 'Demo / Preview Data Mode (Play Store Profiles)'
+                                    : 'โหมดจำลองข้อมูล (Demo Mode · แคปภาพ & ทดสอบ)'}
+                                </span>
+                                {isDemoMode && (
+                                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/20 text-amber-800 dark:text-amber-300 shrink-0">
+                                    {demoProfile === 'free_7d'
+                                      ? 'Demo Free 7d'
+                                      : demoProfile === 'pro_14d'
+                                      ? 'Demo Pro 14d'
+                                      : 'Full 30d'}
+                                  </span>
+                                )}
                               </div>
                               <p className="text-xs text-[#5E6B63] dark:text-[#98A69D]">
                                 {isEn
-                                  ? 'Load 30 days of sample records without overwriting Cloud Sync.'
-                                  : 'โหลดข้อมูลตัวอย่าง 30 วันโดยระงับการซิงก์ Cloud ชั่วคราว'}
+                                  ? 'All profiles run 100% locally (including simulated Family Space) and pause Cloud Sync.'
+                                  : 'ทุกโปรไฟล์ทำงานแบบ Local-only (รวมถึงบ้านครอบครัวจำลอง) ระงับซิงก์ Cloud ชั่วคราว และคืนข้อมูลจริงได้ทันที'}
                               </p>
                             </div>
-                            <div className="flex flex-col sm:flex-row gap-2">
-                              {onEnterDemoMode && (
+
+                            {onEnterDemoMode && (
+                              <div className="grid grid-cols-1 gap-2">
+                                {/* 1. Demo Free (7 Days) */}
                                 <button
                                   type="button"
                                   onClick={() => {
-                                    onEnterDemoMode();
+                                    onEnterDemoMode('free_7d');
                                     onClose();
                                   }}
-                                  className="flex-1 min-h-[42px] px-3.5 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs font-semibold transition-colors"
-                                >
-                                  {isEn ? 'Load 30-Day Demo Data' : 'เปิดโหมดจำลอง 30 วัน'}
-                                </button>
-                              )}
-                              {onExitDemoMode && (
-                                <button
-                                  type="button"
-                                  disabled={!isDemoMode}
-                                  onClick={() => {
-                                    onExitDemoMode();
-                                    onClose();
-                                  }}
-                                  className={`flex-1 min-h-[42px] px-3.5 rounded-xl border text-xs font-semibold transition-colors ${
-                                    isDemoMode
-                                      ? 'border-amber-600 bg-amber-600 hover:bg-amber-700 text-white'
-                                      : 'border-black/12 dark:border-white/15 bg-[#FAF8F4] dark:bg-white/5 text-[#536159] cursor-not-allowed'
+                                  className={`w-full text-left p-3 rounded-xl border transition-colors cursor-pointer ${
+                                    isDemoMode && demoProfile === 'free_7d'
+                                      ? 'border-[#2F6B4F] bg-[#2F6B4F]/10 dark:bg-[#2F6B4F]/20'
+                                      : 'border-black/10 dark:border-white/12 hover:border-[#2F6B4F]/60 bg-[#FAF8F4] dark:bg-[#121B16]'
                                   }`}
                                 >
-                                  {isEn ? 'Exit Demo Mode' : 'ปิดโหมดจำลอง (คืนข้อมูลจริง)'}
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span className="text-xs font-bold text-[#1A2620] dark:text-white">
+                                      {isEn
+                                        ? '1. Demo Free (7-Day Starter)'
+                                        : '1. Demo Free (เริ่มต้น 7 วัน)'}
+                                    </span>
+                                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-black/8 dark:bg-white/10 text-[#536159] dark:text-[#B6C4BC] shrink-0">
+                                      Free · 90 🪙
+                                    </span>
+                                  </div>
+                                  <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] mt-1 leading-relaxed">
+                                    {isEn
+                                      ? '3 cats, 4 goals, 7d diary/finance, blurred Pro shop, Movies collection (5) & invited Family room (3 members · 1 goal).'
+                                      : 'isPro = false · แมว 3 ตัว · เป้าหมาย 4 ข้อ · ย้อนหลัง 7 วัน · ร้านค้าเบลอ · คลังหนังโปรด (5) · ครอบครัวจำลอง (ถูกเชิญ · 3 คน · 1 เป้าหมาย)'}
+                                  </p>
                                 </button>
-                              )}
-                            </div>
+
+                                {/* 2. Demo Pro (14 Days) */}
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    onEnterDemoMode('pro_14d');
+                                    onClose();
+                                  }}
+                                  className={`w-full text-left p-3 rounded-xl border transition-colors cursor-pointer ${
+                                    isDemoMode && demoProfile === 'pro_14d'
+                                      ? 'border-[#2F6B4F] bg-[#2F6B4F]/10 dark:bg-[#2F6B4F]/20'
+                                      : 'border-black/10 dark:border-white/12 hover:border-[#2F6B4F]/60 bg-[#FAF8F4] dark:bg-[#121B16]'
+                                  }`}
+                                >
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span className="text-xs font-bold text-[#1A2620] dark:text-white">
+                                      {isEn
+                                        ? '2. Demo Pro (14-Day Realistic)'
+                                        : '2. Demo Pro (สมจริง 14 วัน)'}
+                                    </span>
+                                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#2F6B4F]/15 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0">
+                                      Pro · 5 🐱
+                                    </span>
+                                  </div>
+                                  <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] mt-1 leading-relaxed">
+                                    {isEn
+                                      ? '5 cats + light room decor, 5 personal + 2 family goals, 14d balance chart, 3 Collections & Host Family room (4 members + cheers).'
+                                      : 'isPro = true · แมว 5 ตัว + แต่งห้องเบาๆ · เป้าหมาย 5+2 ข้อ · กราฟสมดุล 14 วัน · คลังสะสม 3 หมวด · เจ้าของบ้านครอบครัว (4 คน + Cheers)'}
+                                  </p>
+                                </button>
+
+                                {/* 3. Full Showcase (30 Days) */}
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    onEnterDemoMode('full_30d');
+                                    onClose();
+                                  }}
+                                  className={`w-full text-left p-3 rounded-xl border transition-colors cursor-pointer ${
+                                    isDemoMode && demoProfile === 'full_30d'
+                                      ? 'border-[#2F6B4F] bg-[#2F6B4F]/10 dark:bg-[#2F6B4F]/20'
+                                      : 'border-black/10 dark:border-white/12 hover:border-[#2F6B4F]/60 bg-[#FAF8F4] dark:bg-[#121B16]'
+                                  }`}
+                                >
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span className="text-xs font-bold text-[#1A2620] dark:text-white">
+                                      {isEn
+                                        ? '3. Full Showcase (30 Days · All 23 Cats)'
+                                        : '3. เต็มรูปแบบ 30 วัน (ปลดล็อกครบ 23 ตัว)'}
+                                    </span>
+                                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-800 dark:text-amber-300 shrink-0">
+                                      Pro · 23 🐱
+                                    </span>
+                                  </div>
+                                  <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] mt-1 leading-relaxed">
+                                    {isEn
+                                      ? 'All 23 active cats + 4 Hall of Fame, all room decor unlocked, 30-day history + 100-day streak.'
+                                      : 'ปลดล็อกน้องแมวครบ 23 ตัว + หอเกียรติยศ 4 ตัว ของแต่งครบทุกชิ้น ประวัติ 30 วัน + คลังสะสม & ครอบครัวจำลอง'}
+                                  </p>
+                                </button>
+                              </div>
+                            )}
+
+                            {/* Clean Screenshot Mode Switch */}
+                            {onToggleHideDemoBanner && (
+                              <div className="pt-2 border-t border-black/8 dark:border-white/10 flex items-center justify-between gap-3">
+                                <div className="space-y-0.5 min-w-0">
+                                  <div className="text-xs font-bold text-[#1A2620] dark:text-white flex items-center gap-1.5">
+                                    {hideDemoBanner ? (
+                                      <EyeOff className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
+                                    ) : (
+                                      <Eye className="w-3.5 h-3.5 text-[#5E6B63] dark:text-[#98A69D] shrink-0" />
+                                    )}
+                                    <span>
+                                      {isEn
+                                        ? 'Hide Demo Banner (Clean Screenshot Mode)'
+                                        : 'ซ่อนแถบแจ้งเตือนโหมดจำลอง (Clean Screenshot Mode)'}
+                                    </span>
+                                  </div>
+                                  <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
+                                    {isEn
+                                      ? 'Temporarily hides the yellow top bar for clean Play Store screenshots & screen recordings.'
+                                      : 'ซ่อนแถบสีเหลืองด้านบนสุดชั่วคราวเพื่อให้ภาพแคปและวิดีโอโปรโมทสวยเนียน'}
+                                  </p>
+                                </div>
+                                <button
+                                  type="button"
+                                  role="switch"
+                                  aria-checked={hideDemoBanner}
+                                  aria-label={
+                                    isEn
+                                      ? 'Hide Demo Banner (Clean Screenshot Mode)'
+                                      : 'ซ่อนแถบแจ้งเตือนโหมดจำลอง'
+                                  }
+                                  onClick={() => onToggleHideDemoBanner(!hideDemoBanner)}
+                                  className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
+                                    hideDemoBanner ? 'bg-[#2F6B4F]' : 'bg-black/20 dark:bg-white/20'
+                                  }`}
+                                >
+                                  <span
+                                    className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
+                                      hideDemoBanner ? 'translate-x-6' : 'translate-x-1'
+                                    }`}
+                                  />
+                                </button>
+                              </div>
+                            )}
+
+                            {onExitDemoMode && (
+                              <button
+                                type="button"
+                                disabled={!isDemoMode}
+                                onClick={() => {
+                                  onExitDemoMode();
+                                  onClose();
+                                }}
+                                className={`w-full min-h-[42px] px-3.5 rounded-xl border text-xs font-semibold transition-colors ${
+                                  isDemoMode
+                                    ? 'border-amber-600 bg-amber-600 hover:bg-amber-700 text-white cursor-pointer'
+                                    : 'border-black/12 dark:border-white/15 bg-[#FAF8F4] dark:bg-white/5 text-[#536159] cursor-not-allowed'
+                                }`}
+                              >
+                                {isEn ? 'Exit Demo Mode (Restore Real Data)' : 'ปิดโหมดจำลอง (คืนข้อมูลจริง)'}
+                              </button>
+                            )}
                           </div>
                         )}
 

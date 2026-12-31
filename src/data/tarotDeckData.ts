@@ -1365,8 +1365,8 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
   {
     "id": 32,
     "n": "Page of Cups",
-    "s": "ท่าที่บิน ไม่จำเป็น ต้องเหมือนใคร",
-    "sEn": "The way you spread your wings never has to look just like anyone else's.",
+    "s": "วันนี้ใจเปิดรับแรงบันดาลใจและเรื่องน่ารักรอบตัวได้ง่ายเป็นพิเศษ ลองเชื่อสัญชาตญาณและอนุญาตให้ตัวเองทำสิ่งต่างๆ ในแบบที่เป็นตัวคุณเอง ไม่จำเป็นต้องเหมือนใคร แค่ก้าวเล็กๆ อย่างจริงใจก็มีค่ามากแล้ว",
+    "sEn": "Your heart is especially open to sweet surprises and gentle inspiration today. Trust your intuition and let yourself move in your own unique way—you never have to copy anyone else, and even small heartfelt steps matter deeply.",
     "v": [
       [
         "ได้รับการสนับสนุนที่ดีจากผู้ใหญ่",
@@ -1403,8 +1403,8 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
   {
     "id": 33,
     "n": "Knight of Cups",
-    "s": "เป็นมิตรกับผู้คนและสิ่งแวดล้อม",
-    "sEn": "Warm, friendly, and gentle toward both people and the world around you.",
+    "s": "วันนี้เหมาะกับการค่อยๆ เดินตามสิ่งที่หัวใจรักด้วยท่าทีอ่อนโยนและเป็นมิตร ลองส่งต่อความหวังดีให้คนรอบข้างและอย่าลืมพูดคุยกับตัวเองอย่างใจดีด้วยนะ ความละมุนของคุณจะช่วยเปิดทางดีๆ ให้เข้ามา",
+    "sEn": "Today invites you to follow what your heart truly cares about with warmth and grace. Share a little kindness with the people around you—and speak just as gently to yourself—as your sincerity naturally draws good energy closer.",
     "v": [
       [
         "มีโอกาสดีในการแสดงความสามารถ โดยเฉพาะงานเกี่ยวกับความคิดสร้างสรรค์",
@@ -1479,8 +1479,8 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
   {
     "id": 35,
     "n": "King of Cups",
-    "s": "แต่ใครจะรู้ว่าคุณเก็บอาการเก่ง",
-    "sEn": "Nobody quite realizes just how gracefully you keep your deepest feelings composed.",
+    "s": "แม้ข้างในจะมีเรื่องให้คิดหรือรู้สึกเยอะ แต่คุณรับมือและประคองอารมณ์ได้ดีมากเลยนะ วันนี้ไม่ต้องฝืนเข้มแข็งตลอดเวลาก็ได้ ลองให้เวลาตัวเองได้หายใจลึกๆ และดูแลใจตัวเองเหมือนที่คุณคอยดูแลคนอื่นเสมอ",
+    "sEn": "Even with a lot stirring beneath the surface, you hold your composure with remarkable grace. Remember you do not have to stay strong every single second today—pause for a slow breath and offer your own heart the same care you give others.",
     "v": [
       [
         "เป็นที่ปรึกษา แก้ปัญหาให้ทีมงาน",
@@ -1541,8 +1541,8 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
   {
     "id": 36,
     "n": "Ace of Wands",
-    "s": "งานใหม่ไม่อั้น!",
-    "sEn": "Fresh opportunities are pouring in nonstop!",
+    "s": "วันนี้พลังสร้างสรรค์และประกายไฟใหม่ๆ กำลังเข้ามาทักทาย หากมีไอเดียหรือเรื่องที่อยากลองเริ่ม ลองลงมือทำก้าวแรกเล็กๆ ได้เลยโดยไม่ต้องรอให้สมบูรณ์แบบทุกอย่าง แค่เริ่มต้นไฟดีๆ ก็จะพาคุณไปต่อเอง",
+    "sEn": "A fresh spark of inspiration and creative energy is knocking at your door today. If an idea has been lighting you up, take one small first step without waiting for everything to be perfect—momentum will meet you as soon as you begin.",
     "v": [
       [
         "ได้รับงานใหม่ที่เต็มไปด้วยความท้าทาย โอกาสใหม่ที่จะได้แสดงความสามารถ",
@@ -1579,8 +1579,8 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
   {
     "id": 37,
     "n": "Two of Wands",
-    "s": "อย่าปล่อยให้อะไรๆ เป็นอนาคต เพราะสิ่งที่กำหนดคือวันนี้",
-    "sEn": "Never leave everything waiting in the future, because today is what shapes it.",
+    "s": "วันนี้เป็นจังหวะดีที่จะหยุดมองภาพกว้างและวางแผนอนาคตอย่างใจเย็น ไม่ต้องรีบตัดสินใจทุกเรื่องในวันเดียว แค่เลือกหนึ่งก้าวที่ทำได้จริงวันนี้ แล้วค่อยๆ ขยับเข้าใกล้เป้าหมายที่วาดไว้ทีละนิดนะ",
+    "sEn": "Today is a calm moment to step back, see the bigger picture, and map out where you want to go next. You do not need every answer all at once—just choose one steady action you can take today to move gently closer to your vision.",
     "v": [
       [
         "มีการวางแผนขยับขยาย คิดถึงอนาคตในการทำงาน",
@@ -1629,8 +1629,8 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
   {
     "id": 38,
     "n": "Three of Wands",
-    "s": "",
-    "sEn": "",
+    "s": "สิ่งที่คุณตั้งใจลงมือทำไว้กำลังค่อยๆ ขยับเดินหน้าและเริ่มเห็นเค้าลางความคืบหน้าแล้วนะ วันนี้ลองเปิดใจรับโอกาสใหม่ๆ มองไปข้างหน้าอย่างมั่นใจ และให้เวลากับผลลัพธ์ได้เติบโตอย่างใจเย็น ความพยายามที่ผ่านมาไม่สูญเปล่าแน่นอน",
+    "sEn": "The seeds you planted with care are steadily taking shape and moving forward. Keep your heart open to fresh possibilities, look ahead with quiet confidence, and let your progress unfold at its own pace—your effort is truly paying off.",
     "v": [
       [
         "โครงการที่ทำอยู่กำลังก้าวหน้าไปในทิศทางที่ดี",
@@ -1667,8 +1667,8 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
   {
     "id": 39,
     "n": "Four of Wands",
-    "s": "ความสุขไม่ใช่การมีทุกสิ่ง แต่การรับรู้ค่าของสิ่งที่มี",
-    "sEn": "True happiness isn't owning everything—it is cherishing the quiet beauty of what you already hold.",
+    "s": "วันนี้ชวนคุณหยุดพักสักนิดเพื่อชื่นชมสิ่งดีๆ และความสำเร็จเล็กๆ ที่คุณผ่านมาได้แล้ว ความสุขไม่ได้รออยู่ที่เส้นชัยใหญ่เสมอไป แต่อยู่ในความอบอุ่นของคนใกล้ตัวและช่วงเวลาสบายใจที่คุณให้รางวัลตัวเองในวันนี้",
+    "sEn": "Pause for a warm moment today to celebrate how far you have already come. Happiness does not only live at distant milestones—it is right here in cozy moments, supportive people, and letting yourself savor what you have built.",
     "v": [
       [
         "บรรยากาศการทำงานร่วมกับทีมเป็นไปด้วยดี มีความสำเร็จดีตามที่คาดหวัง",
@@ -1717,8 +1717,8 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
   {
     "id": 40,
     "n": "Five of Wands",
-    "s": "อาจจะต้องผ่านการหยุมหัวกันมาก่อน",
-    "sEn": "Sometimes getting on the same page takes a few lively squabbles first!",
+    "s": "วันนี้อาจมีความเห็นต่างหรือความวุ่นวายเล็กๆ รอบตัวให้รู้สึกเหนื่อยใจอยู่บ้าง ลองฟังกันด้วยใจเปิดกว้างและไม่ต้องรีบเอาชนะทุกประเด็น หากเริ่มตึงเครียดให้ถอยมาสูดหายใจลึกๆ ก่อน แล้วค่อยคุยกันด้วยน้ำเสียงนุ่มนวลนะ",
+    "sEn": "Differing opinions or minor friction around you might feel a little noisy today. Stay open-hearted rather than rushing to win every point—if tension rises, step back for a calm breath and return with a softer, clearer voice.",
     "v": [
       [
         "อุปสรรคเยอะ ขัดแย้งเขาไปทั่ว",
@@ -1755,8 +1755,8 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
   {
     "id": 41,
     "n": "Six of Wands",
-    "s": "เส้นชัยไม่ได้วิ่งเข้ามาหาเรา เราต่างหากต้องวิ่งเข้าหามัน",
-    "sEn": "The finish line never runs to meet us—we are the ones who boldly run toward it.",
+    "s": "ความตั้งใจและความเหนื่อยที่ผ่านมาเริ่มส่งผลให้เห็นและได้รับการยอมรับแล้วนะ วันนี้ยิ้มรับคำชมและภูมิใจในตัวเองให้เต็มที่เลย คุณเก่งมากที่เดินมาถึงตรงนี้ได้ แล้วเก็บพลังใจดีๆ นี้ไว้ก้าวต่อไปอย่างมั่นคง",
+    "sEn": "Your steady effort is shining through and earning genuine recognition. Let yourself smile, accept kind words warmly, and feel proud of how far you have come—carry this bright confidence gently into your next step.",
     "v": [
       [
         "ผลงานโดดเด่น ได้รับคำชื่นชม",
@@ -1805,8 +1805,8 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
   {
     "id": 42,
     "n": "Seven of Wands",
-    "s": "คนที่แข็งแกร่งที่สุด คือคนที่ไม่หยุดสู้",
-    "sEn": "The strongest person in the room is simply the one who refuses to stop trying.",
+    "s": "วันนี้อาจมีเรื่องท้าทายหรือแรงกดดันเข้ามาทดสอบใจบ้าง แต่ขอให้เชื่อมั่นในจุดยืนและคุณค่าของตัวเองนะ คุณไม่จำเป็นต้องสู้แบบหักโหม แค่ยืนหยัดอย่างสงบและค่อยๆ แก้ไปทีละเรื่อง คุณผ่านไปได้อย่างแน่นอน",
+    "sEn": "A few challenges or pressures may test your resolve today, so trust your own values and stand your ground calmly. You do not have to fight from exhaustion—stay steady, handle one piece at a time, and trust your quiet strength.",
     "v": [
       [
         "แข่งขันสูง งานมีความท้าทายเข้ามาให้ต้องต่อสู้",
@@ -1843,8 +1843,8 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
   {
     "id": 43,
     "n": "Eight of Wands",
-    "s": "คือเรื่องมันเกิดขึ้นเร็วมากค่ะ",
-    "sEn": "Everything is happening at lightning speed right now!",
+    "s": "วันนี้เรื่องราว ข่าวสาร หรือโอกาสต่างๆ อาจขยับเข้ามาค่อนข้างไวจนแทบตั้งตัวไม่ทัน ลองจัดลำดับเรื่องสำคัญก่อนหลังแล้วค่อยๆ ตอบสนองอย่างมีสติ หากใจนิ่งพอ จังหวะเร็ววันนี้จะพาข่าวดีมาให้คุณได้แบบไม่คาดคิด",
+    "sEn": "Messages, updates, and opportunities may move quickly today before you even catch your breath. Take a brief pause to sort what matters most and respond mindfully—with a calm center, today's fast pace can carry wonderful news.",
     "v": [
       [
         "ได้รับข่าวดีเกี่ยวกับโปรเจกต์ หรือมีการเดินทางเพื่อธุรกิจอย่างกะทันหัน",
@@ -1881,8 +1881,8 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
   {
     "id": 44,
     "n": "Nine of Wands",
-    "s": "จุดแข็ง : สู้งาน จุดอ่อน : งานมันสู้กลับ",
-    "sEn": "Strength: fighting through the work. Weakness: the work keeps fighting right back!",
+    "s": "รู้เลยว่าที่ผ่านมาคุณอดทนและสู้กับเรื่องต่างๆ มานานมากแล้ว จนตอนนี้ใกล้ถึงเส้นชัยอีกนิดเดียว วันนี้อย่าลืมพักเติมแรงให้ตัวเองบ้างนะ การหยุดหายใจไม่ใช่การยอมแพ้ แต่คือการดูแลตัวเองให้ไปต่อได้อย่างอ่อนโยน",
+    "sEn": "You have been resilient for a long stretch, and you are much closer to the finish line than it feels. Give yourself permission to rest and recharge today—pausing to breathe is never giving up; it is how you gently protect your energy.",
     "v": [
       [
         "เผชิญความท้าทาย งานมีเดดไลน์ที่ต้องอดทนทำให้เสร็จ",
@@ -1919,8 +1919,8 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
   {
     "id": 45,
     "n": "Ten of Wands",
-    "s": "ที่แบกได้ ไม่ได้หมายความว่าไม่หนัก",
-    "sEn": "Just because you are strong enough to carry it all does not mean it isn't heavy.",
+    "s": "ถึงคุณจะเก่งและแบกทุกอย่างไว้คนเดียวได้ แต่ไม่ได้แปลว่าคุณต้องทนหนักอยู่ลำพังนะ วันนี้ลองวางเรื่องที่ไม่จำเป็นลงสักอย่าง สื่อสารขอความช่วยเหลือ หรือแบ่งงานให้คนรอบข้างบ้าง ไหล่จะได้เบาลงและใจจะได้สบายขึ้น",
+    "sEn": "Just because you are capable of carrying everything alone does not mean you have to bear all that weight. Set down one non-essential task today or invite someone you trust to share the load—your shoulders deserve room to breathe.",
     "v": [
       [
         "เหนื่อยระดับ 10 เป็นเดอะแบกรับภาระหน้าที่หนักอึ้ง",
@@ -1957,8 +1957,8 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
   {
     "id": 46,
     "n": "Page of Wands",
-    "s": "ผจญภัยไปในโลกกว้าง",
-    "sEn": "Setting off to explore the wide, bright world!",
+    "s": "วันนี้ใจกำลังอยากเรียนรู้ ลองสิ่งใหม่ หรือเปลี่ยนบรรยากาศให้ชีวิตมีสีสันขึ้นอีกนิด ลองตามความอยากรู้อยากเห็นเล็กๆ ของตัวเองดูนะ ไม่ว่าจะเป็นเรื่องงาน งานอดิเรก หรือมุมมองใหม่ๆ จะช่วยเติมไฟสดใสให้วันของคุณ",
+    "sEn": "A playful spark of curiosity is nudging you to explore something fresh today. Follow a small interest—whether a new skill, creative idea, or change of scenery—and let that lighthearted sense of discovery brighten your day.",
     "v": [
       [
         "เริ่มทำอะไรใหม่ๆ ที่ไม่คุ้นเลย แต่ก็พร้อมจะเรียนรู้และปรับตัว อาจมีเกณฑ์ได้เดินทางไปในพื้นที่ใหม่ๆ",
@@ -1995,8 +1995,8 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
   {
     "id": 47,
     "n": "Knight of Wands",
-    "s": "มุ่งมั่นตั้งใจ พร้อมไฟลุกโชน",
-    "sEn": "Focused, determined, and blazing with passion!",
+    "s": "วันนี้พลังใจและความมุ่งมั่นของคุณมาเต็มมาก เหมาะกับการลุยเรื่องที่ตั้งใจไว้ให้คืบหน้า แค่เตือนเบาๆ ให้เช็กรายละเอียดและพักดื่มน้ำเป็นระยะ จะได้เดินหน้าได้ไวโดยไม่เผลอเหนื่อยเกินไป",
+    "sEn": "Your enthusiasm and determination are burning bright today, making it a wonderful time to move an important plan forward. Just pair that boldness with a quick check of the details and short breaks so your energy stays strong and steady.",
     "v": [
       [
         "โอกาสที่ดีเข้ามา รู้สึกกระตือรือร้นพร้อมลุย",
@@ -2033,8 +2033,8 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
   {
     "id": 48,
     "n": "Queen of Wands",
-    "s": "ไฟแรงเวอร์",
-    "sEn": "Shining with unstoppable radiance!",
+    "s": "วันนี้เสน่ห์และความมั่นใจในแบบที่เป็นตัวคุณกำลังเปล่งประกายอย่างเป็นธรรมชาติ กล้าแสดงความคิดเห็นและเชื่อในคุณค่าของตัวเองได้เลยนะ พลังบวกที่อบอุ่นของคุณจะดึงดูดทั้งโอกาสดีๆ และคนที่จริงใจเข้ามาหา",
+    "sEn": "Your natural warmth and quiet confidence are glowing effortlessly today. Speak up, trust your creative instincts, and own your light—your genuine, uplifting energy naturally draws encouraging people and bright opportunities toward you.",
     "v": [
       [
         "มีความมุ่งมั่น และความคิดสร้างสรรค์ ทำให้โดดเด่นมั่นใจ",
@@ -2109,8 +2109,8 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
   {
     "id": 50,
     "n": "Ace of Swords",
-    "s": "ถ้าไม่เริ่มต้นวันนี้ จะไม่มีทางสำเร็จในวันพรุ่งนี้",
-    "sEn": "If we never take the first step today, tomorrow's success can never begin.",
+    "s": "วันนี้ความคิดของคุณจะค่อยๆ ปลอดโปร่งและมองเห็นความจริงได้ชัดขึ้น เหมาะกับการตัดสินใจเรื่องที่ลังเลหรือพูดคุยเคลียร์ใจอย่างตรงไปตรงมา แค่เลือกใช้คำพูดที่ชัดเจนแต่ยังคงความอ่อนโยน ทุกอย่างจะคลี่คลายไปในทางที่ดี",
+    "sEn": "Mental clarity is breaking through today, helping you see the heart of a situation cleanly. It is a great day to make a thoughtful decision or have an honest conversation—pair your clear truth with kindness, and things will fall into place.",
     "v": [
       [
         "มีเกณฑ์เริ่มโปรเจคใหม่ที่มีความท้าทายรออยู่",
@@ -2147,8 +2147,8 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
   {
     "id": 51,
     "n": "Two of Swords",
-    "s": "พูดไม่ค่อยเข้าใจ ใช้ภาษาอะไรนะ",
-    "sEn": "We seem to be speaking past each other—what language are we even using today?",
+    "s": "หากวันนี้กำลังลังเลระหว่างสองทางเลือกจนหัวตื้อ ไม่ต้องกดดันตัวเองให้รีบฟันธงทันทีนะ ลองวางความกังวลลงชั่วคราว หาข้อมูลเพิ่มอีกนิด แล้วฟังทั้งเหตุผลและความสบายใจของตัวเอง คำตอบที่ใช่จะค่อยๆ ชัดขึ้นเอง",
+    "sEn": "If you feel caught between two choices today, be gentle and do not force an instant decision. Step back from the pressure, gather a little more clarity, and listen to both your logic and your inner peace—the right path will soon become clear.",
     "v": [
       [
         "การสื่อสารผิดพลาด ทำให้เกิดปัญหาได้",
@@ -2185,8 +2185,8 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
   {
     "id": 52,
     "n": "Three of Swords",
-    "s": "คนพูดไม่เคยจำ คนฟังไม่เคยลืม",
-    "sEn": "The one who spoke rarely remembers, while the one who heard never quite forgets.",
+    "s": "หากวันนี้มีคำพูดหรือเรื่องเก่าๆ มาสะกิดให้เจ็บใจ อนุญาตให้ตัวเองรู้สึกเสียใจได้เต็มที่เลยนะ ไม่ต้องรีบฝืนยิ้ม แค่โอบกอดตัวเองเบาๆ ให้เวลาหัวใจได้พักและคลายความหนักลงทีละนิด พี่สาวอยู่เป็นกำลังใจตรงนี้เสมอ",
+    "sEn": "If a sharp word or lingering memory feels heavy on your heart today, give yourself full permission to feel it without forcing a smile. Wrap yourself in gentle comfort and let healing unfold one quiet breath at a time—you are not alone.",
     "v": [
       [
         "รับข่าวร้าย มีสัญญาณไม่ดี ทำให้ผิดหวังในการทำงาน",
@@ -2223,8 +2223,8 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
   {
     "id": 53,
     "n": "Four of Swords",
-    "s": "อยู่ในจุดที่ต้องการการพักผ่อนอย่างจริงจัง",
-    "sEn": "You have truly reached a moment that calls for real, restorative rest.",
+    "s": "ร่างกายและหัวใจกำลังส่งสัญญาณเบาๆ ว่าถึงเวลาพักผ่อนอย่างจริงจังแล้วนะ วันนี้ลองลดเรื่องที่ต้องคิด วางมือถือให้ห่างสักพัก แล้วอนุญาตให้ตัวเองได้งีบหลับหรืออยู่เงียบๆ เพื่อเติมพลังให้กลับมาสดใสอีกครั้ง",
+    "sEn": "Your mind and body are gently asking for real, unhurried rest today. Step away from the noise, quiet your to-do list for a while, and give yourself permission to pause deeply—rest is what restores your strength.",
     "v": [
       [
         "มีเกณฑ์หยุดพัก งานค่อนข้างนิ่ง ไม่ค่อยคืบหน้า",
@@ -2337,8 +2337,8 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
   {
     "id": 56,
     "n": "Seven of Swords",
-    "s": "วันนี้มีโอกาสเจอมิจแท้",
-    "sEn": "Keep your radar sharp today—a smooth talker or trickster could cross your path.",
+    "s": "วันนี้ทำอะไรให้รอบคอบและเช็กข้อมูลให้ชัวร์ก่อนตัดสินใจ โดยเฉพาะเรื่องเอกสาร เงินทอง หรือคำชวนที่ดูดีเกินจริง รวมถึงซื่อสัตย์กับความรู้สึกตัวเองด้วยนะ ความมีสติจะช่วยปกป้องคุณได้อย่างดีที่สุด",
+    "sEn": "Move with thoughtful awareness today and double-check details before saying yes, especially with commitments, money, or offers that sound too good to be true. Staying honest with yourself and alert will keep you safely grounded.",
     "v": [
       [
         "ระวังสถานการณ์ที่ไม่ชอบมาพากล",
@@ -2375,8 +2375,8 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
   {
     "id": 57,
     "n": "Eight of Swords",
-    "s": "The only thing we have to fear is fear itself.",
-    "sEn": "The only thing we truly have to fear is fear itself.",
+    "s": "ความรู้สึกเหมือนติดกรอบหรือไปต่อไม่ได้ในวันนี้ ส่วนใหญ่อาจเกิดจากความกังวลที่ใจเราสร้างขึ้นเองนะ ลองค่อยๆ ถอดความกลัวออกทีละชั้นแล้วมองหาตัวช่วยรอบตัว ทางออกเล็กๆ เปิดรอคุณอยู่ใกล้กว่าที่คิดเสมอ",
+    "sEn": "If you feel boxed in or stuck today, gently remind yourself that fear often makes walls look taller than they truly are. Take one calm breath, loosen self-doubt, and look around—a quiet way forward is closer than it seems.",
     "v": [
       [
         "งานเยอะ มีความกดดันสูง มีข้อจำกัดเยอะจนขยับตัวไม่ได้",
@@ -2413,8 +2413,8 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
   {
     "id": 58,
     "n": "Nine of Swords",
-    "s": "อยู่ๆ ก็มีเรื่องราวให้นอนไม่หลับ",
-    "sEn": "Out of nowhere, worries pop up and steal your sleep tonight.",
+    "s": "หากความคิดฟุ้งซ่านหรือความกังวลกำลังรบกวนใจโดยเฉพาะช่วงค่ำ ลองเขียนเรื่องที่หนักใจลงสมุดเพื่อให้หัวเบาลงนะ หลายเรื่องที่กลัวอาจไม่ได้น่ากลัวเท่าที่จินตนาการไว้ คืนนี้ค่อยๆ วางลงแล้วพักผ่อนให้สบายใจ",
+    "sEn": "If late-night worries or racing thoughts are weighing on you, try jotting them down so your mind does not have to hold everything alone. Most fears feel far bigger in the dark than in daylight—set them down gently and let yourself rest.",
     "v": [
       [
         "มีความกดดันมากจนวิตกกังวล",
@@ -2451,8 +2451,8 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
   {
     "id": 59,
     "n": "Ten of Swords",
-    "s": "ท้องฟ้ากว่ามันจะสว่าง มันก็ต้องผ่าน ความมืดมิดมาก่อน",
-    "sEn": "Before the morning sky can brighten, it always passes through its darkest hour first.",
+    "s": "เรื่องที่เหนื่อยล้าและหนักหน่วงกำลังเดินทางมาถึงจุดสิ้นสุดอย่างแท้จริงแล้วนะ ถึงที่ผ่านมาจะไม่ง่ายเลย แต่จากนี้ไปท้องฟ้าจะค่อยๆ สว่างขึ้น ลองปล่อยวางอดีตที่จบไปแล้วและเปิดใจรับรุ่งอรุณใหม่ที่อ่อนโยนกว่าเดิม",
+    "sEn": "A tiring chapter that has weighed on you is truly reaching its close. Even though the road has been hard, the darkest hour is behind you now—let go of what has ended and welcome the gentler dawn beginning to rise.",
     "v": [
       [
         "ทำงานไม่พักจนร่างแหลก ท้อแท้หมดแรงจะไปต่อ",
@@ -2501,8 +2501,8 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
   {
     "id": 60,
     "n": "Page of Swords",
-    "s": "เด็กดีไม่ดื้อ แต่ใครบอกว่าเด็กดื้อไม่ดี",
-    "sEn": "Good kids may behave, yet who ever said a spirited little rebel isn't wonderful too?",
+    "s": "วันนี้หัวสมองไวและช่างสังเกตเป็นพิเศษ เหมาะกับการหาข้อมูล เรียนรู้เรื่องใหม่ หรือตั้งคำถามอย่างสร้างสรรค์ แค่ระวังอย่ารีบด่วนสรุปหรือสื่อสารแรงเกินไป หากใช้ความฉลาดคู่กับความนุ่มนวล วันนี้จะได้ไอเดียดีๆ เยอะเลย",
+    "sEn": "Your mind is sharp, observant, and full of fresh curiosity today—wonderful for researching, learning, or asking thoughtful questions. Just pause before jumping to conclusions or speaking too bluntly, and your curiosity will uncover real gems.",
     "v": [
       [
         "คุณมีความคิดแปลกใหม่ แต่คนอื่นไม่เข้าใจ",
@@ -2539,8 +2539,8 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
   {
     "id": 61,
     "n": "Knight of Swords",
-    "s": "ลุยไปข้างหน้าไม่กลัวอะไรแล้วโว้ย",
-    "sEn": "Charging straight ahead without a trace of fear!",
+    "s": "วันนี้คุณมีพลังใจพร้อมลุยและอยากจัดการเรื่องค้างคาให้จบไวๆ ซึ่งเป็นเรื่องดีมาก แค่ลองแตะเบรกเล็กน้อยเพื่อฟังคนรอบข้างและเช็กรายละเอียดก่อนก้าว จะช่วยให้พุ่งไปข้างหน้าได้ทั้งเร็วและราบรื่นโดยไม่สะดุด",
+    "sEn": "Your drive and clarity are surging today, ready to clear lingering tasks swiftly. Just add a tiny mindful pause to listen to others and double-check your path—then your bold momentum will carry you forward cleanly and smoothly.",
     "v": [
       [
         "งานด่วนมาก สั่งเช้าเอาเย็น สั่งเย็นเอาพรุ่งนี้เช้า",
@@ -2577,8 +2577,8 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
   {
     "id": 62,
     "n": "Queen of Swords",
-    "s": "พึ่งพาคนอื่น พึ่งได้แค่ชั่วคราว ถ้าอยากพึ่งยาวๆ ต้องพึ่งตัวเราเอง",
-    "sEn": "Leaning on others works only for a moment—for lasting strength, lean on your own capable heart.",
+    "s": "วันนี้คุณมองสถานการณ์ต่างๆ ได้อย่างชัดเจนและมีเหตุผลมาก เหมาะกับการวางขอบเขตที่สบายใจและตัดสินใจเพื่อดูแลตัวเองอย่างตรงไปตรงมา ความเข้มแข็งที่มาพร้อมความเมตตาจะทำให้คุณยืนหยัดได้อย่างสง่างาม",
+    "sEn": "You see situations with calm clarity and grounded wisdom today. It is a supportive time to set healthy boundaries and make honest choices that protect your peace—clear thinking paired with quiet compassion is your superpower.",
     "v": [
       [
         "มีเดดไลน์ที่ต้องทำ อาจะโดนจิกโดนทวงงาน",
@@ -2615,8 +2615,8 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
   {
     "id": 63,
     "n": "King of Swords",
-    "s": "",
-    "sEn": "",
+    "s": "วันนี้เหมาะกับการใช้สติ เหตุผล และความเป็นธรรมในการจัดระเบียบเรื่องสำคัญรอบตัว หากต้องตัดสินใจหรือให้คำปรึกษาใคร ลองยึดหลักการที่ชัดเจนควบคู่กับน้ำเสียงที่ใจเย็น คำแนะนำและทางเลือกของคุณจะสร้างความมั่นคงให้ทั้งตัวเองและคนรอบข้าง",
+    "sEn": "Calm logic, fairness, and clear judgment guide your day. Whether organizing priorities, making a key decision, or advising someone close, pair your steady principles with a gentle tone—your grounded perspective brings lasting clarity.",
     "v": [
       [
         "ความรับผิดชอบหนักอึ้ง ยิ่งสูงยิ่งหนาว",
@@ -2653,8 +2653,8 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
   {
     "id": 64,
     "n": "Ace of Pentacles",
-    "s": "จุดเริ่มต้นเล็กๆ สู่ความสำเร็จที่จับต้องได้",
-    "sEn": "Small, steady beginnings growing into real, tangible success.",
+    "s": "วันนี้มีเมล็ดพันธุ์ของโอกาสดีๆ ทั้งด้านการงาน การเงิน หรือความมั่นคงเล็กๆ กำลังเริ่มงอกเงย ลองดูแลจุดเริ่มต้นนี้ด้วยความตั้งใจและวางแผนอย่างเป็นรูปธรรม ก้าวเล็กๆ วันนี้สามารถต่อยอดเป็นความอุ่นใจในระยะยาวได้นะ",
+    "sEn": "A promising seed of stability, abundance, or practical opportunity is sprouting today. Nurture this fresh beginning with steady attention and clear small steps—what starts modestly now can grow into lasting comfort.",
     "v": [
       [
         "เริ่มโครงการใหม่ๆ มีโอกาสดีในการเริ่มต้น",
@@ -2727,8 +2727,8 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
   {
     "id": 65,
     "n": "Two of Pentacles",
-    "s": "ทางนี้น่าจะหมายถึงเงินในบัญชี",
-    "sEn": "Though right now, 'a thousand' might literally be what's left in the bank account!",
+    "s": "วันนี้อาจมีหลายเรื่องทั้งงาน เวลา และรายจ่ายให้ต้องคอยประคองไปพร้อมกัน ไม่ต้องเกร็งจนเครียดนะ ลองจัดลำดับทีละเรื่องและปรับแผนให้ยืดหยุ่นเข้ากับจังหวะของตัวเอง คุณบริหารสมดุลได้ดีและผ่านวันนี้ไปได้สบายๆ",
+    "sEn": "You may be juggling several tasks, schedules, or expenses at once today—take a deep breath and stay light on your feet. Prioritize one thing at a time and stay flexible; you are more graceful at keeping balance than you think.",
     "v": [
       [
         "งานเข้าไม่พัก ปั่นงานมือระวิง",
@@ -2765,8 +2765,8 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
   {
     "id": 66,
     "n": "Three of Pentacles",
-    "s": "ร่วมมือ ร่วมใจ",
-    "sEn": "Many hands and hearts working smoothly together.",
+    "s": "วันนี้ความร่วมมือและการแลกเปลี่ยนไอเดียกับคนรอบข้างจะช่วยให้งานออกมาดีเกินคาด อย่าลังเลที่จะเปิดใจรับคำแนะนำหรือแชร์ความถนัดของคุณนะ ความใส่ใจในรายละเอียดเล็กๆ จะทำให้ผลงานของคุณน่าภูมิใจมาก",
+    "sEn": "Thoughtful teamwork and sharing ideas with others will elevate your efforts today. Stay open to helpful feedback and take pride in your craft—your care for the little details truly shines when hearts work together.",
     "v": [
       [
         "ประชุมหารือร่วมกันเพื่อให้งานออกมาดี",
@@ -2803,8 +2803,8 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
   {
     "id": 67,
     "n": "Four of Pentacles",
-    "s": "กฎข้อที่ 2 อย่าลืมกฎข้อที่ 1",
-    "sEn": "Rule number two: never forget rule number one!",
+    "s": "การรู้จักเก็บออมและดูแลความมั่นคงของตัวเองเป็นเรื่องที่น่าชื่นชมมากเลยนะ แต่อย่ากอดความกังวลไว้แน่นเกินไปจนลืมดูแลความสุขในปัจจุบัน ลองแบ่งพื้นที่เล็กๆ ให้ตัวเองได้ผ่อนคลายและใช้ชีวิตอย่างพอดีๆ ดูบ้าง",
+    "sEn": "Being mindful of your security and savings is truly wise, yet remember not to hold onto worry so tightly that you forget to enjoy today. Give yourself a little breathing room to relax and savor life in healthy balance.",
     "v": [
       [
         "งานเก่าไม่ออก ติดขัดล่าช้าล้นมือ",
@@ -2841,8 +2841,8 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
   {
     "id": 68,
     "n": "Five of Pentacles",
-    "s": "ชอบใช้เงินซื้อของแก้ปัญหา แต่ปัญหาคือไม่มีเงิน",
-    "sEn": "Love using retail therapy to fix problems… except the problem is having no money left!",
+    "s": "หากวันนี้รู้สึกเหนื่อยใจ กังวลเรื่องเงิน หรือแอบรู้สึกว่าต้องสู้คนเดียว ขอให้รู้ว่าคุณไม่ได้โดดเดี่ยวเลยนะ ลองเปิดใจขอคำปรึกษาหรือรับน้ำใจจากคนที่หวังดี และค่อยๆ ดูแลเรื่องจำเป็นทีละก้าว ความอบอุ่นและทางออกอยู่ใกล้กว่าที่คิด",
+    "sEn": "If finances feel tight or your heart feels a little lonely today, please remember you do not have to weather the cold alone. Reach out to someone who cares or accept small help gracefully—warmth and practical support are closer than they seem.",
     "v": [
       [
         "อยู่ในช่วงขาดแคลนทรัพยากร ต้องการความช่วยเหลือจากหัวหน้า",
@@ -2879,8 +2879,8 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
   {
     "id": 69,
     "n": "Six of Pentacles",
-    "s": "อย่าคาดหวังจะได้ถ้าไม่เคยให้",
-    "sEn": "Never expect to receive generously if your own hands have never learned to give.",
+    "s": "วันนี้พลังงานของการให้และการรับกำลังหมุนเวียนอย่างงดงาม หากมีโอกาสได้แบ่งปันน้ำใจเล็กๆ ให้คนอื่นก็จะยิ่งอิ่มใจ และในขณะเดียวกันก็อนุญาตให้ตัวเองรับความช่วยเหลือดีๆ อย่างสบายใจด้วยนะ ความสมดุลคือความน่ารักของวันนี้",
+    "sEn": "Generosity and kindness are flowing in lovely balance today. Share warmth where you comfortably can, and allow yourself to receive support just as openly—healthy give-and-take brings deep ease to your heart.",
     "v": [
       [
         "มีเกณฑ์เป็นคนประสานงาน คอยช่วยเหลือทีมให้งานไปต่อได้",
@@ -2917,8 +2917,8 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
   {
     "id": 70,
     "n": "Seven of Pentacles",
-    "s": "ผมเป็นคนเดินช้า แต่ผมไม่เคยเดินถอยหลัง",
-    "sEn": "I may walk slowly, yet I never take a single step backward.",
+    "s": "ถึงผลลัพธ์ที่รอคอยอาจยังไม่โตเต็มที่ในวันนี้ แต่ทุกก้าวที่คุณลงแรงไปกำลังค่อยๆ ออกดอกออกผลอยู่เงียบๆ นะ ลองชื่นชมความสม่ำเสมอของตัวเอง อดทนรออีกนิด และปรับแต่งแผนเล็กน้อยเท่าที่จำเป็น คุณมาถูกทางแล้ว",
+    "sEn": "Even if the harvest is not fully ready yet, every steady effort you have invested is quietly taking root. Appreciate your patience, gently refine what needs tending, and trust your pace—you are growing right on time.",
     "v": [
       [
         "ผลงานเกิดช้า ต้องอดทนรอ",
@@ -3005,8 +3005,8 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
   {
     "id": 72,
     "n": "Nine of Pentacles",
-    "s": "คุณสมบัติสวยและโอนไว",
-    "sEn": "Best traits: gorgeous, confident, and never hesitating to treat yourself!",
+    "s": "วันนี้เป็นจังหวะดีที่จะภูมิใจในความสามารถและสิ่งที่คุณสร้างมาด้วยสองมือของตัวเอง ลองให้รางวัลเล็กๆ ที่ทำให้ใจฟู ใช้เวลาดูแลตัวเองอย่างละเมียดละไม และดื่มด่ำกับความสงบสบายใจที่คุณคู่ควรได้รับนะ",
+    "sEn": "Take quiet pride today in the independence and comfort you have built with your own hands. Treat yourself to a small, mindful pleasure and savor the calm self-sufficiency you have so thoughtfully earned.",
     "v": [
       [
         "สำเร็จลุล่วงได้เป็นอย่างดี",
@@ -3067,8 +3067,8 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
   {
     "id": 73,
     "n": "Ten of Pentacles",
-    "s": "วาสนาผู้ใดหนอ รอบข้างสนับสนุนดี มีเกณฑ์ได้เงินก้อน",
-    "sEn": "What blessed good fortune—warm support all around, with a lovely chance of a generous lump sum!",
+    "s": "วันนี้มีพลังงานของความอบอุ่น ความมั่นคง และแรงสนับสนุนดีๆ จากครอบครัวหรือคนใกล้ชิด ลองใช้เวลากับคนที่คุณรักหรือวางแผนระยะยาวเพื่อความสบายใจในอนาคต สิ่งดีๆ ที่สะสมไว้กำลังโอบกอดคุณอยู่",
+    "sEn": "Warmth, lasting security, and heartfelt support from loved ones surround you today. Spend a gentle moment with people who feel like home or tend to a long-term plan—the solid foundation you are building holds you safely.",
     "v": [
       [
         "มีโอกาสได้รับข่าวดีในหน้าที่การงาน",
@@ -3105,8 +3105,8 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
   {
     "id": 74,
     "n": "Page of Pentacles",
-    "s": "โอกาสใหม่ๆ มาให้พิจารณา",
-    "sEn": "Fresh new opportunities are arriving for you to explore.",
+    "s": "วันนี้เหมาะกับการเริ่มต้นเรียนรู้ทักษะใหม่ วางแผนการเงิน หรือค่อยๆ ลงมือทำโปรเจกต์เล็กๆ ที่จับต้องได้ ไม่ต้องรีบเก่งในวันเดียว แค่ตั้งใจทีละนิดอย่างสม่ำเสมอ โอกาสดีๆ จะค่อยๆ เติบโตในมือคุณ",
+    "sEn": "Today is ideal for learning a practical new skill, tidying up a plan, or starting a tangible little project. You do not have to master everything overnight—steady, curious effort right now opens meaningful doors ahead.",
     "v": [
       [
         "มีโอกาสได้เรียนรู้ทักษะใหม่ๆ",
@@ -3155,8 +3155,8 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
   {
     "id": 75,
     "n": "Knight of Pentacles",
-    "s": "ความเสี่ยงที่ยิ่งใหญ่ที่สุด คือการไม่ยอมเสี่ยงอะไรเลย",
-    "sEn": "Sometimes the biggest risk of all is never daring to take a single step.",
+    "s": "ความขยัน ความรับผิดชอบ และการก้าวไปทีละขั้นอย่างสม่ำเสมอคือจุดแข็งที่น่ารักมากของคุณ วันนี้ไม่ต้องรีบแข่งกับใคร แค่ทำหน้าที่ตรงหน้าให้ดีที่สุดในจังหวะของตัวเอง แล้วพักผ่อนอย่างสบายใจเมื่อเสร็จงานนะ",
+    "sEn": "Your quiet dependability and steady step-by-step rhythm are true strengths today. There is no rush to race anyone—focus calmly on what is right in front of you, trust your consistency, and enjoy well-earned rest afterward.",
     "v": [
       [
         "ได้รับมอบหมายงานที่ต้องใช้ความอดทนและความละเอียดรอบคอบ เป็นช่วงเวลาที่ดีในการสร้างผลงานและความน่าเชื่อถือ",
@@ -3193,8 +3193,8 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
   {
     "id": 76,
     "n": "Queen of Pentacles",
-    "s": "อย่าเรียกว่าสายเปย์ ให้เรียกทุ่มเทและทุ่มตังค์",
-    "sEn": "Don't call it spoiling—call it pouring your whole heart (and wallet!) into the people you cherish.",
+    "s": "วันนี้หัวใจคุณเต็มไปด้วยความห่วงใยและอยากดูแลทั้งบ้าน งาน และคนรอบข้างให้เรียบร้อย แต่อย่าลืมแบ่งความอบอุ่นนั้นกลับมาดูแลตัวเองด้วยนะ ทานของอร่อย พักให้พอ แล้วความมั่งคั่งสบายใจจะอยู่กับคุณตลอดวัน",
+    "sEn": "Your nurturing energy shines as you care thoughtfully for your home, work, and loved ones today. Just be sure to save plenty of that same warmth for yourself—eat well, rest softly, and let grounded abundance comfort your day.",
     "v": [
       [
         "มีโอกาสดี ได้รับการอุปถัมภ์จากผู้ใหญ่",

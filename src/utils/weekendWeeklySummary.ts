@@ -222,7 +222,7 @@ export function computeWeekendWeeklySummary(params: {
 
   weekDates.forEach((dk, idx) => {
     const log = dailyLogs[dk];
-    const health = getEffectiveDailyHealthMetrics(dk, dailyLogs, healthData);
+    const health = getEffectiveDailyHealthMetrics(dk, dailyLogs, healthData, goals);
     const dayEntries = entriesByDate.get(dk) || [];
 
     if (dayEntries.length > 0 || hasMeaningfulDailyLog(log)) {

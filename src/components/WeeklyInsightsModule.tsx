@@ -297,7 +297,12 @@ export const WeeklyInsightsModule: React.FC<WeeklyInsightsModuleProps> = ({
 
       const foodEarned = Object.values(log?.goalFoodAwarded || {}).reduce((s, n) => s + n, 0);
 
-      const effectiveHealth = getEffectiveDailyHealthMetrics(dateKey, safeLogs, state.healthData);
+      const effectiveHealth = getEffectiveDailyHealthMetrics(
+        dateKey,
+        safeLogs,
+        state.healthData,
+        state.goals
+      );
 
       return {
         dateKey,

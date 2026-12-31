@@ -3558,7 +3558,8 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
               const dayHealthMetrics = getEffectiveDailyHealthMetrics(
                 selectedDate,
                 state.dailyLogs,
-                state.healthData
+                state.healthData,
+                state.goals
               );
               const hcSteps = dayHealthMetrics.stepsOrZero;
               const hcSleepMins = dayHealthMetrics.sleepMinutesOrZero;

@@ -125,8 +125,8 @@ export const CatSvg: React.FC<CatSvgProps> = ({
   className = '',
 }) => {
   const uid = useId().replace(/:/g, '');
-  // 0 = local sprite for resolved pose, 1 = remote GitHub fallback for same pose, 2 = local idle sprite
-  const [fallbackStep, setFallbackStep] = useState<0 | 1 | 2>(0);
+  // 0 = local sprite for resolved pose, 1 = remote GitHub fallback for same pose, 2 = local idle sprite, 3 = remote idle sprite
+  const [fallbackStep, setFallbackStep] = useState<0 | 1 | 2 | 3>(0);
 
   const safeCoat: CatCoat = coat in CAT_COATS ? coat : 'calico';
   const coatMeta = CAT_COATS[safeCoat];
@@ -304,7 +304,9 @@ export const CatSvg: React.FC<CatSvgProps> = ({
       ? getCatSpriteUrl({ coat: safeCoat, secretId, pose: targetPose })
       : fallbackStep === 1
       ? getCatSpriteRemoteFallbackUrl({ coat: safeCoat, secretId, pose: targetPose })
-      : getCatSpriteUrl({ coat: safeCoat, secretId, pose: 'idle' });
+      : fallbackStep === 2
+      ? getCatSpriteUrl({ coat: safeCoat, secretId, pose: 'idle' })
+      : getCatSpriteRemoteFallbackUrl({ coat: safeCoat, secretId, pose: 'idle' });
 
   const effectiveProgressPercent =
     typeof progressPercent === 'number'
@@ -382,15 +384,17 @@ export const CatSvg: React.FC<CatSvgProps> = ({
         <img
           src={spriteUrl}
           alt={altText}
-          loading={fillHeight ? 'eager' : 'lazy'}
-          decoding="async"
+          loading="eager"
+          decoding="auto"
           draggable={false}
           referrerPolicy="no-referrer"
           onError={() => {
             if (fallbackStep === 0) {
-              setFallbackStep(targetPose === 'idle' ? 1 : 1);
+              setFallbackStep(1);
             } else if (fallbackStep === 1 && targetPose !== 'idle') {
               setFallbackStep(2);
+            } else if (fallbackStep === 2 && targetPose !== 'idle') {
+              setFallbackStep(3);
             }
           }}
           className="w-full h-full max-w-full max-h-full object-contain object-bottom pointer-events-none select-none drop-shadow-[0_2px_3px_rgba(0,0,0,0.14)]"

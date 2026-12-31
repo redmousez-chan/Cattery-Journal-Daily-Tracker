@@ -890,6 +890,18 @@ export function mergeLocalHealthFieldsIntoDailyLogs(
 
   for (const [dateKey, localLog] of Object.entries(localPrev)) {
     if (!localLog || typeof localLog !== 'object') continue;
+    // Never leak Demo Mode health records (e.g. 8,650 steps / 7h 51m sleep / 32m workout) into real logs
+    const isDemoText = (s?: string) =>
+      typeof s === 'string' && /demo|จำลอง|ตัวอย่าง|simulated/i.test(s);
+    const localIsDemo =
+      localLog.healthDataSource === 'demo' ||
+      localLog.stepsDataSource === 'demo' ||
+      localLog.sleepDataSource === 'demo' ||
+      localLog.workoutDataSource === 'demo' ||
+      isDemoText(localLog.healthConnectSource) ||
+      isDemoText(localLog.sleepSource);
+    if (localIsDemo) continue;
+
     const hasLocalHealth =
       localLog.healthConnectSource !== undefined ||
       localLog.healthConnectUpdatedAt !== undefined ||

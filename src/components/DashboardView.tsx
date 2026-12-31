@@ -874,8 +874,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   );
 
   const todayEffectiveHealth = useMemo(
-    () => getEffectiveDailyHealthMetrics(todayKey, state.dailyLogs, state.healthData),
-    [todayKey, state.dailyLogs, state.healthData]
+    () => getEffectiveDailyHealthMetrics(todayKey, state.dailyLogs, state.healthData, state.goals),
+    [todayKey, state.dailyLogs, state.healthData, state.goals]
   );
 
   // Adaptive emotional tone linked to today's mood check-in, merged sleep hours, Rest Day, onboarding tone, and goal momentum
@@ -1821,11 +1821,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         // HEALTH CONNECT SUMMARY CARD (Sortable & Toggleable in Dashboard Layout)
         // ------------------------------------------------------------------
         if (widget.id === 'healthConnect') {
-          const todayHealth = getEffectiveDailyHealthMetrics(
-            todayKey,
-            state.dailyLogs,
-            state.healthData
-          );
+          const todayHealth = todayEffectiveHealth;
           const targetHealthDate = todayKey;
           const stepsVal = todayHealth.stepsOrZero;
           const sleepMinutesVal = todayHealth.sleepMinutesOrZero;
@@ -1888,34 +1884,42 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                         </span>
                       )}
                     </div>
-                    <div className="min-w-0 flex flex-wrap items-center gap-x-2 gap-y-0.5 font-mono-num tabular-nums text-xs">
-                      <span className="whitespace-nowrap">
-                        👟{' '}
-                        <strong className="text-[#1A2620] dark:text-white">
-                          {stepsVal.toLocaleString(locale)}
-                        </strong>
-                        {isEn ? ' steps' : ' ก้าว'}
-                      </span>
-                      <span className="text-black/25 dark:text-white/25" aria-hidden="true">·</span>
-                      <span className="whitespace-nowrap">
-                        😴{' '}
-                        <strong className="text-[#1A2620] dark:text-white">
-                          {sleepMinutesVal > 0
-                            ? formatSleepDuration(sleepMinutesVal, isEn)
-                            : isEn
-                            ? '0h 0m'
-                            : '0 ชม. 0 น.'}
-                        </strong>
-                      </span>
-                      <span className="text-black/25 dark:text-white/25" aria-hidden="true">·</span>
-                      <span className="whitespace-nowrap">
-                        🏃{' '}
-                        <strong className="text-[#1A2620] dark:text-white">
-                          {workoutVal}
-                          {isEn ? 'm' : ' น.'}
-                        </strong>
-                      </span>
-                    </div>
+                    {hasAnyMetric ? (
+                      <div className="min-w-0 flex flex-wrap items-center gap-x-2 gap-y-0.5 font-mono-num tabular-nums text-xs">
+                        <span className="whitespace-nowrap">
+                          👟{' '}
+                          <strong className="text-[#1A2620] dark:text-white">
+                            {stepsVal.toLocaleString(locale)}
+                          </strong>
+                          {isEn ? ' steps' : ' ก้าว'}
+                        </span>
+                        <span className="text-black/25 dark:text-white/25" aria-hidden="true">·</span>
+                        <span className="whitespace-nowrap">
+                          😴{' '}
+                          {sleepMinutesVal > 0 ? (
+                            <strong className="text-[#1A2620] dark:text-white">
+                              {formatSleepDuration(sleepMinutesVal, isEn)}
+                            </strong>
+                          ) : (
+                            <span className="font-sans text-[11px] text-[#7A8780] dark:text-[#8E9B94]">
+                              {isEn ? 'Not logged' : 'ยังไม่ได้บันทึก'}
+                            </span>
+                          )}
+                        </span>
+                        <span className="text-black/25 dark:text-white/25" aria-hidden="true">·</span>
+                        <span className="whitespace-nowrap">
+                          🏃{' '}
+                          <strong className="text-[#1A2620] dark:text-white">
+                            {workoutVal}
+                            {isEn ? 'm' : ' น.'}
+                          </strong>
+                        </span>
+                      </div>
+                    ) : (
+                      <div className="text-[11px] text-[#7A8780] dark:text-[#8E9B94]">
+                        {isEn ? 'Not logged yet today' : 'ยังไม่ได้บันทึกข้อมูลสุขภาพวันนี้'}
+                      </div>
+                    )}
                   </div>
                   <ChevronRight className="w-4 h-4 text-[#5E6B63] dark:text-[#98A69D] shrink-0" />
                 </button>

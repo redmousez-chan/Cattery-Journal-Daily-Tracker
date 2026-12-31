@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Briefcase, Check, Gem, Heart, Leaf, Lock, PenLine, Sparkles, Wallet } from 'lucide-react';
+import { Briefcase, Check, Crown, Gem, Heart, Leaf, Lock, PenLine, Sparkles, Wallet } from 'lucide-react';
 import { PageTipBanner } from './PageTipBanner';
 import { SATURDAY_SISTER_CARDS } from '../data/tarotDeckData';
 import { getCrystalForTarotCard } from '../data/tarotCrystalPairing';
@@ -388,74 +388,160 @@ export const SaturdaySisterTarot: React.FC<SaturdaySisterTarotProps> = ({
             </div>
           )}
 
-          {/* 4 Detailed Domain Cards (Work, Money, Love Singles/Couples, Health) */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            {/* Work */}
-            <div className="p-4 rounded-2xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 space-y-1.5">
-              <div className="flex items-center gap-2 text-xs font-semibold text-[#C26D27]">
-                <Briefcase className="w-3.5 h-3.5" />
-                <span>{lang === 'th' ? 'การงาน' : 'Work'}</span>
+          {/* 4 Detailed Domain Cards (Pro-only; Blurred Preview + Unlock CTA for Free users) */}
+          {isPro ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {/* Work */}
+              <div className="p-4 rounded-2xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 space-y-1.5">
+                <div className="flex items-center gap-2 text-xs font-semibold text-[#C26D27]">
+                  <Briefcase className="w-3.5 h-3.5" />
+                  <span>{lang === 'th' ? 'การงาน' : 'Work'}</span>
+                </div>
+                {quoteSet[0] && <div className="text-xs font-semibold">{quoteSet[0]}</div>}
+                <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] leading-relaxed">
+                  {activeDetails?.w}
+                </p>
               </div>
-              {quoteSet[0] && <div className="text-xs font-semibold">{quoteSet[0]}</div>}
-              <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] leading-relaxed">
-                {activeDetails?.w}
-              </p>
-            </div>
 
-            {/* Money */}
-            <div className="p-4 rounded-2xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 space-y-1.5">
-              <div className="flex items-center gap-2 text-xs font-semibold text-[#7B4FA3] dark:text-purple-300">
-                <Wallet className="w-3.5 h-3.5" />
-                <span>{lang === 'th' ? 'การเงิน' : 'Money'}</span>
+              {/* Money */}
+              <div className="p-4 rounded-2xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 space-y-1.5">
+                <div className="flex items-center gap-2 text-xs font-semibold text-[#7B4FA3] dark:text-purple-300">
+                  <Wallet className="w-3.5 h-3.5" />
+                  <span>{lang === 'th' ? 'การเงิน' : 'Money'}</span>
+                </div>
+                {quoteSet[1] && <div className="text-xs font-semibold">{quoteSet[1]}</div>}
+                <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] leading-relaxed">
+                  {activeDetails?.m}
+                </p>
               </div>
-              {quoteSet[1] && <div className="text-xs font-semibold">{quoteSet[1]}</div>}
-              <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] leading-relaxed">
-                {activeDetails?.m}
-              </p>
-            </div>
 
-            {/* Love */}
-            <div className="p-4 rounded-2xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 space-y-1.5">
-              <div className="flex items-center gap-2 text-xs font-semibold text-[#C44D6D] dark:text-rose-300">
-                <Heart className="w-3.5 h-3.5" />
-                <span>{lang === 'th' ? 'ความรัก' : 'Love'}</span>
+              {/* Love */}
+              <div className="p-4 rounded-2xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 space-y-1.5">
+                <div className="flex items-center gap-2 text-xs font-semibold text-[#C44D6D] dark:text-rose-300">
+                  <Heart className="w-3.5 h-3.5" />
+                  <span>{lang === 'th' ? 'ความรัก' : 'Love'}</span>
+                </div>
+                {quoteSet[2] && <div className="text-xs font-semibold">{quoteSet[2]}</div>}
+                <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] space-y-1 leading-relaxed">
+                  {activeDetails?.s && (
+                    <p>
+                      <strong className="text-[#1A2620] dark:text-white">
+                        {lang === 'th' ? 'คนโสด:' : 'Singles:'}
+                      </strong>{' '}
+                      {activeDetails.s}
+                    </p>
+                  )}
+                  {activeDetails?.c && (
+                    <p>
+                      <strong className="text-[#1A2620] dark:text-white">
+                        {lang === 'th' ? 'คนมีคู่:' : 'Couples:'}
+                      </strong>{' '}
+                      {activeDetails.c}
+                    </p>
+                  )}
+                  {!activeDetails?.s && !activeDetails?.c && activeDetails?.lv && (
+                    <p>{activeDetails.lv}</p>
+                  )}
+                </div>
               </div>
-              {quoteSet[2] && <div className="text-xs font-semibold">{quoteSet[2]}</div>}
-              <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] space-y-1 leading-relaxed">
-                {activeDetails?.s && (
-                  <p>
-                    <strong className="text-[#1A2620] dark:text-white">
-                      {lang === 'th' ? 'คนโสด:' : 'Singles:'}
-                    </strong>{' '}
-                    {activeDetails.s}
-                  </p>
-                )}
-                {activeDetails?.c && (
-                  <p>
-                    <strong className="text-[#1A2620] dark:text-white">
-                      {lang === 'th' ? 'คนมีคู่:' : 'Couples:'}
-                    </strong>{' '}
-                    {activeDetails.c}
-                  </p>
-                )}
-                {!activeDetails?.s && !activeDetails?.c && activeDetails?.lv && (
-                  <p>{activeDetails.lv}</p>
-                )}
-              </div>
-            </div>
 
-            {/* Health */}
-            <div className="p-4 rounded-2xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 space-y-1.5">
-              <div className="flex items-center gap-2 text-xs font-semibold text-[#2F6B4F] dark:text-[#7AC49D]">
-                <Leaf className="w-3.5 h-3.5" />
-                <span>{lang === 'th' ? 'สุขภาพ' : 'Health'}</span>
+              {/* Health */}
+              <div className="p-4 rounded-2xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 space-y-1.5">
+                <div className="flex items-center gap-2 text-xs font-semibold text-[#2F6B4F] dark:text-[#7AC49D]">
+                  <Leaf className="w-3.5 h-3.5" />
+                  <span>{lang === 'th' ? 'สุขภาพ' : 'Health'}</span>
+                </div>
+                {quoteSet[3] && <div className="text-xs font-semibold">{quoteSet[3]}</div>}
+                <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] leading-relaxed">
+                  {activeDetails?.h}
+                </p>
               </div>
-              {quoteSet[3] && <div className="text-xs font-semibold">{quoteSet[3]}</div>}
-              <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] leading-relaxed">
-                {activeDetails?.h}
-              </p>
             </div>
-          </div>
+          ) : (
+            <div className="relative rounded-2xl overflow-hidden border border-[#D99B38]/40 dark:border-[#F0B45A]/30 bg-white dark:bg-[#17211C] min-h-[188px]">
+              {/* Blurred 4-Domain Visual Preview Layer (no Pro copy leaked in DOM) */}
+              <div
+                aria-hidden="true"
+                className="absolute inset-0 grid grid-cols-2 gap-2.5 p-3.5 select-none pointer-events-none blur-[4.5px] opacity-50"
+              >
+                <div className="p-3 rounded-xl bg-[#FAF8F4] dark:bg-white/5 border border-black/6 dark:border-white/8 space-y-1.5">
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-[#C26D27]">
+                    <Briefcase className="w-3.5 h-3.5" />
+                    <span>{lang === 'th' ? 'การงาน' : 'Work'}</span>
+                  </div>
+                  <div className="h-2.5 w-5/6 rounded-full bg-black/15 dark:bg-white/15" />
+                  <div className="h-2 w-full rounded-full bg-black/10 dark:bg-white/10" />
+                  <div className="h-2 w-4/5 rounded-full bg-black/10 dark:bg-white/10" />
+                </div>
+                <div className="p-3 rounded-xl bg-[#FAF8F4] dark:bg-white/5 border border-black/6 dark:border-white/8 space-y-1.5">
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-[#7B4FA3] dark:text-purple-300">
+                    <Wallet className="w-3.5 h-3.5" />
+                    <span>{lang === 'th' ? 'การเงิน' : 'Money'}</span>
+                  </div>
+                  <div className="h-2.5 w-4/5 rounded-full bg-black/15 dark:bg-white/15" />
+                  <div className="h-2 w-full rounded-full bg-black/10 dark:bg-white/10" />
+                  <div className="h-2 w-3/4 rounded-full bg-black/10 dark:bg-white/10" />
+                </div>
+                <div className="p-3 rounded-xl bg-[#FAF8F4] dark:bg-white/5 border border-black/6 dark:border-white/8 space-y-1.5">
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-[#C44D6D] dark:text-rose-300">
+                    <Heart className="w-3.5 h-3.5" />
+                    <span>{lang === 'th' ? 'ความรัก' : 'Love'}</span>
+                  </div>
+                  <div className="h-2.5 w-5/6 rounded-full bg-black/15 dark:bg-white/15" />
+                  <div className="h-2 w-full rounded-full bg-black/10 dark:bg-white/10" />
+                  <div className="h-2 w-2/3 rounded-full bg-black/10 dark:bg-white/10" />
+                </div>
+                <div className="p-3 rounded-xl bg-[#FAF8F4] dark:bg-white/5 border border-black/6 dark:border-white/8 space-y-1.5">
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-[#2F6B4F] dark:text-[#7AC49D]">
+                    <Leaf className="w-3.5 h-3.5" />
+                    <span>{lang === 'th' ? 'สุขภาพ' : 'Health'}</span>
+                  </div>
+                  <div className="h-2.5 w-4/5 rounded-full bg-black/15 dark:bg-white/15" />
+                  <div className="h-2 w-full rounded-full bg-black/10 dark:bg-white/10" />
+                  <div className="h-2 w-3/5 rounded-full bg-black/10 dark:bg-white/10" />
+                </div>
+              </div>
+
+              {/* Lock Overlay & Pro Upgrade CTA */}
+              <div className="relative z-10 min-h-[188px] flex flex-col items-center justify-center text-center px-4 py-5 bg-[#FAF8F4]/78 dark:bg-[#131B17]/82 backdrop-blur-[1.5px]">
+                <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#FFF3D6] dark:bg-[#3A2D14] text-[#9A5E0F] dark:text-[#F2C078] border border-[#D99B38]/35 text-[11px] font-bold mb-2">
+                  <Lock className="w-3 h-3 shrink-0" />
+                  <span>Cattery Pro</span>
+                </div>
+                <p className="text-xs sm:text-sm font-bold text-[#1A2620] dark:text-[#EDF2EE] max-w-sm leading-snug">
+                  {lang === 'th'
+                    ? 'ปลดล็อกคำทำนายเจาะลึก 4 ด้าน (การงาน · การเงิน · ความรัก · สุขภาพ) ด้วย Cattery Pro'
+                    : 'Unlock 4 Deep-Dive Readings (Work · Money · Love · Health) with Cattery Pro'}
+                </p>
+                <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[11px] text-[#5E6B63] dark:text-[#A3B2A9] mt-1.5 mb-3">
+                  <span className="inline-flex items-center gap-1">
+                    <Briefcase className="w-3 h-3 text-[#C26D27]" />
+                    {lang === 'th' ? 'การงาน' : 'Work'}
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <Wallet className="w-3 h-3 text-[#7B4FA3] dark:text-purple-300" />
+                    {lang === 'th' ? 'การเงิน' : 'Money'}
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <Heart className="w-3 h-3 text-[#C44D6D] dark:text-rose-300" />
+                    {lang === 'th' ? 'ความรัก' : 'Love'}
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <Leaf className="w-3 h-3 text-[#2F6B4F] dark:text-[#7AC49D]" />
+                    {lang === 'th' ? 'สุขภาพ' : 'Health'}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onRequestPro?.('tarot')}
+                  className="min-h-[40px] px-5 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] active:scale-[0.99] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 shadow-sm transition-all cursor-pointer"
+                >
+                  <Crown className="w-3.5 h-3.5 shrink-0 text-[#F2C078]" />
+                  <span>{lang === 'th' ? 'ปลดล็อก Pro' : 'Unlock Pro'}</span>
+                </button>
+              </div>
+            </div>
+          )}
 
           {/* Healing Crystal Card (placed directly after Health reading) */}
           {pairedCrystal && (

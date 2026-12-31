@@ -190,8 +190,8 @@ export function evaluateFamilySecretCatUnlocks(room: FamilyRoom): SecretCatId[] 
 
 /**
  * Offline / Local Fallback Room Creator:
- * Creates a full-featured local room WITH 1 warm demo household partner ("พี่มิ้นท์")
- * and starter co-op goals + house list so users can test immediately without cloud env vars or 2 devices.
+ * Creates a clean empty local Family Space room containing only the owner,
+ * ready to start adding real shared goals or inviting family members.
  */
 export function createLocalFallbackRoom(
   ownerUid: string,
@@ -200,84 +200,14 @@ export function createLocalFallbackRoom(
   language: 'th' | 'en' = 'th'
 ): FamilyRoom {
   const nowIso = new Date().toISOString();
-  const todayStr = getTodayDateStr();
   const isEn = language === 'en';
-  const demoUid = 'demo_partner_mint';
-  const demoName = isEn ? 'Mint (Demo Partner)' : 'พี่มิ้นท์ (สมาชิกจำลอง)';
-
-  const targetDateObj = new Date();
-  targetDateObj.setDate(targetDateObj.getDate() + 30);
-  const targetDate = `${targetDateObj.getFullYear()}-${String(targetDateObj.getMonth() + 1).padStart(
-    2,
-    '0'
-  )}-${String(targetDateObj.getDate()).padStart(2, '0')}`;
-
-  const starterGoal1: FamilySharedGoal = {
-    id: `fgoal_demo_active_${Date.now().toString(36)}`,
-    title: isEn ? 'Walk & exercise together (10 sessions)' : 'ออกกำลังกาย / เดินวิ่งสะสมด้วยกัน',
-    dimension: 'physical',
-    category: 'active',
-    unit: isEn ? 'sessions' : 'ครั้ง',
-    targetTotal: 10,
-    currentTotal: 3,
-    dailyStepHint: 1,
-    targetDate,
-    catCoat: 'ginger',
-    catName: isEn ? 'Marmalade' : 'น้องส้มจี๊ด',
-    createdByUid: ownerUid,
-    createdByName: ownerProfile.displayName,
-    contributions: {
-      [ownerUid]: { displayName: ownerProfile.displayName, amount: 1, lastUpdatedAt: nowIso },
-      [demoUid]: { displayName: demoName, amount: 2, lastUpdatedAt: nowIso },
-    },
-    completed: false,
-    createdAt: nowIso,
-  };
-
-  const starterGoal2: FamilySharedGoal = {
-    id: `fgoal_demo_chore_${Date.now().toString(36)}`,
-    title: isEn ? 'Tidy home & cook meals together' : 'ช่วยกันจัดบ้านและทำอาหารกินเอง',
-    dimension: 'relationships',
-    category: 'chore',
-    unit: isEn ? 'times' : 'ครั้ง',
-    targetTotal: 15,
-    currentTotal: 4,
-    dailyStepHint: 1,
-    targetDate,
-    catCoat: 'white_cream',
-    catName: isEn ? 'Cloudy' : 'น้องปุย',
-    createdByUid: demoUid,
-    createdByName: demoName,
-    contributions: {
-      [ownerUid]: { displayName: ownerProfile.displayName, amount: 2, lastUpdatedAt: nowIso },
-      [demoUid]: { displayName: demoName, amount: 2, lastUpdatedAt: nowIso },
-    },
-    completed: false,
-    createdAt: nowIso,
-  };
-
-  const demoMember: FamilyMemberProfile = {
-    uid: demoUid,
-    displayName: demoName,
-    avatarEmoji: '🦊',
-    role: 'member',
-    isDemoMember: true,
-    joinedAt: nowIso,
-    todayDate: todayStr,
-    todayMoodScore: 4,
-    todayMoodLabel: isEn ? 'Calm & Happy' : 'สบายใจ',
-    activeCatsCount: 2,
-    favoriteCatCoat: 'ginger',
-    privacy: { ...DEFAULT_FAMILY_PRIVACY },
-    lastActiveAt: nowIso,
-  };
 
   return {
     roomId: generateRoomId(),
     inviteCode: generateInviteCode(6),
     roomName: roomName.trim().slice(0, 80) || (isEn ? 'Our Cozy Home' : 'บ้านแมวของเรา'),
     ownerId: ownerUid,
-    memberIds: [ownerUid, demoUid],
+    memberIds: [ownerUid],
     members: {
       [ownerUid]: {
         ...ownerProfile,
@@ -286,60 +216,19 @@ export function createLocalFallbackRoom(
         joinedAt: nowIso,
         lastActiveAt: nowIso,
       },
-      [demoUid]: demoMember,
     },
-    sharedGoals: [starterGoal1, starterGoal2],
-    cheers: [
-      {
-        id: `cheer_welcome_${Date.now().toString(36)}`,
-        fromUid: demoUid,
-        fromName: demoName,
-        toUid: ownerUid,
-        toName: ownerProfile.displayName,
-        emoji: '🐾',
-        message: isEn
-          ? 'Welcome to our Family Space! Tap "+1" or "Send Cheer" anytime to try co-op mode together.'
-          : 'ยินดีต้อนรับสู่บ้านครอบครัวของเรา! ลองกดเพิ่มความคืบหน้าหรือปุ่ม "🐾 ส่งกำลังใจ" ดูได้เลยนะ',
-        createdAt: nowIso,
-      },
-    ],
+    sharedGoals: [],
+    cheers: [],
     unlockedFamilySecretCats: [],
-    totalCoopCheckIns: 3,
-    totalCheersSent: 1,
+    totalCoopCheckIns: 0,
+    totalCheersSent: 0,
     completedGoalsCount: 0,
-    sharedCalendarItems: [
-      {
-        id: `fcal_demo_${Date.now().toString(36)}`,
-        title: isEn ? 'Family Sunday Dinner & Movie Night' : 'นัดกินข้าวเย็นและดูหนังพร้อมหน้า',
-        date: todayStr,
-        time: '19:00',
-        addedByName: demoName,
-        createdAt: nowIso,
-      },
-    ],
-    sharedHouseList: [
-      {
-        id: `fhouse_1_${Date.now().toString(36)}`,
-        title: isEn ? 'Fresh milk & cat treats' : 'นมสดและขนมแมวเลีย',
-        kind: 'shopping',
-        checked: false,
-        addedByName: demoName,
-        createdAt: nowIso,
-      },
-      {
-        id: `fhouse_2_${Date.now().toString(36)}`,
-        title: isEn ? 'Dinner idea: Warm tofu & veggie soup' : 'มื้อเย็นวันนี้: แกงจืดเต้าหู้หมูสับร้อนๆ',
-        kind: 'meal',
-        checked: false,
-        addedByName: ownerProfile.displayName,
-        createdAt: nowIso,
-      },
-    ],
+    sharedCalendarItems: [],
+    sharedHouseList: [],
     coopStats: {
-      streakDays: 1,
-      lastActiveDate: getYesterdayDateStr(),
-      choreCheckIns: 4,
-      activeCheckIns: 3,
+      streakDays: 0,
+      choreCheckIns: 0,
+      activeCheckIns: 0,
       sharedCatCare: {},
     },
     createdAt: nowIso,
