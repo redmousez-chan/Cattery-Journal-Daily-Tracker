@@ -1395,27 +1395,96 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
       {/* First-Time Contextual Tip Banner (Goals) */}
       {!customizeMode && <PageTipBanner tipId="goals" language={language} />}
 
-      {/* Header + Segmented View Switcher (Goals / Weekly & Radar Analytics / Milestones) */}
-      <div
-        data-tour="goals-section"
-        className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 sm:gap-3 min-w-0"
-      >
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between lg:justify-start gap-2 sm:gap-3">
-            <h1 className="text-xl sm:text-2xl font-semibold break-words shrink-0">
-              {t.goalsPageTitle}
-            </h1>
-            <div className="w-full sm:w-auto min-w-0">
+      {/* Balanced 2-Row Responsive Header (prevents overlap on iPad / Mobile / Desktop) */}
+      {(() => {
+        const visibleSections = effectiveSections.filter(
+          (s) => s.visible || (s.id === 'activeGoals' && Boolean(highlightedGoalId))
+        );
+        const showHorizon =
+          scopeView !== 'family' && visibleSections.some((s) => s.id === 'horizonFilter');
+        const showDimension =
+          scopeView === 'family' || visibleSections.some((s) => s.id === 'dimensionFilter');
+        const hasAnyGoalForOverview =
+          (scopeView !== 'family' && filteredGoals.length > 0) ||
+          (scopeView !== 'personal' && (familyRoom?.sharedGoals?.length || 0) > 0);
+
+        return (
+          <div data-tour="goals-section" className="space-y-2.5 sm:space-y-3 min-w-0">
+            {/* Row 1: Page Title (left) + Goals | Charts | Badges switcher (right) */}
+            <div className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3 min-w-0">
+              <h1 className="text-xl sm:text-2xl font-semibold break-words shrink-0">
+                {t.goalsPageTitle}
+              </h1>
+
+              {state && (
+                <div
+                  role="tablist"
+                  data-senior-tab-grid="3"
+                  aria-label={isEn ? 'Goals sections' : 'มุมมองหน้าเป้าหมาย'}
+                  className="w-full md:w-auto max-w-full grid grid-cols-3 gap-1.5 p-1.5 rounded-2xl bg-[#FFFDF9] dark:bg-[#1E1A17] border border-[#E5D4C1] dark:border-white/10 shrink-0"
+                >
+                  {(
+                    [
+                      {
+                        id: 'goals' as const,
+                        label: isEn ? 'Goals' : 'เป้าหมาย',
+                        icon: Target,
+                      },
+                      {
+                        id: 'insights' as const,
+                        label: isEn ? 'Charts' : 'กราฟสมดุล',
+                        icon: BarChart3,
+                      },
+                      {
+                        id: 'milestones' as const,
+                        label: isEn ? 'Badges' : 'รางวัล',
+                        icon: Award,
+                      },
+                    ] as const
+                  ).map((tab) => {
+                    const Icon = tab.icon;
+                    const active = subTab === tab.id;
+                    return (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        role="tab"
+                        data-elderly-compact="true"
+                        aria-selected={active}
+                        onClick={() => setSubTab(tab.id)}
+                        className={`justify-center min-w-0 min-h-[50px] sm:min-h-[42px] px-1.5 sm:px-3.5 rounded-xl text-xs sm:text-[14px] font-semibold inline-flex flex-col sm:flex-row items-center gap-1 sm:gap-2 whitespace-nowrap transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-[var(--accent)] text-white shadow-xs'
+                            : 'text-[#5C4433] dark:text-[#D5C3B3] hover:text-[#1A2620] dark:hover:text-white'
+                        }`}
+                      >
+                        <Icon className="w-4 h-4 sm:w-5 sm:h-5 shrink-0" strokeWidth={2} />
+                        <span data-senior-keep-size="true" className="whitespace-nowrap">
+                          {tab.label}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            {/* Row 2: Scope Switcher Personal | Family | All (left) + Filters & List/Overview Switcher (right) */}
+            <div
+              data-senior-filter-row="true"
+              data-senior-filter-wrap="true"
+              className="flex flex-wrap items-center justify-between gap-2 min-w-0"
+            >
               <div
                 role="group"
                 data-senior-scope-row="true"
                 aria-label={isEn ? 'Personal or Family view' : 'สลับมุมมองส่วนตัวและครอบครัว'}
-                className="w-full sm:w-auto flex flex-nowrap items-center gap-1 p-1 rounded-xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10"
+                className="w-full sm:w-auto max-w-full flex flex-nowrap items-center gap-1 p-1 rounded-xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 shrink-0"
               >
                 <button
                   type="button"
                   onClick={() => changeScopeView('personal')}
-                  className={`flex-[1.05] sm:flex-none min-w-0 min-h-[38px] px-2 sm:px-3 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1 whitespace-nowrap transition-colors cursor-pointer ${
+                  className={`flex-[1.05] sm:flex-none min-w-0 min-h-[36px] px-2.5 sm:px-3 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1 whitespace-nowrap transition-colors cursor-pointer ${
                     scopeView === 'personal'
                       ? 'bg-[var(--accent)] text-white'
                       : 'text-[#5E6B63] dark:text-[#98A69D] hover:text-[#1A2620] dark:hover:text-white'
@@ -1427,7 +1496,7 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                 <button
                   type="button"
                   onClick={() => changeScopeView('family')}
-                  className={`flex-[1.25] sm:flex-none min-w-0 min-h-[38px] px-2 sm:px-3 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1 whitespace-nowrap transition-colors cursor-pointer ${
+                  className={`flex-[1.25] sm:flex-none min-w-0 min-h-[36px] px-2.5 sm:px-3 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1 whitespace-nowrap transition-colors cursor-pointer ${
                     scopeView === 'family'
                       ? 'bg-amber-600 text-white'
                       : 'text-[#5E6B63] dark:text-[#98A69D] hover:text-[#1A2620] dark:hover:text-white'
@@ -1444,7 +1513,7 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                 <button
                   type="button"
                   onClick={() => changeScopeView('all')}
-                  className={`flex-[0.75] sm:flex-none min-w-0 min-h-[38px] px-2 sm:px-3 rounded-lg text-xs font-semibold inline-flex items-center justify-center whitespace-nowrap transition-colors cursor-pointer ${
+                  className={`flex-[0.75] sm:flex-none min-w-0 min-h-[36px] px-2.5 sm:px-3 rounded-lg text-xs font-semibold inline-flex items-center justify-center whitespace-nowrap transition-colors cursor-pointer ${
                     scopeView === 'all'
                       ? 'bg-[var(--accent)] text-white'
                       : 'text-[#5E6B63] dark:text-[#98A69D] hover:text-[#1A2620] dark:hover:text-white'
@@ -1453,62 +1522,27 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                   <span className="whitespace-nowrap">{isEn ? 'All' : 'รวม'}</span>
                 </button>
               </div>
-            </div>
-          </div>
-        </div>
 
-        {state && (
-          <div
-            role="tablist"
-            data-senior-tab-grid="3"
-            aria-label={isEn ? 'Goals sections' : 'มุมมองหน้าเป้าหมาย'}
-            className="w-full lg:w-auto max-w-full grid grid-cols-3 gap-1.5 p-1.5 rounded-2xl bg-[#FFFDF9] dark:bg-[#1E1A17] border border-[#E5D4C1] dark:border-white/10 shrink-0"
-          >
-            {(
-              [
-                {
-                  id: 'goals' as const,
-                  label: isEn ? 'Goals' : 'เป้าหมาย',
-                  icon: Target,
-                },
-                {
-                  id: 'insights' as const,
-                  label: isEn ? 'Charts' : 'กราฟสมดุล',
-                  icon: BarChart3,
-                },
-                {
-                  id: 'milestones' as const,
-                  label: isEn ? 'Badges' : 'รางวัล',
-                  icon: Award,
-                },
-              ] as const
-            ).map((tab) => {
-              const Icon = tab.icon;
-              const active = subTab === tab.id;
-              return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    role="tab"
-                    data-elderly-compact="true"
-                    aria-selected={active}
-                    onClick={() => setSubTab(tab.id)}
-                    className={`justify-center min-w-0 min-h-[52px] sm:min-h-[44px] px-1.5 sm:px-3.5 rounded-xl text-xs sm:text-[14px] font-semibold inline-flex flex-col sm:flex-row items-center gap-1 sm:gap-2 whitespace-nowrap transition-colors cursor-pointer ${
-                      active
-                        ? 'bg-[var(--accent)] text-white shadow-xs'
-                        : 'text-[#5C4433] dark:text-[#D5C3B3] hover:text-[#1A2620] dark:hover:text-white'
-                    }`}
-                  >
-                    <Icon className="w-4 h-4 sm:w-5 sm:h-5 shrink-0" strokeWidth={2} />
-                    <span data-senior-keep-size="true" className="whitespace-nowrap">
-                      {tab.label}
-                    </span>
-                  </button>
-              );
-            })}
+              {subTab === 'goals' && (
+                <div className="w-full sm:w-auto flex flex-wrap items-center justify-between sm:justify-end gap-2 shrink-0 sm:ml-auto">
+                  {(showHorizon || showDimension) && (
+                    <div data-no-elderly-wrap="true" className="flex flex-wrap items-center gap-2 shrink-0">
+                      {showHorizon && renderHorizonDropdown()}
+                      {showDimension && renderDimensionDropdown()}
+                    </div>
+                  )}
+                  {renderViewModeSwitcher()}
+                </div>
+              )}
+            </div>
+
+            {subTab === 'goals' &&
+              goalsViewMode === 'overview' &&
+              hasAnyGoalForOverview &&
+              renderHeatmapLegendBar()}
           </div>
-        )}
-      </div>
+        );
+      })()}
 
       {/* Context-Aware Customize Mode Banner for Goals Screen */}
       {customizeMode && (
@@ -1612,39 +1646,6 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
           {logFeedback}
         </div>
       )}
-
-      {/* Unified Top Control Bar: Filters + List/Overview Switcher + Shared 14/28d Heatmap Bar */}
-      {subTab === 'goals' && (() => {
-        const visibleSections = effectiveSections.filter(
-          (s) => s.visible || (s.id === 'activeGoals' && Boolean(highlightedGoalId))
-        );
-        const showHorizon =
-          scopeView !== 'family' && visibleSections.some((s) => s.id === 'horizonFilter');
-        const showDimension =
-          scopeView === 'family' || visibleSections.some((s) => s.id === 'dimensionFilter');
-        const hasAnyGoalForOverview =
-          (scopeView !== 'family' && filteredGoals.length > 0) ||
-          (scopeView !== 'personal' && (familyRoom?.sharedGoals?.length || 0) > 0);
-
-        return (
-          <div className="space-y-2.5">
-            <div
-              data-senior-filter-row="true"
-              data-senior-filter-wrap="true"
-              className="flex flex-wrap items-center justify-between gap-2"
-            >
-              {(showHorizon || showDimension) && (
-                <div data-no-elderly-wrap="true" className="flex items-center gap-2 shrink-0">
-                  {showHorizon && renderHorizonDropdown()}
-                  {showDimension && renderDimensionDropdown()}
-                </div>
-              )}
-              {renderViewModeSwitcher()}
-            </div>
-            {goalsViewMode === 'overview' && hasAnyGoalForOverview && renderHeatmapLegendBar()}
-          </div>
-        );
-      })()}
 
       {subTab === 'goals' && (scopeView === 'family' || scopeView === 'all') && (
         <section className="space-y-3">
