@@ -4,7 +4,10 @@ import {
 } from '../data/dimensions';
 import { isActivePersonalGoal } from './goalPeriod';
 import { doesEntryOccurOnDate, isEntryDoneOnDate } from './recurrence';
-import { getEffectiveDailyHealthMetrics } from './journalMetrics';
+import {
+  getEffectiveDailyHealthMetrics,
+  getEffectiveDailyWaterGlasses,
+} from './journalMetrics';
 import { formatSleepDuration, resolveSleepMinutes } from '../services/weatherAndHealth';
 import type {
   AppLanguage,
@@ -136,14 +139,17 @@ function getMondayToSundayDates(referenceDate: Date): Date[] {
   return days;
 }
 
-function hasMeaningfulDailyLog(log?: DailyTrackerLog): boolean {
-  if (!log) return false;
+function hasMeaningfulDailyLog(
+  log?: DailyTrackerLog,
+  effectiveWaterGlasses?: number
+): boolean {
+  if (!log) return (effectiveWaterGlasses ?? 0) > 0;
   if (log.moodScore) return true;
   if (resolveSleepMinutes(log) !== null) return true;
   if (log.bedtimeStory && log.bedtimeStory.trim().length > 0) return true;
   if (log.moodReason && log.moodReason.trim().length > 0) return true;
   if (log.activities && log.activities.length > 0) return true;
-  if (typeof log.waterGlasses === 'number' && log.waterGlasses > 0) return true;
+  if ((effectiveWaterGlasses ?? log.waterGlasses ?? 0) > 0) return true;
   if (log.tarotDraw) return true;
   if (typeof log.catFeedings === 'number' && log.catFeedings > 0) return true;
   if (log.noSpendingDay || log.restDay) return true;
@@ -223,9 +229,10 @@ export function computeWeekendWeeklySummary(params: {
   weekDates.forEach((dk, idx) => {
     const log = dailyLogs[dk];
     const health = getEffectiveDailyHealthMetrics(dk, dailyLogs, healthData, goals);
+    const effectiveWater = getEffectiveDailyWaterGlasses(dk, dailyLogs, goals);
     const dayEntries = entriesByDate.get(dk) || [];
 
-    if (dayEntries.length > 0 || hasMeaningfulDailyLog(log)) {
+    if (dayEntries.length > 0 || hasMeaningfulDailyLog(log, effectiveWater)) {
       activeDaysCount += 1;
     }
 

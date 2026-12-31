@@ -2818,6 +2818,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
               dayLog={dayLog}
               allEntries={state.bujoEntries}
               allDailyLogs={state.dailyLogs}
+              healthData={state.healthData}
               healthRecord={state.healthData?.recordsByDate?.[selectedDate] || null}
               transactions={state.transactions}
               goals={state.goals}

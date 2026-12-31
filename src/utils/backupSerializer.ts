@@ -18,6 +18,17 @@ import {
   type FeatureShortcutId,
 } from './featureShortcuts';
 import { normalizeRewardHistory } from './rewardHistory';
+import {
+  FOCUS_PREFS_STORAGE_KEY,
+  mergeFocusSessions,
+  readFocusPreferences,
+  readFocusSessions,
+  replaceFocusSessions,
+  sanitizeFocusSessions,
+  saveFocusPreferences,
+  type FocusPreferences,
+  type FocusSessionRecord,
+} from './focusStorage';
 
 export const BACKUP_APP_NAME = 'Cattery Journal' as const;
 export const BACKUP_SCHEMA_VERSION = 1;
@@ -41,6 +52,9 @@ export interface BackupAuxiliaryData {
   realFirstActiveMs?: number | null;
   sisterCleared?: Record<string, unknown> | null;
   featureShortcuts?: BackupFeatureShortcutsData | null;
+  focusSessions?: FocusSessionRecord[] | null;
+  hasFocusSessionsField?: boolean;
+  focusPreferences?: FocusPreferences | null;
 }
 
 export interface SanitizedBackupDocument extends Omit<AppState, 'healthData'> {
@@ -49,6 +63,8 @@ export interface SanitizedBackupDocument extends Omit<AppState, 'healthData'> {
   realFirstActiveMs?: number;
   sisterCleared?: Record<string, unknown>;
   featureShortcuts?: BackupFeatureShortcutsData;
+  focusSessions?: FocusSessionRecord[];
+  focusPreferences?: FocusPreferences;
 }
 
 export interface BackupPreviewSummary {
@@ -238,6 +254,26 @@ export function applyBackupAuxiliaryData(
   } catch {
     // ignore storage errors
   }
+
+  // 5) Focus Timer sessions & preferences (`cattery_focus_sessions_v1` + `cattery_focus_prefs_v1`)
+  try {
+    if (extras?.hasFocusSessionsField && Array.isArray(extras.focusSessions)) {
+      if (replaceMode) {
+        replaceFocusSessions(extras.focusSessions);
+      } else {
+        mergeFocusSessions(extras.focusSessions);
+      }
+    } else if (replaceMode) {
+      replaceFocusSessions([]);
+    }
+    if (extras?.focusPreferences) {
+      saveFocusPreferences(extras.focusPreferences);
+    } else if (replaceMode) {
+      window.localStorage.removeItem(FOCUS_PREFS_STORAGE_KEY);
+    }
+  } catch {
+    // ignore storage errors
+  }
 }
 
 /**
@@ -265,6 +301,8 @@ export function buildSafeBackupPayload(state: AppState): SanitizedBackupDocument
     prefs: readFeatureHubPreferences(),
     usageCounts: readFeatureUsageCounts(),
   };
+  const focusSessions = readFocusSessions();
+  const focusPreferences = readFocusPreferences();
 
   const basePayload = {
     ...restState,
@@ -277,6 +315,8 @@ export function buildSafeBackupPayload(state: AppState): SanitizedBackupDocument
     ...(realFirstActiveMs !== undefined ? { realFirstActiveMs } : {}),
     ...(sisterCleared !== undefined ? { sisterCleared } : {}),
     featureShortcuts,
+    focusSessions,
+    focusPreferences,
     dailyLogs: stripRawHealthFieldsFromDailyLogs(restState.dailyLogs),
     privacy: {
       ...state.privacy,
@@ -373,6 +413,10 @@ export function validateAndSummarizeBackupPayload(
     sisterCleared: rawSisterCleared,
     cattery_sister_cleared_v1: rawSisterClearedKey,
     featureShortcuts: rawFeatureShortcuts,
+    focusSessions: rawFocusSessions,
+    cattery_focus_sessions_v1: rawFocusSessionsKey,
+    focusPreferences: rawFocusPreferences,
+    cattery_focus_prefs_v1: rawFocusPreferencesKey,
     ...restRaw
   } = raw;
   void _stripMeta;
@@ -464,6 +508,70 @@ export function validateAndSummarizeBackupPayload(
     };
   }
 
+  const rawFocusSessionsCandidate = Array.isArray(rawFocusSessions)
+    ? rawFocusSessions
+    : Array.isArray(rawFocusSessionsKey)
+    ? rawFocusSessionsKey
+    : null;
+  const hasFocusSessionsField = rawFocusSessionsCandidate !== null;
+  const parsedFocusSessions = hasFocusSessionsField
+    ? sanitizeFocusSessions(rawFocusSessionsCandidate)
+    : null;
+
+  const rawFocusPrefsCandidate = isPlainRecord(rawFocusPreferences)
+    ? rawFocusPreferences
+    : isPlainRecord(rawFocusPreferencesKey)
+    ? rawFocusPreferencesKey
+    : null;
+  const parsedFocusPreferences: FocusPreferences | null = rawFocusPrefsCandidate
+    ? {
+        mode:
+          rawFocusPrefsCandidate.mode === 'stopwatch' ||
+          rawFocusPrefsCandidate.mode === 'countdown' ||
+          rawFocusPrefsCandidate.mode === 'pomodoro'
+            ? rawFocusPrefsCandidate.mode
+            : 'pomodoro',
+        countdownMinutes:
+          typeof rawFocusPrefsCandidate.countdownMinutes === 'number' &&
+          rawFocusPrefsCandidate.countdownMinutes >= 1 &&
+          rawFocusPrefsCandidate.countdownMinutes <= 180
+            ? Math.round(rawFocusPrefsCandidate.countdownMinutes)
+            : 25,
+        pomodoroFocusMinutes:
+          typeof rawFocusPrefsCandidate.pomodoroFocusMinutes === 'number' &&
+          rawFocusPrefsCandidate.pomodoroFocusMinutes >= 5 &&
+          rawFocusPrefsCandidate.pomodoroFocusMinutes <= 120
+            ? Math.round(rawFocusPrefsCandidate.pomodoroFocusMinutes)
+            : 25,
+        pomodoroBreakMinutes:
+          typeof rawFocusPrefsCandidate.pomodoroBreakMinutes === 'number' &&
+          rawFocusPrefsCandidate.pomodoroBreakMinutes >= 1 &&
+          rawFocusPrefsCandidate.pomodoroBreakMinutes <= 45
+            ? Math.round(rawFocusPrefsCandidate.pomodoroBreakMinutes)
+            : 5,
+        ambientSound:
+          rawFocusPrefsCandidate.ambientSound === 'rain' ||
+          rawFocusPrefsCandidate.ambientSound === 'purr' ||
+          rawFocusPrefsCandidate.ambientSound === 'brown' ||
+          rawFocusPrefsCandidate.ambientSound === 'off'
+            ? rawFocusPrefsCandidate.ambientSound
+            : 'off',
+        ambientVolume:
+          typeof rawFocusPrefsCandidate.ambientVolume === 'number' &&
+          Number.isFinite(rawFocusPrefsCandidate.ambientVolume)
+            ? Math.max(0, Math.min(100, Math.round(rawFocusPrefsCandidate.ambientVolume)))
+            : 55,
+        pinnedNote:
+          typeof rawFocusPrefsCandidate.pinnedNote === 'string'
+            ? rawFocusPrefsCandidate.pinnedNote.slice(0, 120)
+            : '',
+        preferredCatId:
+          typeof rawFocusPrefsCandidate.preferredCatId === 'string'
+            ? rawFocusPrefsCandidate.preferredCatId
+            : undefined,
+      }
+    : null;
+
   const backupExtras: BackupAuxiliaryData = {
     sisterMessageHistory: parsedSisterHistory,
     shownMilestones: cleanShownMilestones,
@@ -471,6 +579,9 @@ export function validateAndSummarizeBackupPayload(
     realFirstActiveMs: parsedRealFirstActiveMs,
     sisterCleared: candidateCleared,
     featureShortcuts: parsedFeatureShortcuts,
+    focusSessions: parsedFocusSessions,
+    hasFocusSessionsField,
+    focusPreferences: parsedFocusPreferences,
   };
 
   const catsCount = Array.isArray(raw.cats) ? raw.cats.length : 0;

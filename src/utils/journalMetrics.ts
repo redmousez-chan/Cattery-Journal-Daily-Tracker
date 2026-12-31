@@ -614,3 +614,54 @@ export function getEffectiveDailyHealthMetrics(
     heartRateBpm,
   };
 }
+
+/**
+ * Shared predicate for identifying a glass/cup-based water drinking goal
+ * (used consistently by logGoalProgress, HistoryInsightsModal, and weekendWeeklySummary).
+ */
+export function isWaterGlassGoal(goal: Pick<Goal, 'title' | 'unit' | 'dimension' | 'actionPlanTitle'>): boolean {
+  const hay = `${goal.title || ''} ${goal.actionPlanTitle || ''} ${goal.unit || ''}`;
+  const isWater = /น้ำ|ดื่ม|water|hydrat/i.test(hay);
+  const isGlassUnit = /แก้ว|glass|cup/i.test(goal.unit || '');
+  return isWater && isGlassUnit;
+}
+
+/**
+ * Single Source of Truth for a day's water intake (in glasses).
+ * Reconciles `dailyLogs[dateKey].waterGlasses` with active water-glass goal progress
+ * so HistoryInsightsModal charts and weekly summaries never show 0 when water goals are logged.
+ */
+export function getEffectiveDailyWaterGlasses(
+  dateKey: string,
+  dailyLogs?: Record<string, DailyTrackerLog>,
+  goals?: Goal[]
+): number {
+  const log = dailyLogs?.[dateKey];
+  let goalWaterTotal = 0;
+  let hasActiveWaterGoal = false;
+
+  if (Array.isArray(goals) && goals.length > 0) {
+    for (const g of goals) {
+      if (!isActivePersonalGoal(g) || !isWaterGlassGoal(g)) continue;
+      hasActiveWaterGoal = true;
+      const logged = Number(log?.goalProgress?.[g.id] || 0);
+      if (Number.isFinite(logged) && logged > 0) {
+        goalWaterTotal += Math.round(logged);
+      }
+    }
+  }
+
+  const rawLogWater =
+    typeof log?.waterGlasses === 'number' && Number.isFinite(log.waterGlasses) && log.waterGlasses >= 0
+      ? Math.round(log.waterGlasses)
+      : null;
+
+  if (goalWaterTotal > 0) {
+    return rawLogWater !== null ? Math.max(rawLogWater, goalWaterTotal) : goalWaterTotal;
+  }
+  if (rawLogWater !== null) {
+    return rawLogWater;
+  }
+  return hasActiveWaterGoal ? 0 : 0;
+}
+

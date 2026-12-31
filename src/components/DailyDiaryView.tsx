@@ -41,7 +41,10 @@ import {
   getThaiFullDate,
 } from '../data/dimensions';
 import { getLogicalTodayKey } from '../utils/logicalDate';
-import { getDailyJournalNotes } from '../utils/journalMetrics';
+import {
+  getDailyJournalNotes,
+  getEffectiveDailyHealthMetrics,
+} from '../utils/journalMetrics';
 import {
   getArticleDisplaySummary,
   getEntryPreviewImages,
@@ -119,6 +122,7 @@ import type {
   DailyTrackerLog,
   FinanceTransaction,
   Goal,
+  HealthConnectData,
   HealthDailyRecord,
   WeatherSnapshot,
 } from '../types/journal';
@@ -1002,6 +1006,7 @@ interface DailyDiaryViewProps {
   dayLog: DailyTrackerLog;
   allEntries?: BuJoEntry[];
   allDailyLogs?: Record<string, DailyTrackerLog>;
+  healthData?: HealthConnectData;
   healthRecord?: HealthDailyRecord | null;
   transactions: FinanceTransaction[];
   goals: Goal[];
@@ -1205,6 +1210,7 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
   dayLog,
   allEntries,
   allDailyLogs,
+  healthData,
   healthRecord = null,
   transactions,
   goals,
@@ -1513,12 +1519,42 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
     [sortedEntriesByTime]
   );
 
+  // Single Source of Truth for health metrics (consistent with DashboardView & HistoryInsightsModal)
+  const resolvedDailyLogsMap = useMemo<Record<string, DailyTrackerLog>>(
+    () => ({
+      ...(allDailyLogs || {}),
+      [selectedDate]: dayLog,
+    }),
+    [allDailyLogs, selectedDate, dayLog]
+  );
+
+  const resolvedHealthData = useMemo<HealthConnectData | undefined>(() => {
+    if (healthData) return healthData;
+    if (!healthRecord) return undefined;
+    return {
+      enabled: true,
+      autoSyncGoals: false,
+      primarySource: healthRecord.source || 'Health Connect',
+      recordsByDate: { [selectedDate]: healthRecord },
+    };
+  }, [healthData, healthRecord, selectedDate]);
+
+  const effectiveSelectedHealth = useMemo(
+    () =>
+      getEffectiveDailyHealthMetrics(
+        selectedDate,
+        resolvedDailyLogsMap,
+        resolvedHealthData,
+        goals
+      ),
+    [selectedDate, resolvedDailyLogsMap, resolvedHealthData, goals]
+  );
+
   const hasSleepOrDreamData = Boolean(
-    resolveSleepMinutes(healthRecord) !== null ||
-      resolveSleepMinutes(dayLog) !== null ||
+    effectiveSelectedHealth.sleepMinutes !== null ||
       dayLog.sleepQuality ||
       dayLog.wakeFeeling ||
-      (typeof dayLog.googleFitSteps === 'number' && dayLog.googleFitSteps > 0) ||
+      effectiveSelectedHealth.stepsOrZero > 0 ||
       (dayLog.dreamTags && dayLog.dreamTags.length > 0) ||
       dreamEntries.length > 0
   );
@@ -1722,11 +1758,20 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
     );
     const targetDreamEntries = targetSortedEntriesByTime.filter((e) => isDreamEntry(e));
 
+    const targetHealth = isTargetSelected
+      ? effectiveSelectedHealth
+      : getEffectiveDailyHealthMetrics(
+          targetDate,
+          resolvedDailyLogsMap,
+          resolvedHealthData,
+          goals
+        );
+
     const targetHasSleepOrDreamData = Boolean(
-      resolveSleepMinutes(targetDayLog) !== null ||
+      targetHealth.sleepMinutes !== null ||
         targetDayLog.sleepQuality ||
         targetDayLog.wakeFeeling ||
-        (typeof targetDayLog.googleFitSteps === 'number' && targetDayLog.googleFitSteps > 0) ||
+        targetHealth.stepsOrZero > 0 ||
         (targetDayLog.dreamTags && targetDayLog.dreamTags.length > 0) ||
         targetDreamEntries.length > 0
     );
@@ -1830,6 +1875,7 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
       isTargetToday,
       targetFullDateLabel,
       targetDayLog,
+      targetHealth,
       targetWeather,
       targetLayoutId,
       targetResolvedMoodThemeId,
@@ -1869,6 +1915,7 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
       isTargetToday,
       targetFullDateLabel,
       targetDayLog,
+      targetHealth,
       targetWeather,
       targetLayoutId,
       targetResolvedMoodThemeId,
@@ -1964,7 +2011,13 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
       }
       if (key === 'sleep') {
         let h = 92;
-        if (resolveSleepMinutes(targetDayLog) !== null || targetDayLog.sleepQuality) h += 30;
+        if (
+          targetHealth.sleepMinutes !== null ||
+          targetHealth.stepsOrZero > 0 ||
+          targetDayLog.sleepQuality
+        ) {
+          h += 30;
+        }
         const dreamSummary = targetDreamEntries.map((d) => d.content).join(' · ');
         if (dreamSummary) {
           mCtx.font = '400 19px "IBM Plex Sans Thai", sans-serif';
@@ -2627,11 +2680,12 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
         ctx.font = '700 20px "IBM Plex Sans Thai", sans-serif';
         ctx.fillText(isEn ? '🌙 Sleep & Dream' : '🌙 การนอนหลับ & ความฝัน', innerX, topY + 42);
         let sy = topY + 74;
-        const targetSleepMins = resolveSleepMinutes(targetDayLog);
+        const targetSleepMins = targetHealth.sleepMinutes;
+        const targetSteps = targetHealth.stepsOrZero;
         if (
           targetSleepMins !== null ||
           targetDayLog.sleepQuality ||
-          (typeof targetDayLog.googleFitSteps === 'number' && targetDayLog.googleFitSteps > 0)
+          targetSteps > 0
         ) {
           ctx.fillStyle = '#252142';
           ctx.font = '600 20px "IBM Plex Sans Thai", sans-serif';
@@ -2639,11 +2693,11 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
           if (targetSleepMins !== null) {
             bits.push(formatSleepDuration(targetSleepMins, isEn));
           }
-          if (typeof targetDayLog.googleFitSteps === 'number' && targetDayLog.googleFitSteps > 0) {
+          if (targetSteps > 0) {
             bits.push(
               isEn
-                ? `${targetDayLog.googleFitSteps.toLocaleString(numLocale)} steps`
-                : `${targetDayLog.googleFitSteps.toLocaleString(numLocale)} ก้าว`
+                ? `${targetSteps.toLocaleString(numLocale)} steps`
+                : `${targetSteps.toLocaleString(numLocale)} ก้าว`
             );
           }
           if (targetDayLog.sleepQuality) {
@@ -4146,13 +4200,15 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
 
     if (key === 'sleep') {
       const wakeLabel = getWakeFeelingLabel(dayLog.wakeFeeling, isEn);
+      const cardSleepMins = effectiveSelectedHealth.sleepMinutes;
+      const cardSteps = effectiveSelectedHealth.stepsOrZero;
       return (
         <div className="space-y-2 pb-3">
           <div className="flex flex-wrap items-center justify-between gap-1.5">
             <div className="flex items-center gap-1.5 text-xs font-bold text-[#483D8B] dark:text-[#C9C1FF]">
               <MoonStar className="w-4 h-4 shrink-0" />
               <span>
-                {dayLog.googleFitSteps != null && dayLog.googleFitSteps > 0
+                {cardSteps > 0
                   ? isEn
                     ? 'Sleep & Steps'
                     : 'การนอน & ก้าวเดิน'
@@ -4162,16 +4218,12 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
               </span>
             </div>
             <div className="flex items-center gap-2 text-xs font-bold font-mono-num text-[#483D8B] dark:text-[#D9D3FF]">
-              {(() => {
-                const cardSleepMins =
-                  resolveSleepMinutes(healthRecord) ?? resolveSleepMinutes(dayLog);
-                return cardSleepMins !== null ? (
-                  <span>{formatSleepDuration(cardSleepMins, isEn)}</span>
-                ) : null;
-              })()}
-              {dayLog.googleFitSteps != null && dayLog.googleFitSteps > 0 && (
+              {cardSleepMins !== null && (
+                <span>{formatSleepDuration(cardSleepMins, isEn)}</span>
+              )}
+              {cardSteps > 0 && (
                 <span>
-                  👣 {dayLog.googleFitSteps.toLocaleString(numLocale)} {isEn ? 'steps' : 'ก้าว'}
+                  👣 {cardSteps.toLocaleString(numLocale)} {isEn ? 'steps' : 'ก้าว'}
                 </span>
               )}
             </div>
@@ -5281,10 +5333,9 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
 
       {/* On-Device Health Connect Quick-Save Card (UI only, not part of exported scrapbook PNG) */}
       {(() => {
-        const hcSteps = healthRecord?.steps ?? dayLog.googleFitSteps ?? 0;
-        const hcSleepMins =
-          resolveSleepMinutes(healthRecord) ?? resolveSleepMinutes(dayLog) ?? 0;
-        const hcWorkout = healthRecord?.workoutMinutes ?? dayLog.workoutMinutes ?? 0;
+        const hcSteps = effectiveSelectedHealth.stepsOrZero;
+        const hcSleepMins = effectiveSelectedHealth.sleepMinutesOrZero;
+        const hcWorkout = effectiveSelectedHealth.workoutMinutesOrZero;
         if ((hcSteps <= 0 && hcSleepMins <= 0 && hcWorkout <= 0) || !onSaveHealthToDiary) {
           return null;
         }

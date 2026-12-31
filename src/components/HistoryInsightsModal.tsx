@@ -86,6 +86,7 @@ import { FamilyStackedProgressBar } from './FamilyStackedProgressBar';
 import {
   formatHealthSourceLabel,
   getEffectiveDailyHealthMetrics,
+  getEffectiveDailyWaterGlasses,
   isDemoHealthSourceLabel,
   summarizeTransactions,
 } from '../utils/journalMetrics';
@@ -1280,8 +1281,7 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
       mealsByDate.set(entry.date, arr);
     });
     return dateKeys.map((dk) => {
-      const log = state.dailyLogs[dk];
-      const waterGlasses = log?.waterGlasses ?? 0;
+      const waterGlasses = getEffectiveDailyWaterGlasses(dk, state.dailyLogs, state.goals);
       const meals = (mealsByDate.get(dk) || []).sort((a, b) =>
         (a.time || '').localeCompare(b.time || '')
       );
@@ -1308,7 +1308,7 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
           : 0;
       return { date: dk, waterGlasses, meals, groupedMeals, consistencyLevel };
     });
-  }, [dateKeys, startKey, endKey, state.bujoEntries, state.dailyLogs, waterTarget]);
+  }, [dateKeys, startKey, endKey, state.bujoEntries, state.dailyLogs, state.goals, waterTarget]);
 
   const dietStats = useMemo(() => {
     const loggedDays = dietDays.filter((d) => d.consistencyLevel > 0);

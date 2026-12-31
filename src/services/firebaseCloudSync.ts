@@ -44,6 +44,11 @@ import {
 } from './appPinStorage';
 import { stripRawHealthFieldsFromDailyLogs } from './weatherAndHealth';
 import { readIsProStored } from './proEntitlement';
+import {
+  readFocusSessions,
+  sanitizeFocusSessions,
+  type FocusSessionRecord,
+} from '../utils/focusStorage';
 
 export function isCapacitorNativePlatform(): boolean {
   try {
@@ -629,6 +634,7 @@ export interface CloudSnapshotRecord {
   appPin?: string;
   stats: CloudSyncStats;
   snapshot: AppState;
+  focusSessions?: FocusSessionRecord[];
   updatedAtIso: string;
 }
 
@@ -1140,12 +1146,18 @@ function buildSanitizedSnapshot(appState: AppState): Record<string, unknown> {
     })),
   };
 
-  let sanitized = stripUndefinedForFirestore(cleanState, false) as Record<string, unknown>;
+  const cloudFocusSessions = sanitizeFocusSessions(readFocusSessions()).slice(0, 150);
+  const snapshotPayload: Record<string, unknown> = {
+    ...cleanState,
+    ...(cloudFocusSessions.length > 0 ? { focusSessions: cloudFocusSessions } : {}),
+  };
+
+  let sanitized = stripUndefinedForFirestore(snapshotPayload, false) as Record<string, unknown>;
   try {
     const roughBytes = new Blob([JSON.stringify(sanitized)]).size;
     if (roughBytes > 820_000) {
       // Respect Firestore 1MB document limit by omitting oversized inline base64 images
-      sanitized = stripUndefinedForFirestore(cleanState, true) as Record<string, unknown>;
+      sanitized = stripUndefinedForFirestore(snapshotPayload, true) as Record<string, unknown>;
     }
   } catch {
     // ignore byte check fallback
@@ -1295,8 +1307,18 @@ function parseCloudSnapshotDoc(
     }
 
     const basePriv: Partial<AppState['privacy']> = snapshotObj?.privacy || {};
-    const { healthData: _omittedRemoteHealth, ...snapshotWithoutHealth } = snapshotObj;
+    const snapshotRecordWithExtras = snapshotObj as AppState & {
+      focusSessions?: unknown;
+    };
+    const {
+      healthData: _omittedRemoteHealth,
+      focusSessions: rawRemoteFocusSessions,
+      ...snapshotWithoutHealth
+    } = snapshotRecordWithExtras;
     void _omittedRemoteHealth;
+    const remoteFocusSessions = Array.isArray(rawRemoteFocusSessions)
+      ? sanitizeFocusSessions(rawRemoteFocusSessions)
+      : undefined;
 
     const mergedSnapshot: AppState = {
       ...snapshotWithoutHealth,
@@ -1329,6 +1351,7 @@ function parseCloudSnapshotDoc(
           : 0,
       },
       snapshot: mergedSnapshot,
+      ...(remoteFocusSessions ? { focusSessions: remoteFocusSessions } : {}),
       updatedAtIso: extractIsoTimestamp(data.updatedAt),
     };
   } catch {

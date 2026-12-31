@@ -6126,21 +6126,12 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
 
                 const handleSaveBedtimeSteps = () => {
                   const parsed = Math.max(0, Math.round(Number(bedtimeStepsDraft.replace(/,/g, '')) || 0));
-                  const prevSynced = Math.max(
-                    todayLog.googleFitSyncedSteps ?? 0,
-                    todayLog.googleFitSteps ?? 0,
-                    currentSteps
-                  );
-                  const delta = Math.max(0, parsed - prevSynced);
                   onUpdateDailyLog({
                     googleFitSteps: parsed,
-                    googleFitSyncedSteps: Math.max(prevSynced, parsed),
+                    googleFitSyncedSteps: parsed,
                     stepsDataSource: 'manual',
                     healthDataSource: 'manual',
                   });
-                  if (delta > 0 && linkedStepGoal && onLogGoalProgress) {
-                    onLogGoalProgress(linkedStepGoal.id, delta);
-                  }
                   setBedtimeStepsEditing(false);
                   showSaved(
                     isEn
@@ -6155,28 +6146,16 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                 const bedtimeOrigin = todayEffectiveHealth.overallSource;
                 const bedtimeOriginLabel = formatHealthSourceLabel(bedtimeOrigin, isEn);
 
-                const linkedWorkoutGoal = activeGoals.find(
-                  (g) =>
-                    isActivePersonalGoal(g) &&
-                    inferHealthConnectMetricForGoal(g) === 'workout' &&
-                    isHealthConnectMetricCompatibleWithUnit('workout', g.unit)
-                );
-
                 const handleSaveBedtimeWorkout = () => {
                   const parsed = Math.max(
                     0,
                     Math.min(1440, Math.round(Number(bedtimeWorkoutDraft.replace(/,/g, '')) || 0))
                   );
-                  const prevWorkout = workoutMinsToday;
-                  const delta = Math.max(0, parsed - prevWorkout);
                   onUpdateDailyLog({
                     workoutMinutes: parsed,
                     workoutDataSource: 'manual',
                     healthDataSource: 'manual',
                   });
-                  if (delta > 0 && linkedWorkoutGoal && onLogGoalProgress) {
-                    onLogGoalProgress(linkedWorkoutGoal.id, delta);
-                  }
                   setBedtimeWorkoutEditing(false);
                   showSaved(
                     isEn

@@ -85,9 +85,16 @@ import { clearDemoMilestoneState } from './utils/sisterMessageEngine';
 import {
   FOOD_PORTIONS,
   HAS_SELECTED_INITIAL_FONT_KEY,
+  computeFocusRewardBreakdown,
   useJournalStore,
   type FeedPortionType,
 } from './hooks/useJournalStore';
+import {
+  FOCUS_SESSIONS_UPDATED_EVENT,
+  mergeFocusSessions,
+  readFocusSessions,
+  type FocusSessionRecord,
+} from './utils/focusStorage';
 import { computeMilestones } from './utils/milestones';
 import {
   getFamilyGoalPeriodStatus,
@@ -4026,33 +4033,51 @@ export default function App() {
     return coats;
   }, [state.cats, activeFamilyRoom?.sharedGoals]);
 
-  const computeSyncSignature = useCallback((target: AppState): string => {
-    const {
-      lastCloudSyncAt: _lastCloudSyncAt,
-      cloudAccountEmail: _cloudAccountEmail,
-      cloudSyncEnabled: _cloudSyncEnabled,
-      healthData: _healthData,
-      ...syncableState
-    } = target;
-    void _lastCloudSyncAt;
-    void _cloudAccountEmail;
-    void _cloudSyncEnabled;
-    void _healthData;
-    try {
-      return JSON.stringify({
-        ...syncableState,
-        dailyLogs: stripRawHealthFieldsFromDailyLogs(syncableState.dailyLogs),
-      });
-    } catch {
-      return String(Date.now());
-    }
+  const [focusSyncTick, setFocusSyncTick] = useState(0);
+  useEffect(() => {
+    const onFocusUpdated = () => {
+      setFocusSyncTick((t) => t + 1);
+    };
+    window.addEventListener(FOCUS_SESSIONS_UPDATED_EVENT, onFocusUpdated);
+    return () => {
+      window.removeEventListener(FOCUS_SESSIONS_UPDATED_EVENT, onFocusUpdated);
+    };
   }, []);
 
-  // Loop-safe fingerprint of user data (excludes volatile cloud sync metadata)
-  const syncContentSignature = useMemo(
-    () => computeSyncSignature(state),
-    [computeSyncSignature, state]
+  const computeSyncSignature = useCallback(
+    (target: AppState, focusSessionsOverride?: FocusSessionRecord[]): string => {
+      const {
+        lastCloudSyncAt: _lastCloudSyncAt,
+        cloudAccountEmail: _cloudAccountEmail,
+        cloudSyncEnabled: _cloudSyncEnabled,
+        healthData: _healthData,
+        ...syncableState
+      } = target;
+      void _lastCloudSyncAt;
+      void _cloudAccountEmail;
+      void _cloudSyncEnabled;
+      void _healthData;
+      const focusSessions = (focusSessionsOverride ?? readFocusSessions())
+        .slice(0, 150)
+        .map((s) => [s.id, s.actualSeconds, s.note || '']);
+      try {
+        return JSON.stringify({
+          ...syncableState,
+          dailyLogs: stripRawHealthFieldsFromDailyLogs(syncableState.dailyLogs),
+          focusSessions,
+        });
+      } catch {
+        return String(Date.now());
+      }
+    },
+    []
   );
+
+  // Loop-safe fingerprint of user data (excludes volatile cloud sync metadata, includes focusSessions)
+  const syncContentSignature = useMemo(() => {
+    void focusSyncTick;
+    return computeSyncSignature(state);
+  }, [computeSyncSignature, state, focusSyncTick]);
   const syncContentSignatureRef = useRef(syncContentSignature);
   syncContentSignatureRef.current = syncContentSignature;
 
@@ -4199,7 +4224,12 @@ export default function App() {
           }
           return;
         }
+        const mergedFocus = record.focusSessions
+          ? mergeFocusSessions(record.focusSessions)
+          : readFocusSessions();
+        const remoteSig = computeSyncSignature(record.snapshot, mergedFocus);
         skipNextAutoPushRef.current = true;
+        lastSyncedSignatureRef.current = remoteSig;
         restoreState({
           ...record.snapshot,
           cloudSyncEnabled: true,
@@ -4285,7 +4315,10 @@ export default function App() {
       );
 
       if (existing && cloudHasData && (localIsFresh || options?.fromOnboarding)) {
-        const remoteSig = computeSyncSignature(existing.snapshot);
+        const mergedFocus = existing.focusSessions
+          ? mergeFocusSessions(existing.focusSessions)
+          : readFocusSessions();
+        const remoteSig = computeSyncSignature(existing.snapshot, mergedFocus);
         skipNextAutoPushRef.current = true;
         lastSyncedSignatureRef.current = remoteSig;
         restoreState({
@@ -4546,10 +4579,13 @@ export default function App() {
         if (hasPendingWrites || !record || !record.snapshot || cloudSyncBusyRef.current || isDemoModeRef.current) {
           return;
         }
-        const remoteSig = computeSyncSignature(record.snapshot);
+        const remoteSigBeforeMerge = computeSyncSignature(
+          record.snapshot,
+          record.focusSessions
+        );
         if (
-          remoteSig === syncContentSignatureRef.current ||
-          remoteSig === lastSyncedSignatureRef.current
+          remoteSigBeforeMerge === syncContentSignatureRef.current ||
+          remoteSigBeforeMerge === lastSyncedSignatureRef.current
         ) {
           return;
         }
@@ -4560,8 +4596,12 @@ export default function App() {
           return;
         }
 
+        const mergedFocus = record.focusSessions
+          ? mergeFocusSessions(record.focusSessions)
+          : readFocusSessions();
+        const finalRemoteSig = computeSyncSignature(record.snapshot, mergedFocus);
         skipNextAutoPushRef.current = true;
-        lastSyncedSignatureRef.current = remoteSig;
+        lastSyncedSignatureRef.current = finalRemoteSig;
         restoreState({
           ...record.snapshot,
           cloudSyncEnabled: true,
@@ -8736,12 +8776,27 @@ export default function App() {
           setFocusTimerPreset(null);
         }}
         onAwardFocusReward={(payload) => {
+          const breakdown = computeFocusRewardBreakdown(state.cats, payload);
           awardFocusReward(payload);
+          const rewardSummaryTh =
+            breakdown.personalFish > 0 && breakdown.sharedTreatsGain > 0
+              ? `+${breakdown.personalFish} ปลาส่วนตัว · +${breakdown.sharedTreatsGain} ขนมส่วนกลาง`
+              : `+${breakdown.sharedTreatsGain || payload.fishAmount} ขนมส่วนกลาง`;
+          const rewardSummaryEn =
+            breakdown.personalFish > 0 && breakdown.sharedTreatsGain > 0
+              ? `+${breakdown.personalFish} cat fish & +${breakdown.sharedTreatsGain} shared treats`
+              : `+${breakdown.sharedTreatsGain || payload.fishAmount} shared treats`;
           showActionToast(
             isEn
-              ? `Focus complete! +${payload.fishAmount} fish treats`
-              : `โฟกัสครบ ${payload.actualMinutes} นาที! รับ +${payload.fishAmount} ปลา/ขนมแมว`,
-            isEn ? 'Your companion cat woke up happy' : 'น้องแมวตื่นมาอารมณ์ดีสุดๆ'
+              ? `Focus complete (${payload.actualMinutes}m)! ${rewardSummaryEn}`
+              : `โฟกัสครบ ${payload.actualMinutes} นาที! รับ ${rewardSummaryTh}`,
+            breakdown.targetCatName
+              ? isEn
+                ? `${breakdown.targetCatName} woke up happy`
+                : `น้อง${breakdown.targetCatName}ตื่นมาอารมณ์ดีสุดๆ เลยค่ะ`
+              : isEn
+              ? 'Your companion cat woke up happy'
+              : 'น้องแมวตื่นมาอารมณ์ดีสุดๆ เลยค่ะ'
           );
         }}
         onLogGoalProgress={(goalId, amount) => logGoalProgress(goalId, amount)}

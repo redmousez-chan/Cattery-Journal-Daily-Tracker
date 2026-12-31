@@ -91,7 +91,11 @@ import {
   parseExplicitDailyTargetFromTitle,
   resolveSleepMinutes,
 } from '../services/weatherAndHealth';
-import { getEffectiveDailyHealthMetrics, isDemoHealthSourceLabel } from '../utils/journalMetrics';
+import {
+  getEffectiveDailyHealthMetrics,
+  isDemoHealthSourceLabel,
+  isWaterGlassGoal,
+} from '../utils/journalMetrics';
 import { computeMilestones } from '../utils/milestones';
 import {
   formatGoalFrequencyTarget,
@@ -171,6 +175,72 @@ import type {
 const STORAGE_KEY = 'bloomnote_journal_state_v1';
 export const FONT_SIZE_STORAGE_KEY = 'cattery_font_size_v1';
 export const HAS_SELECTED_INITIAL_FONT_KEY = 'hasSelectedInitialFontSize';
+
+export interface FocusRewardBreakdown {
+  personalFish: number;
+  sharedTreatsGain: number;
+  totalFish: number;
+  targetCatId?: string;
+  targetCatName?: string;
+  isSecretTarget: boolean;
+}
+
+export function computeFocusRewardBreakdown(
+  cats: CompanionCat[],
+  payload: {
+    fishAmount: number;
+    catId?: string;
+    linkedGoalId?: string;
+  }
+): FocusRewardBreakdown {
+  const fish = Math.max(0, Math.round(payload.fishAmount));
+  if (fish <= 0) {
+    return {
+      personalFish: 0,
+      sharedTreatsGain: 0,
+      totalFish: 0,
+      isSecretTarget: false,
+    };
+  }
+
+  const preferredCat =
+    (payload.catId ? cats.find((c) => c.id === payload.catId && c.unlocked) : undefined) ||
+    (payload.linkedGoalId
+      ? cats.find((c) => c.goalId === payload.linkedGoalId && c.unlocked)
+      : undefined) ||
+    cats.find((c) => c.unlocked && !c.isSecret && !c.inHallOfFame && !c.archivedRetired) ||
+    cats.find((c) => c.unlocked && !c.inHallOfFame && !c.archivedRetired);
+
+  if (!preferredCat) {
+    return {
+      personalFish: 0,
+      sharedTreatsGain: fish,
+      totalFish: fish,
+      isSecretTarget: false,
+    };
+  }
+
+  if (preferredCat.isSecret) {
+    return {
+      personalFish: 0,
+      sharedTreatsGain: fish,
+      totalFish: fish,
+      targetCatId: preferredCat.id,
+      targetCatName: preferredCat.name,
+      isSecretTarget: true,
+    };
+  }
+
+  const sharedTreatsGain = Math.max(1, Math.round(fish * 0.2));
+  return {
+    personalFish: fish,
+    sharedTreatsGain,
+    totalFish: fish + sharedTreatsGain,
+    targetCatId: preferredCat.id,
+    targetCatName: preferredCat.name,
+    isSecretTarget: false,
+  };
+}
 
 function isValidAppFontSize(value: unknown): value is AppFontSize {
   return (
@@ -3102,7 +3172,7 @@ export function useJournalStore() {
         provisionalLogs[targetDate].noSpendingDay = true;
       }
 
-      // Single Source of Truth: sync health goal progress (Steps / Sleep / Workout) into dailyLogs & healthData
+      // Single Source of Truth: sync health goal progress (Steps / Sleep / Workout / Water) into dailyLogs & healthData
       let syncedHealthDataForGoal = prev.healthData;
       const linkedHealthMetric = inferHealthConnectMetricForGoal(goal);
       if (
@@ -3110,16 +3180,16 @@ export function useJournalStore() {
         isHealthConnectMetricCompatibleWithUnit(linkedHealthMetric, goal.unit)
       ) {
         const dayGoalProg = provisionalLogs[targetDate].goalProgress || {};
-        const matchingGoals = updatedGoals.filter(
-          (g) =>
-            !g.trackingEnded &&
-            inferHealthConnectMetricForGoal(g) === linkedHealthMetric &&
-            isHealthConnectMetricCompatibleWithUnit(linkedHealthMetric, g.unit)
-        );
         const nowIso = new Date().toISOString();
         const existingHcRec = prev.healthData?.recordsByDate?.[targetDate];
 
-        if (linkedHealthMetric === 'steps') {
+        if (linkedHealthMetric === 'steps' && isStepGoalUnit(goal.unit)) {
+          const matchingGoals = updatedGoals.filter(
+            (g) =>
+              !g.trackingEnded &&
+              inferHealthConnectMetricForGoal(g) === 'steps' &&
+              isStepGoalUnit(g.unit)
+          );
           const totalSteps = matchingGoals.reduce(
             (sum, g) => sum + Math.max(0, Math.round(Number(dayGoalProg[g.id] || 0))),
             0
@@ -3144,7 +3214,16 @@ export function useJournalStore() {
               },
             };
           }
-        } else if (linkedHealthMetric === 'workout') {
+        } else if (
+          linkedHealthMetric === 'workout' &&
+          (isMinuteGoalUnit(goal.unit) || isHourGoalUnit(goal.unit))
+        ) {
+          const matchingGoals = updatedGoals.filter(
+            (g) =>
+              !g.trackingEnded &&
+              inferHealthConnectMetricForGoal(g) === 'workout' &&
+              (isMinuteGoalUnit(g.unit) || isHourGoalUnit(g.unit))
+          );
           const totalMins = Math.min(
             1440,
             matchingGoals.reduce((sum, g) => {
@@ -3173,7 +3252,16 @@ export function useJournalStore() {
               },
             };
           }
-        } else if (linkedHealthMetric === 'sleep') {
+        } else if (
+          linkedHealthMetric === 'sleep' &&
+          (isHourGoalUnit(goal.unit) || isMinuteGoalUnit(goal.unit))
+        ) {
+          const matchingGoals = updatedGoals.filter(
+            (g) =>
+              !g.trackingEnded &&
+              inferHealthConnectMetricForGoal(g) === 'sleep' &&
+              (isHourGoalUnit(g.unit) || isMinuteGoalUnit(g.unit))
+          );
           const maxSleepMins = Math.min(
             1440,
             matchingGoals.reduce((best, g) => {
@@ -3212,6 +3300,17 @@ export function useJournalStore() {
             }
           }
         }
+      }
+
+      if (isWaterGlassGoal(goal)) {
+        const dayGoalProg = provisionalLogs[targetDate].goalProgress || {};
+        const totalWaterGlasses = updatedGoals
+          .filter((g) => !g.trackingEnded && isWaterGlassGoal(g))
+          .reduce((sum, g) => sum + Math.max(0, Math.round(Number(dayGoalProg[g.id] || 0))), 0);
+        provisionalLogs[targetDate] = {
+          ...provisionalLogs[targetDate],
+          waterGlasses: totalWaterGlasses,
+        };
       }
 
       const harmonyMult =
@@ -5191,8 +5290,167 @@ export function useJournalStore() {
           });
         }
 
+        // Bidirectional Single Source of Truth: when steps, workout, or sleep are edited manually
+        // via updateDailyLog (ManualHealthEntryModal, TimeAssistantModal, MoodCheckinModal, etc.),
+        // replace the matching active health goal's daily progress directly (works for both increases and decreases).
+        let syncedGoals = prev.goals;
+        let syncedCats = prev.cats;
+        let syncedWeeklyBonusKeys = prev.weeklyBonusKeys;
+        let syncedSnoozedGoalsUntil = prev.snoozedGoalsUntil;
+        let extraPoints = 0;
+        const todayLogicalKeyForGoals = getLogicalTodayKey(prev.customDayStart);
+        const isPastBackfillForGoals = dateKey < todayLogicalKeyForGoals;
+
+        if (hasStepsPatch || hasWorkoutPatch || hasSleepPatch) {
+          const nextGoalProgress: Record<string, number> = {
+            ...(mergedDayLog.goalProgress || {}),
+          };
+          const nextGoalTargetSnapshot: Record<string, number> = {
+            ...(mergedDayLog.goalTargetSnapshot || {}),
+          };
+          const nextGoalCompletedSnapshot: Record<string, boolean> = {
+            ...(mergedDayLog.goalCompletedSnapshot || {}),
+          };
+          const nextGoalFoodAwarded: Record<string, number> = {
+            ...(mergedDayLog.goalFoodAwarded || {}),
+          };
+
+          const workingGoals = [...prev.goals];
+          let workingCats = [...prev.cats];
+          let workingWeeklyBonusKeys = prev.weeklyBonusKeys;
+          const workingSnoozed = { ...(prev.snoozedGoalsUntil || {}) };
+          let anyGoalSynced = false;
+
+          const harmonyMult =
+            (hasSecretBuff(prev.cats, 'secret_crystal') ? 1.1 : 1) *
+            (hasSecretBuff(prev.cats, 'secret_harmony') ? 1.05 : 1);
+          const activeBuddyFoodMult = hasSecretBuff(prev.cats, 'secret_active_buddy') ? 1.1 : 1;
+
+          for (let gi = 0; gi < workingGoals.length; gi += 1) {
+            const g = workingGoals[gi];
+            if (g.trackingEnded) continue;
+            const metric = inferHealthConnectMetricForGoal(g);
+            if (!metric || !isHealthConnectMetricCompatibleWithUnit(metric, g.unit)) continue;
+
+            let targetVal: number | null = null;
+            if (metric === 'steps' && hasStepsPatch && isStepGoalUnit(g.unit)) {
+              targetVal = Math.max(0, Math.round(mergedDayLog.googleFitSteps ?? 0));
+            } else if (metric === 'workout' && hasWorkoutPatch) {
+              const wMins = Math.max(0, Math.round(mergedDayLog.workoutMinutes ?? 0));
+              if (isMinuteGoalUnit(g.unit)) {
+                targetVal = wMins;
+              } else if (isHourGoalUnit(g.unit)) {
+                targetVal = Number((wMins / 60).toFixed(2));
+              } else {
+                targetVal = wMins > 0 ? 1 : 0;
+              }
+            } else if (
+              metric === 'sleep' &&
+              hasSleepPatch &&
+              (isHourGoalUnit(g.unit) || isMinuteGoalUnit(g.unit))
+            ) {
+              const sMins = Math.max(0, Math.round(mergedDayLog.sleepMinutes ?? 0));
+              targetVal = isHourGoalUnit(g.unit)
+                ? Number((sMins / 60).toFixed(2))
+                : sMins;
+            }
+
+            if (targetVal === null) continue;
+            const prevDailyVal = Number(existing.goalProgress?.[g.id] || 0);
+            if (targetVal === prevDailyVal) continue;
+
+            anyGoalSynced = true;
+            const delta = Number((targetVal - prevDailyVal).toFixed(2));
+            nextGoalProgress[g.id] = targetVal;
+
+            const resolvedTarget = resolveGoalTargetForDate(
+              g,
+              prev.dailyLogs,
+              dateKey,
+              todayLogicalKeyForGoals
+            );
+            nextGoalTargetSnapshot[g.id] = resolvedTarget.dailyTarget;
+            nextGoalCompletedSnapshot[g.id] =
+              targetVal > 0 &&
+              (resolvedTarget.periodKind === 'day'
+                ? targetVal >= resolvedTarget.dailyTarget
+                : true);
+
+            if (delta > 0 && !isPastBackfillForGoals) {
+              delete workingSnoozed[g.id];
+            }
+
+            workingGoals[gi] = {
+              ...g,
+              currentProgress: Number(Math.max(0, g.currentProgress + delta).toFixed(2)),
+              ...(delta > 0 && !isPastBackfillForGoals ? { snoozedUntil: undefined } : {}),
+            };
+
+            if (delta > 0) {
+              const provisionalLogsForGoal: Record<string, DailyTrackerLog> = {
+                ...prev.dailyLogs,
+                [dateKey]: {
+                  ...mergedDayLog,
+                  goalProgress: nextGoalProgress,
+                  goalTargetSnapshot: nextGoalTargetSnapshot,
+                  goalCompletedSnapshot: nextGoalCompletedSnapshot,
+                  goalFoodAwarded: nextGoalFoodAwarded,
+                },
+              };
+              const awardRes = computeFoodAward(
+                { ...prev, weeklyBonusKeys: workingWeeklyBonusKeys },
+                g,
+                dateKey,
+                prevDailyVal,
+                targetVal,
+                provisionalLogsForGoal
+              );
+              nextGoalFoodAwarded[g.id] = awardRes.newAwardedToday;
+              workingWeeklyBonusKeys = awardRes.nextWeeklyBonusKeys;
+
+              const totalCatFoodAward = Math.round(
+                awardRes.foodDelta * harmonyMult * activeBuddyFoodMult
+              );
+              if (totalCatFoodAward > 0) {
+                extraPoints += Math.max(5, Math.round(totalCatFoodAward * 0.5));
+                workingCats = workingCats.map((c) =>
+                  c.goalId === g.id && c.unlocked
+                    ? {
+                        ...c,
+                        foodUnits: (c.foodUnits || 0) + totalCatFoodAward,
+                        xp: c.xp + Math.max(4, Math.round(totalCatFoodAward * 0.4 * awardRes.xpMult)),
+                      }
+                    : c
+                );
+              }
+            }
+          }
+
+          if (anyGoalSynced) {
+            mergedDayLog.goalProgress = nextGoalProgress;
+            mergedDayLog.goalTargetSnapshot = nextGoalTargetSnapshot;
+            mergedDayLog.goalCompletedSnapshot = nextGoalCompletedSnapshot;
+            mergedDayLog.goalFoodAwarded = nextGoalFoodAwarded;
+            syncedGoals = workingGoals;
+            syncedCats = workingCats;
+            syncedWeeklyBonusKeys = workingWeeklyBonusKeys;
+            syncedSnoozedGoalsUntil = workingSnoozed;
+          }
+        }
+
+        const nextTotalFoodUnits =
+          syncedCats !== prev.cats
+            ? syncedCats.reduce((sum, c) => sum + (c.foodUnits || 0), 0)
+            : prev.foodUnits;
+
         let nextWorking: AppState = {
           ...prev,
+          goals: syncedGoals,
+          cats: syncedCats,
+          foodUnits: nextTotalFoodUnits,
+          weeklyBonusKeys: syncedWeeklyBonusKeys,
+          snoozedGoalsUntil: syncedSnoozedGoalsUntil,
+          points: prev.points + extraPoints,
           sharedTreats: (prev.sharedTreats ?? 0) + treatBonus,
           rewardHistory:
             dailyRewardEntries.length > 0
@@ -8342,14 +8600,11 @@ export function useJournalStore() {
 
       setState((prev) => {
         const todayKey = getLogicalTodayKey(prev.customDayStart);
-        const preferredCat =
-          (payload.catId ? prev.cats.find((c) => c.id === payload.catId && c.unlocked) : undefined) ||
-          (payload.linkedGoalId
-            ? prev.cats.find((c) => c.goalId === payload.linkedGoalId && c.unlocked)
-            : undefined) ||
-          prev.cats.find((c) => c.unlocked && !c.isSecret && !c.inHallOfFame && !c.archivedRetired);
+        const breakdown = computeFocusRewardBreakdown(prev.cats, payload);
+        const preferredCat = breakdown.targetCatId
+          ? prev.cats.find((c) => c.id === breakdown.targetCatId)
+          : undefined;
 
-        const giveToRegularCat = Boolean(preferredCat && !preferredCat.isSecret);
         const xpGain = Math.max(5, Math.round(mins * 0.6));
 
         const nextCats = prev.cats.map((c) => {
@@ -8364,37 +8619,54 @@ export function useJournalStore() {
           }
           return {
             ...c,
-            foodUnits: (c.foodUnits || 0) + fish,
+            foodUnits: (c.foodUnits || 0) + breakdown.personalFish,
             xp: c.xp + xpGain,
             happiness: Math.min(100, c.happiness + 6),
           };
         });
 
         const nextTotalFoodUnits = nextCats.reduce((sum, c) => sum + (c.foodUnits || 0), 0);
-        const sharedGain = giveToRegularCat ? Math.max(2, Math.round(fish * 0.3)) : fish;
 
-        const reasonTh = payload.linkedGoalTitle
-          ? `โฟกัสครบ ${mins} นาที (${payload.linkedGoalTitle})`
-          : `โฟกัสครบ ${mins} นาที`;
-        const reasonEn = payload.linkedGoalTitle
-          ? `Focused ${mins}m (${payload.linkedGoalTitle})`
-          : `Focused ${mins}m`;
+        const goalSuffixTh = payload.linkedGoalTitle ? ` (${payload.linkedGoalTitle})` : '';
+        const goalSuffixEn = payload.linkedGoalTitle ? ` (${payload.linkedGoalTitle})` : '';
+
+        const rewardEntries: Array<{
+          assetType: 'treats';
+          amount: number;
+          reason: string;
+          reasonEn: string;
+          dateKey: string;
+        }> = [];
+
+        if (breakdown.personalFish > 0) {
+          rewardEntries.push({
+            assetType: 'treats',
+            amount: breakdown.personalFish,
+            reason: `โฟกัสครบ ${mins} นาที · ปลาส่วนตัว${goalSuffixTh}`,
+            reasonEn: `Focused ${mins}m · Cat fish${goalSuffixEn}`,
+            dateKey: todayKey,
+          });
+        }
+        if (breakdown.sharedTreatsGain > 0) {
+          rewardEntries.push({
+            assetType: 'treats',
+            amount: breakdown.sharedTreatsGain,
+            reason: `โฟกัสครบ ${mins} นาที · ขนมส่วนกลาง${goalSuffixTh}`,
+            reasonEn: `Focused ${mins}m · Shared treats${goalSuffixEn}`,
+            dateKey: todayKey,
+          });
+        }
 
         return {
           ...prev,
           cats: nextCats,
           foodUnits: nextTotalFoodUnits,
-          sharedTreats: (prev.sharedTreats ?? 0) + sharedGain,
-          points: prev.points + fish,
-          rewardHistory: appendRewardLogs(prev.rewardHistory, [
-            {
-              assetType: 'treats',
-              amount: giveToRegularCat ? fish + sharedGain : fish,
-              reason: reasonTh,
-              reasonEn,
-              dateKey: todayKey,
-            },
-          ]),
+          sharedTreats: (prev.sharedTreats ?? 0) + breakdown.sharedTreatsGain,
+          points: prev.points + breakdown.personalFish + breakdown.sharedTreatsGain,
+          rewardHistory:
+            rewardEntries.length > 0
+              ? appendRewardLogs(prev.rewardHistory, rewardEntries)
+              : prev.rewardHistory,
         };
       });
     },

@@ -44,8 +44,9 @@ export interface FocusPreferences {
   preferredCatId?: string;
 }
 
-const FOCUS_SESSIONS_STORAGE_KEY = 'cattery_focus_sessions_v1';
-const FOCUS_PREFS_STORAGE_KEY = 'cattery_focus_prefs_v1';
+export const FOCUS_SESSIONS_STORAGE_KEY = 'cattery_focus_sessions_v1';
+export const FOCUS_PREFS_STORAGE_KEY = 'cattery_focus_prefs_v1';
+export const FOCUS_SESSIONS_UPDATED_EVENT = 'cattery:focus-sessions-updated';
 const MAX_STORED_SESSIONS = 300;
 
 export const DEFAULT_FOCUS_PREFERENCES: FocusPreferences = {
@@ -59,31 +60,170 @@ export const DEFAULT_FOCUS_PREFERENCES: FocusPreferences = {
   preferredCatId: undefined,
 };
 
+function notifyFocusSessionsUpdated(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.dispatchEvent(new Event(FOCUS_SESSIONS_UPDATED_EVENT));
+  } catch {
+    // ignore event dispatch errors
+  }
+}
+
+export function sanitizeFocusSessions(raw: unknown): FocusSessionRecord[] {
+  if (!Array.isArray(raw)) return [];
+  const validModes = new Set<FocusTimerMode>(['stopwatch', 'countdown', 'pomodoro']);
+  const out: FocusSessionRecord[] = [];
+  const seen = new Set<string>();
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const rec = item as Partial<FocusSessionRecord>;
+    if (
+      typeof rec.id !== 'string' ||
+      !rec.id.trim() ||
+      seen.has(rec.id) ||
+      typeof rec.dateKey !== 'string' ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(rec.dateKey) ||
+      typeof rec.actualSeconds !== 'number' ||
+      !Number.isFinite(rec.actualSeconds) ||
+      rec.actualSeconds < 0
+    ) {
+      continue;
+    }
+    seen.add(rec.id);
+    const mode: FocusTimerMode =
+      rec.mode && validModes.has(rec.mode) ? rec.mode : 'pomodoro';
+    const actualSeconds = Math.max(0, Math.min(86400, Math.round(rec.actualSeconds)));
+    const plannedSeconds =
+      typeof rec.plannedSeconds === 'number' && Number.isFinite(rec.plannedSeconds) && rec.plannedSeconds >= 0
+        ? Math.max(0, Math.min(86400, Math.round(rec.plannedSeconds)))
+        : actualSeconds;
+    const startedAt =
+      typeof rec.startedAt === 'string' && rec.startedAt.trim()
+        ? rec.startedAt
+        : new Date().toISOString();
+    const endedAt =
+      typeof rec.endedAt === 'string' && rec.endedAt.trim() ? rec.endedAt : startedAt;
+    const fishAwarded =
+      typeof rec.fishAwarded === 'number' && Number.isFinite(rec.fishAwarded) && rec.fishAwarded >= 0
+        ? Math.min(1000, Math.round(rec.fishAwarded))
+        : 0;
+
+    out.push({
+      id: rec.id.slice(0, 120),
+      dateKey: rec.dateKey,
+      startedAt,
+      endedAt,
+      mode,
+      plannedSeconds,
+      actualSeconds,
+      completed: Boolean(rec.completed),
+      ...(rec.wokeEarly ? { wokeEarly: true } : {}),
+      fishAwarded,
+      ...(typeof rec.linkedGoalId === 'string' && rec.linkedGoalId
+        ? { linkedGoalId: rec.linkedGoalId.slice(0, 120) }
+        : {}),
+      ...(typeof rec.linkedGoalTitle === 'string' && rec.linkedGoalTitle
+        ? { linkedGoalTitle: rec.linkedGoalTitle.slice(0, 160) }
+        : {}),
+      ...(typeof rec.linkedTodoId === 'string' && rec.linkedTodoId
+        ? { linkedTodoId: rec.linkedTodoId.slice(0, 120) }
+        : {}),
+      ...(typeof rec.linkedTodoTitle === 'string' && rec.linkedTodoTitle
+        ? { linkedTodoTitle: rec.linkedTodoTitle.slice(0, 160) }
+        : {}),
+      ...(typeof rec.catId === 'string' && rec.catId
+        ? { catId: rec.catId.slice(0, 120) }
+        : {}),
+      ...(typeof rec.catName === 'string' && rec.catName
+        ? { catName: rec.catName.slice(0, 80) }
+        : {}),
+      ...(typeof rec.note === 'string' && rec.note.trim()
+        ? { note: rec.note.trim().slice(0, 400) }
+        : {}),
+    });
+    if (out.length >= MAX_STORED_SESSIONS) break;
+  }
+  return out;
+}
+
 export function readFocusSessions(): FocusSessionRecord[] {
   if (typeof window === 'undefined') return [];
   try {
     const raw = window.localStorage.getItem(FOCUS_SESSIONS_STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    return parsed
-      .filter(
-        (item): item is FocusSessionRecord =>
-          Boolean(item) &&
-          typeof item.id === 'string' &&
-          typeof item.dateKey === 'string' &&
-          typeof item.actualSeconds === 'number' &&
-          Number.isFinite(item.actualSeconds)
-      )
-      .slice(0, MAX_STORED_SESSIONS);
+    return sanitizeFocusSessions(parsed);
   } catch {
     return [];
   }
 }
 
+export function replaceFocusSessions(
+  sessions: FocusSessionRecord[],
+  options?: { silent?: boolean }
+): FocusSessionRecord[] {
+  const clean = sanitizeFocusSessions(sessions);
+  if (typeof window !== 'undefined') {
+    try {
+      window.localStorage.setItem(FOCUS_SESSIONS_STORAGE_KEY, JSON.stringify(clean));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }
+  if (!options?.silent) {
+    notifyFocusSessionsUpdated();
+  }
+  return clean;
+}
+
+export function mergeFocusSessions(
+  incomingRaw: unknown,
+  options?: { silent?: boolean }
+): FocusSessionRecord[] {
+  const incoming = sanitizeFocusSessions(incomingRaw);
+  const existing = readFocusSessions();
+  if (incoming.length === 0) return existing;
+
+  const byId = new Map<string, FocusSessionRecord>();
+  for (const s of existing) {
+    byId.set(s.id, s);
+  }
+  let changed = false;
+  for (const s of incoming) {
+    const prev = byId.get(s.id);
+    if (!prev) {
+      byId.set(s.id, s);
+      changed = true;
+    } else if (!prev.note && s.note) {
+      byId.set(s.id, { ...prev, note: s.note });
+      changed = true;
+    }
+  }
+  if (!changed) return existing;
+
+  const merged = Array.from(byId.values())
+    .sort((a, b) => (b.endedAt || b.startedAt).localeCompare(a.endedAt || a.startedAt))
+    .slice(0, MAX_STORED_SESSIONS);
+
+  if (typeof window !== 'undefined') {
+    try {
+      window.localStorage.setItem(FOCUS_SESSIONS_STORAGE_KEY, JSON.stringify(merged));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }
+  if (!options?.silent) {
+    notifyFocusSessionsUpdated();
+  }
+  return merged;
+}
+
 export function appendFocusSession(session: FocusSessionRecord): FocusSessionRecord[] {
   const existing = readFocusSessions();
-  const next = [session, ...existing].slice(0, MAX_STORED_SESSIONS);
+  const next = [session, ...existing.filter((s) => s.id !== session.id)].slice(
+    0,
+    MAX_STORED_SESSIONS
+  );
   if (typeof window !== 'undefined') {
     try {
       window.localStorage.setItem(FOCUS_SESSIONS_STORAGE_KEY, JSON.stringify(next));
@@ -91,6 +231,7 @@ export function appendFocusSession(session: FocusSessionRecord): FocusSessionRec
       // Ignore storage quota errors
     }
   }
+  notifyFocusSessionsUpdated();
   return next;
 }
 
@@ -107,6 +248,7 @@ export function updateFocusSessionNote(sessionId: string, note: string): FocusSe
       // Ignore storage quota errors
     }
   }
+  notifyFocusSessionsUpdated();
   return next;
 }
 

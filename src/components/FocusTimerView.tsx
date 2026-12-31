@@ -43,6 +43,7 @@ import {
   type FocusAmbientSoundId,
 } from '../utils/focusAmbientAudio';
 import {
+  FOCUS_SESSIONS_UPDATED_EVENT,
   appendFocusSession,
   calculateFocusFishReward,
   readFocusPreferences,
@@ -53,6 +54,7 @@ import {
   type FocusSessionRecord,
   type FocusTimerMode,
 } from '../utils/focusStorage';
+import { computeFocusRewardBreakdown } from '../hooks/useJournalStore';
 import { getLogicalTodayKey } from '../utils/logicalDate';
 
 export interface FocusTimerLaunchPreset {
@@ -95,12 +97,17 @@ interface CompletedBannerState {
   sessionId: string;
   actualSeconds: number;
   fishAwarded: number;
+  personalFishAwarded: number;
+  sharedTreatsAwarded: number;
+  targetCatName?: string;
   mode: FocusTimerMode;
   linkedGoalId?: string;
   linkedGoalTitle?: string;
   linkedTodoId?: string;
   linkedTodoTitle?: string;
   goalChecked: boolean;
+  loggedGoalAmount?: number;
+  loggedGoalUnit?: string;
   todoChecked: boolean;
   canStartBreak: boolean;
   savedNote?: string;
@@ -353,6 +360,27 @@ export function extractFocusMinutesFromGoal(goal: Goal): number | null {
   return null;
 }
 
+/**
+ * Converts actual focused seconds into the linked goal's unit so focus sessions
+ * log real progress instead of blindly crediting 100% of dailyTarget.
+ */
+export function computeGoalAmountFromFocusSeconds(goal: Goal, actualSeconds: number): number {
+  const safeSec = Math.max(1, Math.round(actualSeconds));
+  const unitText = (goal.unit || '').trim().toLowerCase();
+
+  if (/^(นาที|min|mins|minute|minutes|m)$/i.test(unitText) || /นาที|mins?|minutes?/i.test(unitText)) {
+    return Math.max(1, Math.round(safeSec / 60));
+  }
+  if (/^(ชม\.?|ชั่วโมง|hr|hrs|hour|hours|h)$/i.test(unitText) || /ชั่วโมง|ชม\.?|hours?|hrs?/i.test(unitText)) {
+    return Number(Math.max(0.05, safeSec / 3600).toFixed(2));
+  }
+  if (/^(วินาที|sec|secs|second|seconds|s)$/i.test(unitText) || /วินาที|secs?|seconds?/i.test(unitText)) {
+    return safeSec;
+  }
+  // Non-time units (e.g. รอบ / ครั้ง / บท / วัน / หน้า) credit 1 session check-in
+  return 1;
+}
+
 function formatClock(totalSeconds: number): string {
   const safe = Math.max(0, Math.floor(totalSeconds));
   const hours = Math.floor(safe / 3600);
@@ -479,6 +507,16 @@ export const FocusTimerView: React.FC<FocusTimerViewProps> = ({
   const [postNoteDraft, setPostNoteDraft] = useState('');
   const [statsOpen, setStatsOpen] = useState(false);
   const [sessions, setSessions] = useState<FocusSessionRecord[]>(() => readFocusSessions());
+
+  useEffect(() => {
+    const syncFromStorage = () => {
+      setSessions(readFocusSessions());
+    };
+    window.addEventListener(FOCUS_SESSIONS_UPDATED_EVENT, syncFromStorage);
+    return () => {
+      window.removeEventListener(FOCUS_SESSIONS_UPDATED_EVENT, syncFromStorage);
+    };
+  }, []);
 
   const isPaused = hasStarted && !isRunning;
   const isActiveFocus = isRunning || isPaused;
@@ -893,6 +931,21 @@ export const FocusTimerView: React.FC<FocusTimerViewProps> = ({
       const updatedSessions = appendFocusSession(record);
       setSessions(updatedSessions);
 
+      const rewardBreakdown =
+        fishAwarded > 0
+          ? computeFocusRewardBreakdown(cats, {
+              fishAmount: fishAwarded,
+              catId: companionCat?.id,
+              linkedGoalId: linkedGoal?.id,
+            })
+          : {
+              personalFish: 0,
+              sharedTreatsGain: 0,
+              totalFish: 0,
+              targetCatName: companionCat?.name,
+              isSecretTarget: false,
+            };
+
       if (fishAwarded > 0) {
         onAwardFocusReward({
           fishAmount: fishAwarded,
@@ -901,6 +954,15 @@ export const FocusTimerView: React.FC<FocusTimerViewProps> = ({
           linkedGoalId: linkedGoal?.id,
           linkedGoalTitle: linkedGoal?.title,
         });
+      }
+
+      // Automatically log actual focused progress to the linked goal when >= 1 minute was focused
+      let autoLoggedGoalAmount: number | undefined;
+      let autoGoalChecked = false;
+      if (linkedGoal && actualSec >= 60) {
+        autoLoggedGoalAmount = computeGoalAmountFromFocusSeconds(linkedGoal, actualSec);
+        onLogGoalProgress(linkedGoal.id, autoLoggedGoalAmount);
+        autoGoalChecked = true;
       }
 
       focusAmbientAudio.playCompletionChime();
@@ -912,12 +974,17 @@ export const FocusTimerView: React.FC<FocusTimerViewProps> = ({
         sessionId,
         actualSeconds: actualSec,
         fishAwarded,
+        personalFishAwarded: rewardBreakdown.personalFish,
+        sharedTreatsAwarded: rewardBreakdown.sharedTreatsGain,
+        targetCatName: rewardBreakdown.targetCatName || companionCat?.name,
         mode,
         linkedGoalId: linkedGoal?.id,
         linkedGoalTitle: linkedGoal?.title,
         linkedTodoId: linkedTodo?.id,
         linkedTodoTitle: linkedTodo?.title,
-        goalChecked: false,
+        goalChecked: autoGoalChecked,
+        loggedGoalAmount: autoLoggedGoalAmount,
+        loggedGoalUnit: linkedGoal?.unit,
         todoChecked: false,
         canStartBreak: mode === 'pomodoro',
       });
@@ -927,10 +994,12 @@ export const FocusTimerView: React.FC<FocusTimerViewProps> = ({
       pomodoroPhase,
       plannedSeconds,
       customDayStart,
+      cats,
       linkedGoal,
       linkedTodo,
       companionCat,
       onAwardFocusReward,
+      onLogGoalProgress,
       onActionToast,
       isEn,
     ]
@@ -1520,14 +1589,25 @@ export const FocusTimerView: React.FC<FocusTimerViewProps> = ({
     if (!completedBanner?.linkedGoalId || completedBanner.goalChecked) return;
     const targetGoal = goals.find((g) => g.id === completedBanner.linkedGoalId);
     if (!targetGoal) return;
-    const amountToLog =
-      targetGoal.trackingMode === 'periodic' || targetGoal.dailyTarget <= 1
-        ? 1
-        : Math.max(1, targetGoal.dailyTarget);
+    const amountToLog = computeGoalAmountFromFocusSeconds(
+      targetGoal,
+      completedBanner.actualSeconds
+    );
     onLogGoalProgress(targetGoal.id, amountToLog);
-    setCompletedBanner((prev) => (prev ? { ...prev, goalChecked: true } : prev));
+    setCompletedBanner((prev) =>
+      prev
+        ? {
+            ...prev,
+            goalChecked: true,
+            loggedGoalAmount: amountToLog,
+            loggedGoalUnit: targetGoal.unit,
+          }
+        : prev
+    );
     onActionToast?.(
-      isEn ? 'Goal checked in!' : 'ติ๊กเป้าหมายสำเร็จแล้ว!',
+      isEn
+        ? `Logged +${amountToLog} ${targetGoal.unit || ''}`.trim()
+        : `บันทึกความคืบหน้า +${amountToLog} ${targetGoal.unit || ''} แล้วค่ะ`.trim(),
       targetGoal.title
     );
   };
@@ -2532,7 +2612,13 @@ export const FocusTimerView: React.FC<FocusTimerViewProps> = ({
                   <>
                     {' · '}
                     <span className="font-bold text-[#2F6B4F] dark:text-emerald-200">
-                      +{completedBanner.fishAwarded} {isEn ? 'fish treats' : 'ปลา/ขนมแมว'}
+                      {completedBanner.personalFishAwarded > 0 && completedBanner.sharedTreatsAwarded > 0
+                        ? isEn
+                          ? `+${completedBanner.personalFishAwarded} cat fish & +${completedBanner.sharedTreatsAwarded} shared treats`
+                          : `+${completedBanner.personalFishAwarded} ปลาส่วนตัว · +${completedBanner.sharedTreatsAwarded} ขนมส่วนกลาง`
+                        : isEn
+                        ? `+${completedBanner.sharedTreatsAwarded || completedBanner.fishAwarded} shared treats`
+                        : `+${completedBanner.sharedTreatsAwarded || completedBanner.fishAwarded} ขนมส่วนกลาง`}
                     </span>
                   </>
                 )}
@@ -2555,12 +2641,16 @@ export const FocusTimerView: React.FC<FocusTimerViewProps> = ({
                   <CheckCircle2 className="w-4 h-4 shrink-0" />
                   <span>
                     {completedBanner.goalChecked
-                      ? isEn
+                      ? completedBanner.loggedGoalAmount !== undefined
+                        ? isEn
+                          ? `Logged +${completedBanner.loggedGoalAmount} ${completedBanner.loggedGoalUnit || ''}`.trim()
+                          : `บันทึก +${completedBanner.loggedGoalAmount} ${completedBanner.loggedGoalUnit || ''} ลงเป้าหมายแล้ว`.trim()
+                        : isEn
                         ? 'Goal checked in'
-                        : 'ติ๊กเป้าหมายเรียบร้อยแล้ว'
+                        : 'บันทึกเป้าหมายเรียบร้อยแล้ว'
                       : isEn
-                      ? `Mark "${completedBanner.linkedGoalTitle}" done?`
-                      : 'ติ๊กเป้าหมายนี้ว่าสำเร็จเลยไหม?'}
+                      ? `Log progress to "${completedBanner.linkedGoalTitle}"`
+                      : 'บันทึกเวลาลงเป้าหมายนี้'}
                   </span>
                 </button>
               )}
