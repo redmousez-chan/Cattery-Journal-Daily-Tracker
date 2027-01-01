@@ -17,6 +17,7 @@ import {
 import { formatLocalDateKey } from '../data/dimensions';
 import { getLogicalTodayKey } from '../utils/logicalDate';
 import { suppressAutoLockTemporarily } from './appPinStorage';
+import { formatLocalHHMM, pickEarlierOvernightBedtime } from './weatherAndHealth';
 import type {
   AppLanguage,
   CalendarEventItem,
@@ -1740,6 +1741,8 @@ export interface GoogleFitDailySummary {
   calories?: number;
   sleepMinutes?: number;
   sleepHours?: number;
+  sleepBedtime?: string;
+  sleepStartIso?: string;
   sleepQuality?: 'ดีมาก' | 'ดี' | 'ปานกลาง' | 'พักผ่อนน้อย';
   heartRateBpm?: number;
   bloodPressure?: string;
@@ -1799,6 +1802,8 @@ export async function fetchGoogleFitDailySummary(
   let bloodPressure: string | undefined;
   let sleepMinutes: number | undefined;
   let sleepHours: number | undefined;
+  let sleepBedtime: string | undefined;
+  let sleepStartIso: string | undefined;
 
   // 1) Aggregate steps & calories (core metrics)
   const coreRes = await fetch('https://www.googleapis.com/fitness/v1/users/me/dataset:aggregate', {
@@ -1914,16 +1919,22 @@ export async function fetchGoogleFitDailySummary(
       const sData = await sleepRes.json();
       const sessions = Array.isArray(sData.session) ? sData.session : [];
       let totalSleepMs = 0;
+      let earliestSleepStartMs: number | undefined;
       for (const s of sessions) {
         const sStart = Number(s.startTimeMillis);
         const sEnd = Number(s.endTimeMillis);
         if (!Number.isNaN(sStart) && !Number.isNaN(sEnd) && sEnd > sStart) {
           totalSleepMs += sEnd - sStart;
+          earliestSleepStartMs = pickEarlierOvernightBedtime(earliestSleepStartMs, sStart);
         }
       }
       if (totalSleepMs > 15 * 60000) {
         sleepMinutes = Math.min(1440, Math.round(totalSleepMs / 60000));
         sleepHours = sleepMinutes / 60;
+        if (earliestSleepStartMs !== undefined) {
+          sleepBedtime = formatLocalHHMM(earliestSleepStartMs);
+          sleepStartIso = new Date(earliestSleepStartMs).toISOString();
+        }
       }
     }
   } catch {
@@ -1947,6 +1958,8 @@ export async function fetchGoogleFitDailySummary(
     calories,
     sleepMinutes,
     sleepHours,
+    ...(sleepBedtime ? { sleepBedtime } : {}),
+    ...(sleepStartIso ? { sleepStartIso } : {}),
     sleepQuality,
     heartRateBpm,
     bloodPressure,

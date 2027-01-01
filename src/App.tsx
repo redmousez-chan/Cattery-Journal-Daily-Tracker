@@ -8446,6 +8446,7 @@ export default function App() {
         onClose={() => setAssistantOpen(false)}
         onToggleFocusDimension={(dim) => toggleFocusDimension(todayKey, dim)}
         onAddBuJoEntry={handleAddBuJoEntryWithReminder}
+        onUpdateBuJoEntry={updateBuJoEntry}
         onCompleteTask={(id) => updateBuJoStatus(id, 'done')}
         onMigrateTask={(id, tomorrowDate) => updateBuJoStatus(id, 'migrated', tomorrowDate)}
         onRescheduleTask={(id, targetDate, reminderTime) =>

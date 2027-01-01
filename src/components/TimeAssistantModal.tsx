@@ -416,6 +416,7 @@ interface TimeAssistantModalProps {
   onClose: () => void;
   onToggleFocusDimension: (dim: LifeDimension) => void;
   onAddBuJoEntry: (entry: Omit<BuJoEntry, 'id' | 'createdAt' | 'status'>) => void;
+  onUpdateBuJoEntry?: (id: string, patch: Partial<Omit<BuJoEntry, 'id' | 'createdAt'>>) => void;
   onCompleteTask: (id: string) => void;
   onMigrateTask: (id: string, tomorrowDate: string) => void;
   onRescheduleTask?: (id: string, targetDate: string, reminderTime?: string) => void;
@@ -569,6 +570,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
   onClose,
   onToggleFocusDimension,
   onAddBuJoEntry,
+  onUpdateBuJoEntry,
   onCompleteTask,
   onMigrateTask,
   onRescheduleTask,
@@ -6763,23 +6765,47 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                   <button
                     type="button"
                     onClick={() => {
-                      onUpdateDailyLog({ bedtimeStory: bedtimeStory.trim() });
-                      if (bedtimeStory.trim()) {
-                        onAddBuJoEntry({
-                          date: todayKey,
-                          type: 'note',
-                          content: bedtimeStory.trim(),
-                          topic: isEn ? 'Bedtime Note' : 'บันทึกก่อนนอน',
-                          folder: 'หน้าหลัก',
-                          tags: [isEn ? 'Daily Journal' : 'บันทึกประจำวัน'],
-                          dimension: 'mental',
-                          reminderEnabled: false,
-                        });
+                      const trimmedStory = bedtimeStory.trim();
+                      const prevSavedStory = (todayLog.bedtimeStory || '').trim();
+                      onUpdateDailyLog({ bedtimeStory: trimmedStory });
+                      if (trimmedStory) {
+                        const candidateEntries =
+                          todayEntries && todayEntries.length > 0
+                            ? todayEntries
+                            : (allEntries || []).filter((e) => e.date === todayKey);
+                        const existingBedtimeEntry = candidateEntries.find(
+                          (e) =>
+                            e.type === 'note' &&
+                            e.date === todayKey &&
+                            e.status !== 'canceled' &&
+                            (e.topic === 'บันทึกก่อนนอน' ||
+                              e.topic === 'Bedtime Note' ||
+                              (prevSavedStory.length > 0 && e.content.trim() === prevSavedStory))
+                        );
+                        if (existingBedtimeEntry) {
+                          if (onUpdateBuJoEntry) {
+                            onUpdateBuJoEntry(existingBedtimeEntry.id, {
+                              content: trimmedStory,
+                              topic: isEn ? 'Bedtime Note' : 'บันทึกก่อนนอน',
+                            });
+                          }
+                        } else {
+                          onAddBuJoEntry({
+                            date: todayKey,
+                            type: 'note',
+                            content: trimmedStory,
+                            topic: isEn ? 'Bedtime Note' : 'บันทึกก่อนนอน',
+                            folder: 'หน้าหลัก',
+                            tags: [isEn ? 'Daily Journal' : 'บันทึกประจำวัน'],
+                            dimension: 'mental',
+                            reminderEnabled: false,
+                          });
+                        }
                       }
                       setOpenQuickPanel(null);
                       finishAndNavigate(
                         isEn ? 'Bedtime note saved' : 'บันทึกเรื่องราวก่อนนอนแล้ว',
-                        isEn ? 'Sleep well!' : 'หลับฝันดีนะ 🌙',
+                        isEn ? 'Sleep well!' : 'หลับฝันดีนะคะ 🌙',
                         'dashboard-mood'
                       );
                     }}

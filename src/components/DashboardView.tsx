@@ -3189,6 +3189,31 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               ? 'Tap to quickly log expense or income'
               : 'แตะเพื่อจดรายรับ-รายจ่ายด่วน';
 
+          const recentTodayTxPreview = todayTransactions
+            .slice(0, 2)
+            .map((tx) => {
+              const label =
+                tx.note?.trim() ||
+                tx.category?.trim() ||
+                (tx.type === 'income'
+                  ? isEn
+                    ? 'Income'
+                    : 'รายรับ'
+                  : tx.type === 'saving'
+                  ? isEn
+                    ? 'Saving'
+                    : 'ออมเงิน'
+                  : isEn
+                  ? 'Expense'
+                  : 'รายจ่าย');
+              if (state.privacy.hideFinancialAmounts) {
+                return label;
+              }
+              const prefix = tx.type === 'income' ? '+' : '';
+              return `${label} ${prefix}฿${tx.amount.toLocaleString(locale)}`;
+            })
+            .filter(Boolean);
+
           return renderCardWrapper(
             widget.id,
             idx,
@@ -3266,6 +3291,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] leading-snug break-words mt-0.5">
                     {financeSubtitle}
                   </div>
+                  {recentTodayTxPreview.length > 0 && (
+                    <div className="text-[11px] text-[#7A6A76] dark:text-[#C5AEBF] leading-snug truncate mt-0.5">
+                      {isEn ? 'Latest: ' : 'ล่าสุด: '}
+                      {recentTodayTxPreview.join(' · ')}
+                    </div>
+                  )}
                 </div>
 
                 <ChevronRight
@@ -3392,25 +3423,39 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-2.5 border-t border-black/6 dark:border-white/8"
                   >
                     <div className="min-w-0 px-0.5">
-                      {focusedMiniCat ? (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setModalCatReaction(null);
-                            setDashboardCatModal({ kind: 'personal', catId: focusedMiniCat.id });
-                          }}
-                          className="text-left space-y-0.5 group cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--accent)] rounded-xl"
-                        >
-                          <div className="text-[16px] font-bold text-[#1A1A1A] dark:text-[#EDF2EE] group-hover:text-[var(--accent)] transition-colors leading-snug break-words">
-                            {isEn ? focusedMiniCat.name : formatCatNameTh(focusedMiniCat.name)}
-                          </div>
-                          <div className="text-[14px] font-mono-num tabular-nums text-[#4B5A52] dark:text-[#A4B3AA]">
-                            {isEn
-                              ? `Full ${Math.round(focusedMiniCat.fullness)}% · Happy ${Math.round(focusedMiniCat.happiness)}%`
-                              : `อิ่ม ${Math.round(focusedMiniCat.fullness)}% · ความสุข ${Math.round(focusedMiniCat.happiness)}%`}
-                          </div>
-                        </button>
-                      ) : (
+                      {focusedMiniCat ? (() => {
+                        const focusedMiniCatCare = getCatCareStatus(focusedMiniCat, todayKey, {
+                          isRestDay: isRestDayToday,
+                          dailyLogs: state.dailyLogs,
+                        });
+                        const focusedMiniCatProfile = resolveCatDisplayProfile({
+                          cat: focusedMiniCat,
+                          goals: state.goals,
+                          allCats: state.cats,
+                          isThinCare: focusedMiniCatCare.isThin,
+                          isRunaway: focusedMiniCatCare.isRunaway,
+                          isEn,
+                        });
+                        return (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setModalCatReaction(null);
+                              setDashboardCatModal({ kind: 'personal', catId: focusedMiniCat.id });
+                            }}
+                            className="text-left space-y-0.5 group cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--accent)] rounded-xl"
+                          >
+                            <div className="text-[16px] font-bold text-[#1A1A1A] dark:text-[#EDF2EE] group-hover:text-[var(--accent)] transition-colors leading-snug break-words">
+                              {isEn ? focusedMiniCat.name : formatCatNameTh(focusedMiniCat.name)}
+                            </div>
+                            <div className="text-[14px] font-mono-num tabular-nums text-[#4B5A52] dark:text-[#A4B3AA]">
+                              {isEn
+                                ? `Full ${focusedMiniCatProfile.fullness}% · Happy ${focusedMiniCatProfile.happiness}%`
+                                : `อิ่ม ${focusedMiniCatProfile.fullness}% · ความสุข ${focusedMiniCatProfile.happiness}%`}
+                            </div>
+                          </button>
+                        );
+                      })() : (
                         <span className="text-[15px] text-[#5E6B63] dark:text-[#98A69D] break-words">
                           {isEn
                             ? 'Log a goal to welcome your companion cat'

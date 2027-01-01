@@ -427,6 +427,8 @@ export type HealthGoalMetric = 'steps' | 'sleep' | 'workout';
 export interface ParsedHealthSync {
   sleepMinutes?: number;
   sleepHours?: number;
+  sleepBedtime?: string;
+  sleepStartIso?: string;
   sleepQuality?: 'ดีมาก' | 'ดี' | 'ปานกลาง' | 'พักผ่อนน้อย';
   steps?: number;
   workoutMinutes?: number;
@@ -452,14 +454,348 @@ export function deriveSleepQuality(
 }
 
 const NON_HEALTH_CONNECT_GOAL_RE =
-  /อ่าน|หนังสือ|read|book|ดื่มน้ำ|กินน้ำ|น้ำเปล่า|น้ำสะอาด|drink\s*water|water|hydrat|ออมเงิน|เก็บเงิน|ออม|รายจ่าย|งบประมาณ|save|saving|budget|งดของหวาน|ของหวาน|ชานม|น้ำตาล|sugar|sweet|dessert|โฟกัสงาน|ทำงาน|deep\s*work|งานสำคัญ|สมาธิ|สวดมนต์|meditat|journal|บันทึก|เขียน/i;
+  /อ่าน|หนังสือ|read|book|ดื่มน้ำ|กินน้ำ|น้ำเปล่า|น้ำสะอาด|drink\s*water|water|hydrat|ออมเงิน|เก็บเงิน|ออม|รายจ่าย|งบประมาณ|save|saving|budget|งดของหวาน|ของหวาน|ชานม|น้ำตาล|sugar|sweet|dessert|งดเล่นมือถือ|ไม่เล่นมือถือ|งดหน้าจอ|ไม่ดูจอ|ไม่จับมือถือ|งดมือถือ|วางมือถือ|screen[\s-]*free|no\s*phone|no\s*screen|โฟกัสงาน|ทำงาน|deep\s*work|งานสำคัญ|สมาธิ|สวดมนต์|meditat|journal|บันทึก|เขียน/i;
 
 const HC_MINUTE_UNIT_RE = /(นาที|\bmins?\b|\bminutes?\b|น\.)/i;
 const HC_HOUR_UNIT_RE = /(ชั่วโมง|ชม\.?|\bhrs?\b|\bhours?\b)/i;
 const HC_STEP_UNIT_RE = /(ก้าว|\bsteps?\b)/i;
 const HC_SESSION_OR_DAY_UNIT_RE = /(ครั้ง|รอบ|เซต|ชุด|วัน|คืน|\bsessions?\b|\btimes?\b|\bdays?\b|\bnights?\b)/i;
 const HC_WALK_OR_MOVEMENT_RE =
-  /เดินเร็ว|เดินออกกำลัง|เดินวันละ|เดินเล่น|เดินเบา|เดิน|ยืดเส้น|ยืดเหยียด|ออกกำลัง|วิ่ง|โยคะ|เวท|ฟิตเนส|ว่ายน้ำ|ปั่นจักรยาน|คาร์ดิโอ|แอโรบิก|พิลาทิส|เผาผลาญ|แคลอรี|แคลอรี่|ชีพจร|อัตราการเต้นหัวใจ|walk|stretch|workout|exercise|running|jogging|\brun\b|\bjog\b|gym|cardio|yoga|fitness|pilates|cycling|swim|active\s*min|kcal|calor|heart\s*rate|bpm/i;
+  /เดินเร็ว|เดินออกกำลัง|เดินวันละ|เดินเล่น|เดินเบา|เดินสะสม|เดินก้าว|เดินเพื่อสุขภาพ|ยืดเส้น|ยืดเหยียด|ออกกำลัง|วิ่ง|โยคะ|เวท|ฟิตเนส|ว่ายน้ำ|ปั่นจักรยาน|คาร์ดิโอ|แอโรบิก|พิลาทิส|เผาผลาญ|แคลอรี|แคลอรี่|ชีพจร|อัตราการเต้นหัวใจ|\bwalk(?:ing|s)?\b|stretch|workout|exercise|running|jogging|\brun\b|\bjog\b|gym|cardio|yoga|fitness|pilates|cycling|swim|active\s*min|kcal|calor|heart\s*rate|bpm/i;
+
+/**
+ * Strips phrases describing pre-sleep routines ("ก่อนนอน", "ก่อนเข้านอน", "before bed")
+ * WITHOUT stripping actual bedtime cutoff phrases ("เข้านอนก่อน 23:30", "นอนก่อนเที่ยงคืน", "bedtime before 23:30").
+ */
+export function stripPreBedtimeRoutinePhrases(text?: string | null): string {
+  if (!text) return '';
+  return text
+    .replace(/ก่อนเข้านอน|ก่อนนอน|\bbefore\s*bed(?:time)?\b|\bpre[\s-]*bed(?:time)?\b/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/**
+ * Maps an overnight clock time onto a linear evening timeline:
+ * - 18:00..23:59 -> 1080..1439
+ * - 00:00..05:59 -> 1440..1799 (post-midnight is strictly AFTER 23:59)
+ * - 06:00..17:59 -> null (daytime nap; never satisfies an overnight bedtime goal)
+ */
+export function toEveningAnchoredMinutes(hours: number, minutes: number): number | null {
+  if (
+    !Number.isFinite(hours) ||
+    !Number.isFinite(minutes) ||
+    minutes < 0 ||
+    minutes > 59
+  ) {
+    return null;
+  }
+  if (hours === 24 && minutes === 0) return 1440;
+  if (hours < 0 || hours > 23) return null;
+  if (hours >= 18) return hours * 60 + minutes;
+  if (hours < 6) return (hours + 24) * 60 + minutes;
+  return null;
+}
+
+export function formatLocalHHMM(dateOrMs: Date | number | string): string | undefined {
+  const dt = dateOrMs instanceof Date ? dateOrMs : new Date(dateOrMs);
+  if (Number.isNaN(dt.getTime())) return undefined;
+  return `${String(dt.getHours()).padStart(2, '0')}:${String(dt.getMinutes()).padStart(2, '0')}`;
+}
+
+export function parseSleepStartToEveningAnchored(input?: string | null): number | null {
+  if (!input || typeof input !== 'string') return null;
+  const trimmed = input.trim();
+  if (!trimmed) return null;
+
+  const hhmm = trimmed.match(/^(\d{1,2})[:.](\d{2})(?::\d{2})?$/);
+  if (hhmm) {
+    return toEveningAnchoredMinutes(Number(hhmm[1]), Number(hhmm[2]));
+  }
+
+  const parsedMs = Date.parse(trimmed);
+  if (!Number.isNaN(parsedMs)) {
+    const dt = new Date(parsedMs);
+    return toEveningAnchoredMinutes(dt.getHours(), dt.getMinutes());
+  }
+  return null;
+}
+
+/**
+ * Picks the earliest overnight bedtime timestamp (18:00..05:59) for a sleep day bucket.
+ * Ignores daytime nap start timestamps (06:00..17:59).
+ */
+export function pickEarlierOvernightBedtime(
+  currentMs: number | undefined,
+  candidateMs: number | null | undefined
+): number | undefined {
+  if (typeof candidateMs !== 'number' || !Number.isFinite(candidateMs)) return currentMs;
+  const candDate = new Date(candidateMs);
+  if (Number.isNaN(candDate.getTime())) return currentMs;
+  const candAnchored = toEveningAnchoredMinutes(candDate.getHours(), candDate.getMinutes());
+  if (candAnchored === null) return currentMs;
+
+  if (typeof currentMs !== 'number' || !Number.isFinite(currentMs)) {
+    return candidateMs;
+  }
+  const curDate = new Date(currentMs);
+  const curAnchored = toEveningAnchoredMinutes(curDate.getHours(), curDate.getMinutes());
+  if (curAnchored === null) return candidateMs;
+
+  if (candAnchored < curAnchored) return candidateMs;
+  if (candAnchored === curAnchored && candidateMs < currentMs) return candidateMs;
+  return currentMs;
+}
+
+/**
+ * Parses a bedtime cutoff target (e.g. "เข้านอนก่อน 23:30 น", "นอนก่อนเที่ยงคืน",
+ * "นอนก่อน 5 ทุ่มครึ่ง", "bedtime before 11:30 pm") into evening-anchored minutes.
+ */
+export function extractBedtimeCutoffMinutes(rawText?: string | null): number | null {
+  const cleaned = stripPreBedtimeRoutinePhrases(rawText);
+  if (!cleaned) return null;
+
+  const cutoffPhraseMatch =
+    cleaned.match(
+      /(?:เข้านอน|นอนหลับ|นอน|sleep|bedtime|go\s*to\s*bed|in\s*bed)\s*(?:ให้ได้)?\s*(?:ก่อน|ไม่เกิน|ภายใน(?:เวลา)?|ตั้งแต่|before|by)\s*([^\n,;()]+)/i
+    ) ||
+    cleaned.match(
+      /(?:before|by)\s*(\d{1,2}(?:[:.]\d{2})?\s*(?:am|pm)?|midnight)\s*(?:bedtime|sleep|bed)/i
+    );
+
+  if (!cutoffPhraseMatch) return null;
+  const expr = (cutoffPhraseMatch[1] || '').trim();
+  if (!expr) return null;
+
+  // 1) Midnight ("เที่ยงคืน", "midnight", "24:00", "00:00")
+  if (/^(?:เที่ยงคืน|midnight\b|24[:.]00|0?0[:.]00)/i.test(expr)) {
+    return 1440;
+  }
+
+  // 2) Thai colloquial evening hours ("4 ทุ่ม", "5 ทุ่มครึ่ง", "5 ทุ่ม 15")
+  const thEvening = expr.match(/^([1-6])\s*ทุ่ม(?:\s*(ครึ่ง|(\d{1,2})\s*(?:นาที|น\.?)?))?/i);
+  if (thEvening) {
+    const n = Number(thEvening[1]);
+    const minute =
+      thEvening[2] === 'ครึ่ง' ? 30 : thEvening[3] ? Number(thEvening[3]) : 0;
+    if (n === 6 && minute === 0) return 1440;
+    return toEveningAnchoredMinutes(18 + n, minute);
+  }
+
+  // 3) Thai colloquial post-midnight ("ตี 1", "ตี 1 ครึ่ง", "ตี 12")
+  const thLateNight = expr.match(/^ตี\s*(\d{1,2})(?:\s*(ครึ่ง|(\d{1,2})\s*(?:นาที|น\.?)?))?/i);
+  if (thLateNight) {
+    const rawH = Number(thLateNight[1]);
+    const minute =
+      thLateNight[2] === 'ครึ่ง' ? 30 : thLateNight[3] ? Number(thLateNight[3]) : 0;
+    if (rawH === 12) return toEveningAnchoredMinutes(0, minute);
+    if (rawH >= 1 && rawH <= 5) return toEveningAnchoredMinutes(rawH, minute);
+    return null;
+  }
+
+  // 4) 12-hour AM/PM ("11:30 pm", "11 pm", "12:15 am")
+  const ampm = expr.match(/^(\d{1,2})(?:[:.](\d{2}))?\s*(am|pm)\b/i);
+  if (ampm) {
+    let h = Number(ampm[1]);
+    const m = ampm[2] ? Number(ampm[2]) : 0;
+    const period = ampm[3].toLowerCase();
+    if (h >= 1 && h <= 12) {
+      if (period === 'am') {
+        h = h === 12 ? 0 : h;
+      } else {
+        h = h === 12 ? 12 : h + 12;
+      }
+      return toEveningAnchoredMinutes(h, m);
+    }
+    return null;
+  }
+
+  // 5) 24-hour HH:mm or HH.mm (e.g. "23:30 น", "22.30", "00:30")
+  const h24 = expr.match(/^(\d{1,2})\s*[:.]\s*(\d{2})(?:\s*(?:น\.?|นาฬิกา))?/i);
+  if (h24) {
+    return toEveningAnchoredMinutes(Number(h24[1]), Number(h24[2]));
+  }
+
+  // 6) Bare hour with Thai clock suffix (e.g. "23 น.", "22 นาฬิกา")
+  const hBare = expr.match(/^(\d{1,2})\s*(?:น\.|นาฬิกา)/i);
+  if (hBare) {
+    return toEveningAnchoredMinutes(Number(hBare[1]), 0);
+  }
+
+  return null;
+}
+
+export function isBedtimeCutoffGoal(
+  goal: Pick<Goal, 'title' | 'actionPlanTitle'>
+): boolean {
+  const combined = stripPreBedtimeRoutinePhrases(
+    `${goal.title || ''} ${goal.actionPlanTitle || ''}`
+  );
+  if (!combined) return false;
+  if (extractBedtimeCutoffMinutes(combined) !== null) return true;
+  return /(?:เข้านอน|นอนหลับ|นอน|sleep|bedtime|go\s*to\s*bed|in\s*bed)\s*(?:ให้ได้)?\s*(?:ก่อน|ไม่เกิน|ภายใน|ให้เร็ว|เร็วขึ้น|ตรงเวลา|before|by|early|earlier|on\s*time)/i.test(
+    combined
+  );
+}
+
+/**
+ * Evaluates whether an actual bedtime ("HH:mm" or ISO string) met the cutoff time
+ * using midnight-crossing evening-anchored minutes. Returns `null` if unknown/unverifiable.
+ */
+export function didMeetBedtimeCutoff(
+  actualBedtimeOrIso: string | null | undefined,
+  cutoffAnchoredMinutes: number | null | undefined
+): boolean | null {
+  if (typeof cutoffAnchoredMinutes !== 'number' || !Number.isFinite(cutoffAnchoredMinutes)) {
+    return null;
+  }
+  const actualAnchored = parseSleepStartToEveningAnchored(actualBedtimeOrIso);
+  if (actualAnchored === null) return null;
+  return actualAnchored <= cutoffAnchoredMinutes;
+}
+
+/**
+ * Extracts an explicit sleep duration target in hours from a goal's title/actionPlanTitle
+ * (e.g. "นอนครบ 7–8 ชม." -> 7, "นอนอย่างน้อย 7.5 ชั่วโมง" -> 7.5).
+ * Returns null if no explicit hour target is stated.
+ */
+export function extractExplicitSleepTargetHours(
+  goal: Pick<Goal, 'title' | 'actionPlanTitle'>
+): number | null {
+  const cleaned = stripPreBedtimeRoutinePhrases(
+    `${goal.title || ''} ${goal.actionPlanTitle || ''}`
+  );
+  if (!cleaned) return null;
+  const m = cleaned.match(
+    /(?:(\d+(?:\.\d+)?)\s*(?:[-–—~]|ถึง|to)\s*)?(\d+(?:\.\d+)?)\s*(?:ชั่วโมง|ชม\.?|\bhrs?\b|\bhours?\b)/i
+  );
+  if (!m) return null;
+  const raw = Number(m[1] ?? m[2]);
+  if (!Number.isFinite(raw) || raw < 1 || raw > 16) return null;
+  return raw;
+}
+
+/**
+ * Extracts an explicit workout duration target in minutes from a goal's title/actionPlanTitle
+ * (e.g. "ออกกำลังกาย 30 นาที" -> 30, "โยคะ 1 ชม." -> 60).
+ */
+export function extractExplicitWorkoutTargetMinutes(
+  goal: Pick<Goal, 'title' | 'actionPlanTitle'>
+): number | null {
+  const text = `${goal.title || ''} ${goal.actionPlanTitle || ''}`.trim();
+  if (!text) return null;
+
+  const minMatch = text.match(
+    /(?:(\d+(?:\.\d+)?)\s*(?:[-–—~]|ถึง|to)\s*)?(\d+(?:\.\d+)?)\s*(?:นาที|\bmins?\b|\bminutes?\b)/i
+  );
+  if (minMatch) {
+    const mins = Number(minMatch[1] ?? minMatch[2]);
+    if (Number.isFinite(mins) && mins >= 1 && mins <= 360) {
+      return Math.round(mins);
+    }
+  }
+
+  const hrMatch = text.match(
+    /(?:(\d+(?:\.\d+)?)\s*(?:[-–—~]|ถึง|to)\s*)?(\d+(?:\.\d+)?)\s*(?:ชั่วโมง|ชม\.?|\bhrs?\b|\bhours?\b)/i
+  );
+  if (hrMatch) {
+    const hrs = Number(hrMatch[1] ?? hrMatch[2]);
+    if (Number.isFinite(hrs) && hrs >= 0.25 && hrs <= 12) {
+      return Math.round(hrs * 60);
+    }
+  }
+  return null;
+}
+
+/**
+ * Unified sleep-to-goal evaluator shared across Health Connect, Google Fit, and manual logs.
+ * Returns the target daily progress value, or `null` when the goal should NOT be auto-updated.
+ * - Bedtime cutoff goals ("เข้านอนก่อน 23:30 น"): ONLY check using real sleepBedtime/sleepStartIso
+ *   with midnight-crossing comparison; NEVER auto-check from sleep duration alone.
+ * - Sleep duration goals with hour/minute units: sync exact duration.
+ * - Sleep duration goals with session/day/night units ("ครั้ง/คืน/วัน"): ONLY auto-check 1
+ *   when the title/actionPlanTitle states an explicit hour target AND sleepMinutes meets it.
+ *   If no explicit hour target is stated, return `null` (do NOT guess a threshold).
+ */
+export function evaluateSleepGoalSyncValue(
+  goal: Pick<Goal, 'title' | 'actionPlanTitle' | 'unit' | 'dimension' | 'healthConnectMetric'>,
+  data: {
+    sleepMinutes?: number | null;
+    sleepBedtime?: string | null;
+    sleepStartIso?: string | null;
+  }
+): number | null {
+  const unitLower = (goal.unit || '').trim().toLowerCase();
+  if (!unitLower || isStepGoalUnit(unitLower)) return null;
+
+  if (isBedtimeCutoffGoal(goal)) {
+    if (!HC_SESSION_OR_DAY_UNIT_RE.test(unitLower)) return null;
+    const cutoffMins = extractBedtimeCutoffMinutes(
+      `${goal.title || ''} ${goal.actionPlanTitle || ''}`
+    );
+    const met = didMeetBedtimeCutoff(data.sleepBedtime || data.sleepStartIso, cutoffMins);
+    if (met === null) return null;
+    return met ? 1 : 0;
+  }
+
+  const sMins =
+    typeof data.sleepMinutes === 'number' && Number.isFinite(data.sleepMinutes)
+      ? Math.max(0, Math.round(data.sleepMinutes))
+      : null;
+  if (sMins === null) return null;
+
+  if (isHourGoalUnit(unitLower)) {
+    return Number((sMins / 60).toFixed(2));
+  }
+  if (isMinuteGoalUnit(unitLower)) {
+    return sMins;
+  }
+  if (HC_SESSION_OR_DAY_UNIT_RE.test(unitLower)) {
+    const explicitHours = extractExplicitSleepTargetHours(goal);
+    if (explicitHours === null) {
+      return null;
+    }
+    return sMins >= Math.round(explicitHours * 60) ? 1 : 0;
+  }
+  return null;
+}
+
+/**
+ * Unified workout-to-goal evaluator shared across Health Connect and manual logs.
+ * For session/day units ("ครั้ง/รอบ/วัน"), respects an explicit minute/hour target
+ * mentioned in the goal title when present.
+ */
+export function evaluateWorkoutGoalSyncValue(
+  goal: Pick<Goal, 'title' | 'actionPlanTitle' | 'unit'>,
+  data: {
+    workoutMinutes?: number | null;
+    workoutSessions?: number | null;
+  }
+): number | null {
+  const unitLower = (goal.unit || '').trim().toLowerCase();
+  if (!unitLower || isStepGoalUnit(unitLower)) return null;
+
+  const wMins =
+    typeof data.workoutMinutes === 'number' && Number.isFinite(data.workoutMinutes)
+      ? Math.max(0, Math.round(data.workoutMinutes))
+      : null;
+  if (wMins === null) return null;
+
+  if (isMinuteGoalUnit(unitLower)) {
+    return wMins;
+  }
+  if (isHourGoalUnit(unitLower)) {
+    return Number((wMins / 60).toFixed(2));
+  }
+  if (HC_SESSION_OR_DAY_UNIT_RE.test(unitLower)) {
+    const explicitMins = extractExplicitWorkoutTargetMinutes(goal);
+    if (explicitMins !== null) {
+      return wMins >= explicitMins ? Math.max(1, data.workoutSessions || 1) : 0;
+    }
+    return wMins > 0 ? Math.max(1, data.workoutSessions || 1) : 0;
+  }
+  return null;
+}
 
 /**
  * Strict unit classifiers for Health Connect goal mapping and auto-sanitization.
@@ -600,17 +936,16 @@ export function inferHealthConnectMetricForGoal(
   const unitLower = (goal.unit || '').trim().toLowerCase();
   if (!unitLower) return null;
 
-  // Explicitly exclude unrelated non-Health-Connect goals (reading, water, savings, diet/sugar-free, work, meditation)
+  // Explicitly exclude unrelated non-Health-Connect goals (reading, water, savings, diet/sugar-free, screen-free, work, meditation)
   if (NON_HEALTH_CONNECT_GOAL_RE.test(titleLower)) {
     return null;
   }
 
-  // Strip phrases like "ก่อนนอน" / "ก่อนเข้านอน" / "before bed" so e.g. reading/stretching before bed never mis-triggers sleep
-  const strippedAction = (goal.actionPlanTitle || '').replace(
-    /ก่อนเข้านอน|ก่อนนอน|before\s*bed|bedtime/gi,
-    ''
-  );
-  const hay = `${titleLower} ${strippedAction.toLowerCase()} ${unitLower}`;
+  // Strip phrases like "ก่อนนอน" / "ก่อนเข้านอน" / "before bed" from BOTH title and actionPlanTitle
+  // while keeping actual bedtime cutoff phrases ("เข้านอนก่อน 23:30", "นอนก่อนเที่ยงคืน", "bedtime before 11:30 pm").
+  const strippedTitle = stripPreBedtimeRoutinePhrases(goal.title).toLowerCase();
+  const strippedAction = stripPreBedtimeRoutinePhrases(goal.actionPlanTitle).toLowerCase();
+  const hay = `${strippedTitle} ${strippedAction} ${unitLower}`;
 
   const isStepUnit = isStepGoalUnit(unitLower);
   const isTimeMinuteUnit = isMinuteGoalUnit(unitLower);
@@ -816,6 +1151,8 @@ export function stripRawHealthFieldsFromDailyLogs(
       workoutDataSource,
       sleepMinutes,
       sleepHours,
+      sleepBedtime,
+      sleepStartIso,
       sleepQuality,
       sleepSource,
       workoutMinutes,
@@ -857,6 +1194,8 @@ export function stripRawHealthFieldsFromDailyLogs(
     if (!sleepCameFromHealthConnect) {
       if (sleepMinutes !== undefined) sanitizedLog.sleepMinutes = sleepMinutes;
       if (sleepHours !== undefined) sanitizedLog.sleepHours = sleepHours;
+      if (sleepBedtime !== undefined) sanitizedLog.sleepBedtime = sleepBedtime;
+      if (sleepStartIso !== undefined) sanitizedLog.sleepStartIso = sleepStartIso;
       if (sleepQuality !== undefined) sanitizedLog.sleepQuality = sleepQuality;
       if (sleepSource !== undefined) sanitizedLog.sleepSource = sleepSource;
       if (sleepDataSource === 'manual') sanitizedLog.sleepDataSource = 'manual';
@@ -949,6 +1288,8 @@ export function mergeLocalHealthFieldsIntoDailyLogs(
         ? {
             ...(localLog.sleepMinutes !== undefined ? { sleepMinutes: localLog.sleepMinutes } : {}),
             ...(localLog.sleepHours !== undefined ? { sleepHours: localLog.sleepHours } : {}),
+            ...(localLog.sleepBedtime !== undefined ? { sleepBedtime: localLog.sleepBedtime } : {}),
+            ...(localLog.sleepStartIso !== undefined ? { sleepStartIso: localLog.sleepStartIso } : {}),
             sleepQuality: localLog.sleepQuality,
             sleepSource: localLog.sleepSource,
             ...(localLog.sleepDataSource ? { sleepDataSource: localLog.sleepDataSource } : {}),
@@ -976,6 +1317,7 @@ interface MutableDailyBucket {
   stepsCount: number;
   sleepMinutesSum: number;
   sleepMinutesDirect?: number;
+  sleepStartMs?: number;
   workoutMinutesSum: number;
   workoutSessions: number;
   workoutTypes: Set<string>;
@@ -1142,7 +1484,8 @@ function addSleepMinutes(
   buckets: Map<string, MutableDailyBucket>,
   date: string,
   minutes: number,
-  isDailySummary: boolean
+  isDailySummary: boolean,
+  sleepStartMs?: number | null
 ) {
   if (!Number.isFinite(minutes) || minutes <= 0 || minutes > 1440) return;
   const b = ensureBucket(buckets, date);
@@ -1150,6 +1493,9 @@ function addSleepMinutes(
     b.sleepMinutesDirect = Math.max(b.sleepMinutesDirect || 0, Math.round(minutes));
   } else {
     b.sleepMinutesSum += minutes;
+  }
+  if (typeof sleepStartMs === 'number' && Number.isFinite(sleepStartMs)) {
+    b.sleepStartMs = pickEarlierOvernightBedtime(b.sleepStartMs, sleepStartMs);
   }
 }
 
@@ -1317,11 +1663,11 @@ function parseJsonObjectNode(
       : undefined;
 
   if (directSleepMinutes !== undefined && directSleepMinutes > 0) {
-    addSleepMinutes(buckets, dateKey, directSleepMinutes, true);
+    addSleepMinutes(buckets, dateKey, directSleepMinutes, true, isSleepRecord ? startMs : null);
   } else if (directSleepHours !== undefined && directSleepHours > 0) {
-    addSleepMinutes(buckets, dateKey, directSleepHours * 60, true);
+    addSleepMinutes(buckets, dateKey, directSleepHours * 60, true, isSleepRecord ? startMs : null);
   } else if (isSleepRecord && spanMinutes !== null && spanMinutes >= 10 && spanMinutes <= 1200) {
-    addSleepMinutes(buckets, dateKey, spanMinutes, false);
+    addSleepMinutes(buckets, dateKey, spanMinutes, false, startMs);
   }
 
   // 3) Workout / Exercise extraction
@@ -1501,7 +1847,8 @@ function parseCsvText(
       const sMs = parseTimestampMs(cols[dateCol]);
       const eMs = parseTimestampMs(cols[endDateCol]);
       if (sMs !== null && eMs !== null && eMs > sMs) {
-        addSleepMinutes(buckets, dateKey, (eMs - sMs) / 60000, false);
+        const wakeDateKey = normalizeDateKey(cols[endDateCol], dateKey);
+        addSleepMinutes(buckets, wakeDateKey, (eMs - sMs) / 60000, false, sMs);
       }
     }
 
@@ -1573,7 +1920,7 @@ function parseAppleHealthXml(
     const eMs = parseTimestampMs(endMatch?.[1]);
     if (sMs !== null && eMs !== null && eMs > sMs) {
       const dateKey = normalizeDateKey(endMatch?.[1] || startMatch?.[1], fallbackDate);
-      addSleepMinutes(buckets, dateKey, (eMs - sMs) / 60000, false);
+      addSleepMinutes(buckets, dateKey, (eMs - sMs) / 60000, false, sMs);
     }
   }
 
@@ -1788,6 +2135,15 @@ export async function parseHealthExportFile(
         return null;
       }
 
+      const sleepBedtime =
+        sleepMinutes !== undefined && b.sleepStartMs !== undefined
+          ? formatLocalHHMM(b.sleepStartMs)
+          : undefined;
+      const sleepStartIso =
+        sleepMinutes !== undefined && b.sleepStartMs !== undefined
+          ? new Date(b.sleepStartMs).toISOString()
+          : undefined;
+
       return {
         date: b.date,
         ...(steps !== undefined ? { steps } : {}),
@@ -1795,6 +2151,8 @@ export async function parseHealthExportFile(
           ? {
               sleepMinutes,
               sleepHours,
+              ...(sleepBedtime ? { sleepBedtime } : {}),
+              ...(sleepStartIso ? { sleepStartIso } : {}),
               sleepQuality: deriveSleepQuality(sleepHours),
             }
           : {}),
@@ -1818,6 +2176,8 @@ export async function parseHealthExportFile(
   return {
     sleepMinutes: primaryRecord?.sleepMinutes,
     sleepHours: primaryRecord?.sleepHours,
+    sleepBedtime: primaryRecord?.sleepBedtime,
+    sleepStartIso: primaryRecord?.sleepStartIso,
     sleepQuality: primaryRecord?.sleepQuality,
     steps: primaryRecord?.steps,
     workoutMinutes: primaryRecord?.workoutMinutes,

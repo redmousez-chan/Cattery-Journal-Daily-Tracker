@@ -3,6 +3,8 @@ import {
   inferHealthConnectMetricForGoal,
   isHealthConnectMetricCompatibleWithUnit,
   isHealthConnectSourceLabel,
+  isHourGoalUnit,
+  isMinuteGoalUnit,
 } from '../services/weatherAndHealth';
 import { isDemoModeStored } from '../data/demoSeedData';
 import { isActivePersonalGoal } from './goalPeriod';
@@ -394,12 +396,12 @@ export function getEffectiveDailyHealthMetrics(
       if (!metric || !isHealthConnectMetricCompatibleWithUnit(metric, g.unit)) continue;
       if (metric === 'steps') {
         goalStepsTotal += Math.round(logged);
-      } else if (metric === 'sleep') {
+      } else if (metric === 'sleep' && (isHourGoalUnit(g.unit) || isMinuteGoalUnit(g.unit))) {
         const mins = isHourLikeUnit(g.unit) ? Math.round(logged * 60) : Math.round(logged);
         if (mins > 0 && mins <= 1440) {
           goalSleepMinsMax = Math.max(goalSleepMinsMax, mins);
         }
-      } else if (metric === 'workout') {
+      } else if (metric === 'workout' && (isHourGoalUnit(g.unit) || isMinuteGoalUnit(g.unit))) {
         const mins = isHourLikeUnit(g.unit) ? Math.round(logged * 60) : Math.round(logged);
         if (mins > 0 && mins <= 1440) {
           goalWorkoutMinsTotal += mins;
@@ -620,7 +622,17 @@ export function getEffectiveDailyHealthMetrics(
  * (used consistently by logGoalProgress, HistoryInsightsModal, and weekendWeeklySummary).
  */
 export function isWaterGlassGoal(goal: Pick<Goal, 'title' | 'unit' | 'dimension' | 'actionPlanTitle'>): boolean {
-  const hay = `${goal.title || ''} ${goal.actionPlanTitle || ''} ${goal.unit || ''}`;
+  const titleAction = `${goal.title || ''} ${goal.actionPlanTitle || ''}`;
+  // Reject avoidance/reduction habits (e.g. "งดน้ำหวาน", "ลดชานม", "ไม่ดื่มกาแฟ")
+  if (
+    /(?:งด|ลด|ไม่ดื่ม|ไม่กิน|เลี่ยง|เลิก|avoid|quit|no\s+|less\s+|cut\s+back)/i.test(titleAction) ||
+    /น้ำหวาน|น้ำอัดลม|ชานม|กาแฟ|แอลกอฮอล์|เหล้า|เบียร์|soda|coffee|alcohol|sweet|sugar/i.test(
+      titleAction
+    )
+  ) {
+    return false;
+  }
+  const hay = `${titleAction} ${goal.unit || ''}`;
   const isWater = /น้ำ|ดื่ม|water|hydrat/i.test(hay);
   const isGlassUnit = /แก้ว|glass|cup/i.test(goal.unit || '');
   return isWater && isGlassUnit;

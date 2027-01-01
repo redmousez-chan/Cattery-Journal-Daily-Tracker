@@ -295,6 +295,8 @@ export interface DailyTrackerLog {
   focusDimensions: LifeDimension[];
   sleepMinutes?: number; // Exact integer sleep duration in minutes (e.g. 471 = 7h 51m)
   sleepHours?: number;
+  sleepBedtime?: string; // Actual sleep onset time in local HH:mm (e.g. "23:15", "02:10")
+  sleepStartIso?: string; // ISO timestamp of actual sleep onset (kept strictly on-device)
   sleepQuality?: 'ดีมาก' | 'ดี' | 'ปานกลาง' | 'พักผ่อนน้อย';
   sleepSource?: string; // e.g. 'Apple Health', 'Google Fit', 'บันทึกเอง'
   healthDataSource?: HealthDataOrigin; // Overall source origin ('manual' | 'health_connect')
@@ -332,6 +334,8 @@ export interface HealthDailyRecord {
   steps?: number;
   sleepMinutes?: number; // Exact integer sleep duration in minutes (e.g. 471 = 7h 51m)
   sleepHours?: number;
+  sleepBedtime?: string; // Actual sleep onset time in local HH:mm (e.g. "23:15", "02:10")
+  sleepStartIso?: string; // ISO timestamp of actual sleep onset (kept strictly on-device)
   sleepQuality?: 'ดีมาก' | 'ดี' | 'ปานกลาง' | 'พักผ่อนน้อย';
   workoutMinutes?: number;
   workoutSessions?: number;

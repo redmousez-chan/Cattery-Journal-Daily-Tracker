@@ -79,6 +79,8 @@ import { clearMemoryTokens, type GoogleFitDailySummary } from '../services/googl
 import {
   HEALTH_DIARY_NOTE_TAG,
   deriveSleepQuality,
+  evaluateSleepGoalSyncValue,
+  evaluateWorkoutGoalSyncValue,
   formatHealthSummaryForDiary,
   getLatestHealthRecordForDate,
   inferHealthConnectMetricForGoal,
@@ -4508,7 +4510,8 @@ export function useJournalStore() {
 
         const entryDateKey = entry.date || today;
         const entryHaystack = `${entry.topic || ''} ${folderName} ${entry.content || ''} ${cleanedTags.join(' ')}`;
-        const isNoSpendNote = isNoSpendingEntryText(entryHaystack);
+        const isNoSpendNote = !validExpenseAmount && isNoSpendingEntryText(entryHaystack);
+        const isAutoHealthSummaryNote = cleanedTags.includes(HEALTH_DIARY_NOTE_TAG);
 
         let workingState: AppState = {
           ...prev,
@@ -4566,13 +4569,15 @@ export function useJournalStore() {
           workingState = noSpendLink.nextState;
           firedEvents.push(...noSpendLink.triggered);
         }
-        if (
-          entry.type === 'note' ||
-          entry.type === 'article' ||
-          entry.type === 'dream' ||
-          entry.type === 'idea'
+        if (entry.type === 'dream') {
+          const dreamLink = applySmartAutoLink(workingState, entryDateKey, 'dream_log');
+          workingState = dreamLink.nextState;
+          firedEvents.push(...dreamLink.triggered);
+        } else if (
+          (entry.type === 'note' || entry.type === 'article') &&
+          !isAutoHealthSummaryNote
         ) {
-          const journalLink = applySmartAutoLink(workingState, entryDateKey, 'journal_mood');
+          const journalLink = applySmartAutoLink(workingState, entryDateKey, 'journal_diary');
           workingState = journalLink.nextState;
           firedEvents.push(...journalLink.triggered);
         }
@@ -5126,6 +5131,7 @@ export function useJournalStore() {
 
         const hasStepsPatch = 'googleFitSteps' in patch;
         const hasWorkoutPatch = 'workoutMinutes' in patch;
+        const hasBedtimePatch = 'sleepBedtime' in patch || 'sleepStartIso' in patch;
         const normalizedHealthMeta: Partial<DailyTrackerLog> = {};
 
         if (hasSleepPatch) {
@@ -5206,11 +5212,16 @@ export function useJournalStore() {
         // so DashboardView, HistoryInsightsModal, and goal sync immediately reflect manual edits.
         let nextHealthData = prev.healthData;
         const existingHcRec = prev.healthData?.recordsByDate?.[dateKey];
-        if (prev.healthData && existingHcRec && (hasSleepPatch || hasStepsPatch || hasWorkoutPatch)) {
+        if (
+          prev.healthData &&
+          existingHcRec &&
+          (hasSleepPatch || hasBedtimePatch || hasStepsPatch || hasWorkoutPatch)
+        ) {
           const nowIso = new Date().toISOString();
-          const nextSleepOrigin = hasSleepPatch
-            ? mergedDayLog.sleepDataSource
-            : existingHcRec.sleepSourceOrigin;
+          const nextSleepOrigin =
+            hasSleepPatch || hasBedtimePatch
+              ? mergedDayLog.sleepDataSource
+              : existingHcRec.sleepSourceOrigin;
           const nextStepsOrigin = hasStepsPatch
             ? mergedDayLog.stepsDataSource
             : existingHcRec.stepsSourceOrigin;
@@ -5220,10 +5231,16 @@ export function useJournalStore() {
 
           const updatedHcRec: HealthDailyRecord = {
             ...existingHcRec,
-            ...(hasSleepPatch
+            ...(hasSleepPatch || hasBedtimePatch
               ? {
                   sleepMinutes: mergedDayLog.sleepMinutes,
                   sleepHours: mergedDayLog.sleepHours,
+                  ...(mergedDayLog.sleepBedtime !== undefined
+                    ? { sleepBedtime: mergedDayLog.sleepBedtime }
+                    : {}),
+                  ...(mergedDayLog.sleepStartIso !== undefined
+                    ? { sleepStartIso: mergedDayLog.sleepStartIso }
+                    : {}),
                   sleepQuality: mergedDayLog.sleepQuality || existingHcRec.sleepQuality,
                   sleepSourceOrigin: nextSleepOrigin,
                 }
@@ -5301,7 +5318,7 @@ export function useJournalStore() {
         const todayLogicalKeyForGoals = getLogicalTodayKey(prev.customDayStart);
         const isPastBackfillForGoals = dateKey < todayLogicalKeyForGoals;
 
-        if (hasStepsPatch || hasWorkoutPatch || hasSleepPatch) {
+        if (hasStepsPatch || hasWorkoutPatch || hasSleepPatch || hasBedtimePatch) {
           const nextGoalProgress: Record<string, number> = {
             ...(mergedDayLog.goalProgress || {}),
           };
@@ -5336,23 +5353,16 @@ export function useJournalStore() {
             if (metric === 'steps' && hasStepsPatch && isStepGoalUnit(g.unit)) {
               targetVal = Math.max(0, Math.round(mergedDayLog.googleFitSteps ?? 0));
             } else if (metric === 'workout' && hasWorkoutPatch) {
-              const wMins = Math.max(0, Math.round(mergedDayLog.workoutMinutes ?? 0));
-              if (isMinuteGoalUnit(g.unit)) {
-                targetVal = wMins;
-              } else if (isHourGoalUnit(g.unit)) {
-                targetVal = Number((wMins / 60).toFixed(2));
-              } else {
-                targetVal = wMins > 0 ? 1 : 0;
-              }
-            } else if (
-              metric === 'sleep' &&
-              hasSleepPatch &&
-              (isHourGoalUnit(g.unit) || isMinuteGoalUnit(g.unit))
-            ) {
-              const sMins = Math.max(0, Math.round(mergedDayLog.sleepMinutes ?? 0));
-              targetVal = isHourGoalUnit(g.unit)
-                ? Number((sMins / 60).toFixed(2))
-                : sMins;
+              targetVal = evaluateWorkoutGoalSyncValue(g, {
+                workoutMinutes: mergedDayLog.workoutMinutes ?? 0,
+                workoutSessions: mergedDayLog.workoutSessions,
+              });
+            } else if (metric === 'sleep' && (hasSleepPatch || hasBedtimePatch)) {
+              targetVal = evaluateSleepGoalSyncValue(g, {
+                sleepMinutes: mergedDayLog.sleepMinutes ?? (hasSleepPatch ? 0 : null),
+                sleepBedtime: mergedDayLog.sleepBedtime,
+                sleepStartIso: mergedDayLog.sleepStartIso,
+              });
             }
 
             if (targetVal === null) continue;
@@ -5469,22 +5479,15 @@ export function useJournalStore() {
           nextWorking = noSpendLink.nextState;
           firedEvents.push(...noSpendLink.triggered);
         }
-        if (
-          patch.moodScore != null ||
-          (typeof patch.bedtimeStory === 'string' && patch.bedtimeStory.trim().length > 0)
-        ) {
-          const moodLink = applySmartAutoLink(nextWorking, dateKey, 'journal_mood');
+        if (patch.moodScore != null || derivedLatestMoodScore != null) {
+          const moodLink = applySmartAutoLink(nextWorking, dateKey, 'mood_checkin');
           nextWorking = moodLink.nextState;
           firedEvents.push(...moodLink.triggered);
         }
-        if (
-          (typeof normalizedSleepPatch.sleepMinutes === 'number' &&
-            normalizedSleepPatch.sleepMinutes > 0) ||
-          (typeof patch.sleepHours === 'number' && patch.sleepHours > 0)
-        ) {
-          const sleepLink = applySmartAutoLink(nextWorking, dateKey, 'sleep_log');
-          nextWorking = sleepLink.nextState;
-          firedEvents.push(...sleepLink.triggered);
+        if (typeof patch.bedtimeStory === 'string' && patch.bedtimeStory.trim().length > 0) {
+          const diaryLink = applySmartAutoLink(nextWorking, dateKey, 'journal_diary');
+          nextWorking = diaryLink.nextState;
+          firedEvents.push(...diaryLink.triggered);
         }
 
         if (firedEvents.length > 0) {
@@ -6964,6 +6967,8 @@ export function useJournalStore() {
               ? {
                   sleepMinutes: syncedFitSleepMinutes,
                   sleepHours: syncedFitSleepHours,
+                  ...(summary.sleepBedtime ? { sleepBedtime: summary.sleepBedtime } : {}),
+                  ...(summary.sleepStartIso ? { sleepStartIso: summary.sleepStartIso } : {}),
                   sleepQuality:
                     summary.sleepQuality ||
                     deriveSleepQuality(syncedFitSleepHours) ||
@@ -7130,6 +7135,28 @@ export function useJournalStore() {
           calorieGoals.forEach((g) => applyDeltaToGoal(g, caloriesDelta));
         }
 
+        if (syncedFitSleepMinutes !== null && syncedFitSleepMinutes > 0) {
+          const sleepGoals = prev.goals.filter((g) => {
+            if (g.trackingEnded) return false;
+            const metric = inferHealthConnectMetricForGoal(g);
+            return metric === 'sleep' && isHealthConnectMetricCompatibleWithUnit('sleep', g.unit);
+          });
+          sleepGoals.forEach((g) => {
+            if (isDailySingleCheckDoneToday(g, nextDailyLogs, dateKey)) return;
+            const targetVal = evaluateSleepGoalSyncValue(g, {
+              sleepMinutes: syncedFitSleepMinutes,
+              sleepBedtime: summary.sleepBedtime,
+              sleepStartIso: summary.sleepStartIso,
+            });
+            if (targetVal === null || targetVal <= 0) return;
+            const prevVal = nextDailyLogs[dateKey].goalProgress[g.id] || 0;
+            const delta = Number((targetVal - prevVal).toFixed(2));
+            if (delta > 0) {
+              applyDeltaToGoal(g, delta);
+            }
+          });
+        }
+
         const prevHealth = prev.healthData || {
           enabled: true,
           autoSyncGoals: true,
@@ -7146,6 +7173,12 @@ export function useJournalStore() {
           steps: nextSteps ?? prevDateHealth?.steps,
           sleepMinutes: mergedFitSleepMinutes ?? undefined,
           sleepHours: mergedFitSleepHours,
+          ...(summary.sleepBedtime || prevDateHealth?.sleepBedtime
+            ? { sleepBedtime: summary.sleepBedtime || prevDateHealth?.sleepBedtime }
+            : {}),
+          ...(summary.sleepStartIso || prevDateHealth?.sleepStartIso
+            ? { sleepStartIso: summary.sleepStartIso || prevDateHealth?.sleepStartIso }
+            : {}),
           sleepQuality:
             summary.sleepQuality ||
             deriveSleepQuality(mergedFitSleepHours) ||
@@ -7160,7 +7193,7 @@ export function useJournalStore() {
           updatedAt: summary.syncedAt,
         };
 
-        let workingFitState: AppState = {
+        const workingFitState: AppState = {
           ...prev,
           goals: nextGoals,
           cats: nextCats,
@@ -7183,12 +7216,6 @@ export function useJournalStore() {
             },
           },
         };
-
-        if (syncedFitSleepMinutes !== null && syncedFitSleepMinutes > 0) {
-          const sleepLink = applySmartAutoLink(workingFitState, dateKey, 'sleep_log');
-          workingFitState = sleepLink.nextState;
-          sleepLink.triggered.forEach((ev) => updatedGoalTitles.push(ev.goalTitle));
-        }
 
         result = { stepsDelta, caloriesDelta, updatedGoalTitles };
 
@@ -7486,19 +7513,21 @@ export function useJournalStore() {
       ) {
         creditGoalToTargetValue(goal, record.steps);
       } else if (
-        // Strict Unit Guard #2: Sleep goals ONLY accept sleep hours/sessions — NEVER steps or minute goals
+        // Strict Unit Guard #2: Sleep goals ONLY accept sleep hours/verified bedtime/explicit duration targets
         metric === 'sleep' &&
         !isStepGoalUnit(goal.unit) &&
         !isMinuteGoalUnit(goal.unit) &&
         recSleepMinutes !== null &&
         recSleepMinutes > 0
       ) {
-        const unitLower = (goal.unit || '').toLowerCase();
-        const wantsSessions = /ครั้ง|วัน|คืน|night|day|time/i.test(unitLower);
-        creditGoalToTargetValue(
-          goal,
-          wantsSessions ? 1 : Number((recSleepMinutes / 60).toFixed(2))
-        );
+        const syncedSleepVal = evaluateSleepGoalSyncValue(goal, {
+          sleepMinutes: recSleepMinutes,
+          sleepBedtime: record.sleepBedtime,
+          sleepStartIso: record.sleepStartIso,
+        });
+        if (syncedSleepVal !== null && syncedSleepVal > 0) {
+          creditGoalToTargetValue(goal, syncedSleepVal);
+        }
       } else if (
         // Strict Unit Guard #3: Minute/workout goals ONLY accept `record.workoutMinutes` (exerciseMinutes) — NEVER steps
         metric === 'workout' &&
@@ -7507,15 +7536,13 @@ export function useJournalStore() {
         record.workoutMinutes > 0 &&
         record.workoutMinutes <= 720
       ) {
-        const unitLower = (goal.unit || '').toLowerCase();
-        const wantsSessions = /ครั้ง|รอบ|session|time|วัน|day/i.test(unitLower);
-        const wantsHours = isHourGoalUnit(goal.unit);
-        const syncedValue = wantsSessions
-          ? Math.max(1, record.workoutSessions || 1)
-          : wantsHours
-          ? Number((record.workoutMinutes / 60).toFixed(2))
-          : record.workoutMinutes;
-        creditGoalToTargetValue(goal, syncedValue);
+        const syncedWorkoutVal = evaluateWorkoutGoalSyncValue(goal, {
+          workoutMinutes: record.workoutMinutes,
+          workoutSessions: record.workoutSessions,
+        });
+        if (syncedWorkoutVal !== null && syncedWorkoutVal > 0) {
+          creditGoalToTargetValue(goal, syncedWorkoutVal);
+        }
       }
     });
 
@@ -7559,6 +7586,12 @@ export function useJournalStore() {
               ? {
                   sleepMinutes: recSleepMinutes,
                   sleepHours: recSleepHours,
+                  ...(record.sleepBedtime || existingDayLog.sleepBedtime
+                    ? { sleepBedtime: record.sleepBedtime || existingDayLog.sleepBedtime }
+                    : {}),
+                  ...(record.sleepStartIso || existingDayLog.sleepStartIso
+                    ? { sleepStartIso: record.sleepStartIso || existingDayLog.sleepStartIso }
+                    : {}),
                   sleepQuality: record.sleepQuality || deriveSleepQuality(recSleepHours),
                   sleepSource: record.source || 'Health Connect',
                   sleepDataSource: 'health_connect' as const,
@@ -7827,11 +7860,20 @@ export function useJournalStore() {
             mergedWorkoutOrigin === 'health_connect';
 
           const hcSourceLabel = rec.source || meta.source || 'Health Connect';
+          const mergedSleepBedtime = sleepUpdatedByHc
+            ? rec.sleepBedtime ?? existingRec?.sleepBedtime
+            : existingLog?.sleepBedtime ?? existingRec?.sleepBedtime ?? rec.sleepBedtime;
+          const mergedSleepStartIso = sleepUpdatedByHc
+            ? rec.sleepStartIso ?? existingRec?.sleepStartIso
+            : existingLog?.sleepStartIso ?? existingRec?.sleepStartIso ?? rec.sleepStartIso;
+
           const mergedRec: HealthDailyRecord = {
             date: rec.date,
             steps: mergedSteps,
             sleepMinutes: mergedSleepMinutes ?? undefined,
             sleepHours: mergedSleepHours,
+            ...(mergedSleepBedtime ? { sleepBedtime: mergedSleepBedtime } : {}),
+            ...(mergedSleepStartIso ? { sleepStartIso: mergedSleepStartIso } : {}),
             sleepQuality: sleepUpdatedByHc
               ? rec.sleepQuality || deriveSleepQuality(mergedSleepHours) || existingRec?.sleepQuality
               : existingLog?.sleepQuality ||
@@ -7881,6 +7923,8 @@ export function useJournalStore() {
               ? {
                   sleepMinutes: mergedSleepMinutes,
                   sleepHours: mergedSleepHours,
+                  ...(mergedRec.sleepBedtime ? { sleepBedtime: mergedRec.sleepBedtime } : {}),
+                  ...(mergedRec.sleepStartIso ? { sleepStartIso: mergedRec.sleepStartIso } : {}),
                   sleepQuality: mergedRec.sleepQuality || dayLog.sleepQuality,
                   sleepSource: sleepUpdatedByHc
                     ? hcSourceLabel

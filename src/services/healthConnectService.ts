@@ -8,7 +8,11 @@ import {
 } from '@capgo/capacitor-health';
 import type { HealthDailyRecord } from '../types/journal';
 import { getLogicalTodayKey } from '../utils/logicalDate';
-import { deriveSleepQuality } from './weatherAndHealth';
+import {
+  deriveSleepQuality,
+  formatLocalHHMM,
+  pickEarlierOvernightBedtime,
+} from './weatherAndHealth';
 
 export const HEALTH_CONNECT_READ_TYPES: HealthDataType[] = [
   'steps',
@@ -230,6 +234,7 @@ interface DailyAccumulator {
   date: string;
   stepsSum: number;
   sleepMinutesSum: number;
+  sleepStartMs?: number;
   workoutMinutesSum: number;
   workoutSessions: number;
   workoutTypes: Set<string>;
@@ -356,6 +361,10 @@ async function fetchSleepByDay(
         const wakeDateKey = toLocalDateKey(s.endDate || s.startDate);
         const bucket = getOrCreateDayBucket(buckets, wakeDateKey);
         bucket.sleepMinutesSum += mins;
+        const startMs = s.startDate ? new Date(s.startDate).getTime() : NaN;
+        if (Number.isFinite(startMs)) {
+          bucket.sleepStartMs = pickEarlierOvernightBedtime(bucket.sleepStartMs, startMs);
+        }
       }
     });
   } catch {
@@ -606,6 +615,15 @@ export async function syncHealthConnectData(options?: {
         b.workoutTypes.size > 0 ? Array.from(b.workoutTypes).slice(0, 6) : undefined;
       const calories = b.caloriesSum > 0 ? Math.round(b.caloriesSum) : undefined;
 
+      const sleepBedtime =
+        sleepMinutes !== undefined && b.sleepStartMs !== undefined
+          ? formatLocalHHMM(b.sleepStartMs)
+          : undefined;
+      const sleepStartIso =
+        sleepMinutes !== undefined && b.sleepStartMs !== undefined
+          ? new Date(b.sleepStartMs).toISOString()
+          : undefined;
+
       if (
         steps !== undefined ||
         sleepMinutes !== undefined ||
@@ -617,6 +635,8 @@ export async function syncHealthConnectData(options?: {
           steps,
           sleepMinutes,
           sleepHours,
+          ...(sleepBedtime ? { sleepBedtime } : {}),
+          ...(sleepStartIso ? { sleepStartIso } : {}),
           sleepQuality: deriveSleepQuality(sleepHours),
           workoutMinutes,
           workoutSessions,
