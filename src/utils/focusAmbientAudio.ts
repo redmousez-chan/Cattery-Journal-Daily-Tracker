@@ -2,7 +2,7 @@
  * Web Audio API Ambient Sound Engine for Focus Timer.
  * Synthesizes three gentle, loop-free procedural ambient beds without external MP3s:
  *  - 'rain'  : Paul Kellet pink noise -> soft 800Hz lowpass filter
- *  - 'purr'  : Warm 26.5Hz + 53Hz cat purr fundamental modulated by 0.4Hz breathing LFO
+ *  - 'purr'  : Deep 25.5Hz organic cat purr (146–174Hz lowpass) with 3.8s inhale/exhale breath envelope & soft brown/pink breath noise
  *  - 'brown' : Smooth integrated brown noise -> warm 480Hz lowpass filter
  *
  * Mobile-safe: AudioContext is lazily created & resumed strictly inside user-gesture calls.
@@ -187,6 +187,51 @@ class FocusAmbientAudioEngine {
     return buffer;
   }
 
+  /**
+   * Creates a seamlessly looped control-rate AudioBuffer encoding a natural asymmetric
+   * cat breathing envelope (~3.8s/cycle: 1.8s gentle inhale swell -> 2.0s soft exhale fade).
+   * Two subtly varied breaths (7.6s total) prevent mechanical repetition and run click-free
+   * on the native Web Audio thread even when backgrounded on mobile.
+   */
+  private createCatBreathEnvelopeBuffer(ctx: AudioContext): AudioBuffer {
+    const cycles: Array<{ inhaleSec: number; exhaleSec: number; peak: number }> = [
+      { inhaleSec: 1.8, exhaleSec: 2.0, peak: 0.96 },
+      { inhaleSec: 1.75, exhaleSec: 2.05, peak: 0.9 },
+    ];
+    const totalSec = cycles.reduce((sum, c) => sum + c.inhaleSec + c.exhaleSec, 0);
+    const sampleRate = ctx.sampleRate;
+    const totalSamples = Math.floor(sampleRate * totalSec);
+    const buffer = ctx.createBuffer(1, totalSamples, sampleRate);
+    const data = buffer.getChannelData(0);
+
+    const floor = 0.24;
+    let offset = 0;
+    for (let ci = 0; ci < cycles.length; ci++) {
+      const { inhaleSec, exhaleSec, peak } = cycles[ci];
+      const inhaleSamples = Math.floor(sampleRate * inhaleSec);
+      const exhaleSamples =
+        ci === cycles.length - 1
+          ? totalSamples - offset - inhaleSamples
+          : Math.floor(sampleRate * exhaleSec);
+
+      // Inhale: smooth S-curve rise from floor -> peak over ~1.8s
+      for (let i = 0; i < inhaleSamples && offset < totalSamples; i++, offset++) {
+        const u = i / Math.max(1, inhaleSamples);
+        const eased = 0.5 - 0.5 * Math.cos(Math.PI * u);
+        data[offset] = floor + (peak - floor) * eased;
+      }
+
+      // Exhale: smooth relaxed decay from peak -> floor over ~2.0s with gentle resting tail
+      for (let i = 0; i < exhaleSamples && offset < totalSamples; i++, offset++) {
+        const v = i / Math.max(1, exhaleSamples);
+        const eased = Math.pow(0.5 + 0.5 * Math.cos(Math.PI * v), 1.15);
+        data[offset] = floor + (peak - floor) * eased;
+      }
+    }
+
+    return buffer;
+  }
+
   private buildSoundGraph(ctx: AudioContext, sound: Exclude<FocusAmbientSoundId, 'off'>): GainNode {
     const master = ctx.createGain();
     master.gain.setValueAtTime(0.0001, ctx.currentTime);
@@ -236,117 +281,195 @@ class FocusAmbientAudioEngine {
     }
 
     if (sound === 'purr') {
-      // Rich cat purr stack: 27Hz sub-rumble + 54Hz / 81Hz / 108Hz chest-resonance harmonics
-      // so the purr is warm and clearly audible on both phone speakers and headphones.
+      const now = ctx.currentTime;
+
+      // 1) Deep, velvety cat purr core (25.5Hz fundamental + soft chest harmonics, zero harsh sawtooth)
       const oscSub = ctx.createOscillator();
-      oscSub.type = 'triangle';
-      oscSub.frequency.setValueAtTime(27, ctx.currentTime);
+      oscSub.type = 'sine';
+      oscSub.frequency.setValueAtTime(25.5, now);
 
-      const oscMid1 = ctx.createOscillator();
-      oscMid1.type = 'sawtooth';
-      oscMid1.frequency.setValueAtTime(54, ctx.currentTime);
+      const oscHarm2 = ctx.createOscillator();
+      oscHarm2.type = 'sine';
+      oscHarm2.frequency.setValueAtTime(51.0, now);
 
-      const oscMid2 = ctx.createOscillator();
-      oscMid2.type = 'triangle';
-      oscMid2.frequency.setValueAtTime(81, ctx.currentTime);
-
-      const oscChest = ctx.createOscillator();
-      oscChest.type = 'sine';
-      oscChest.frequency.setValueAtTime(108, ctx.currentTime);
+      const oscHarm3 = ctx.createOscillator();
+      oscHarm3.type = 'triangle';
+      oscHarm3.frequency.setValueAtTime(76.5, now);
 
       const subGain = ctx.createGain();
-      subGain.gain.setValueAtTime(0.85, ctx.currentTime);
+      subGain.gain.setValueAtTime(0.56, now);
 
-      const mid1Gain = ctx.createGain();
-      mid1Gain.gain.setValueAtTime(0.55, ctx.currentTime);
+      const harm2Gain = ctx.createGain();
+      harm2Gain.gain.setValueAtTime(0.28, now);
 
-      const mid2Gain = ctx.createGain();
-      mid2Gain.gain.setValueAtTime(0.36, ctx.currentTime);
+      const harm3Gain = ctx.createGain();
+      harm3Gain.gain.setValueAtTime(0.08, now);
 
-      const chestGain = ctx.createGain();
-      chestGain.gain.setValueAtTime(0.24, ctx.currentTime);
+      // Slow micro pitch-drift LFO (keeps pitch organically within ~24.8–26.8Hz instead of static drone)
+      const driftLfo = ctx.createOscillator();
+      driftLfo.type = 'sine';
+      driftLfo.frequency.setValueAtTime(0.13, now);
 
-      // Tactile warm breath texture using filtered pink noise
-      const breathSrc = ctx.createBufferSource();
-      breathSrc.buffer = this.createPinkNoiseBuffer(ctx);
-      breathSrc.loop = true;
+      const driftSubDepth = ctx.createGain();
+      driftSubDepth.gain.setValueAtTime(0.55, now);
 
-      const breathBand = ctx.createBiquadFilter();
-      breathBand.type = 'bandpass';
-      breathBand.frequency.setValueAtTime(220, ctx.currentTime);
-      breathBand.Q.setValueAtTime(1.1, ctx.currentTime);
+      const driftHarm2Depth = ctx.createGain();
+      driftHarm2Depth.gain.setValueAtTime(1.1, now);
 
-      const breathGain = ctx.createGain();
-      breathGain.gain.setValueAtTime(0.55, ctx.currentTime);
+      driftLfo.connect(driftSubDepth);
+      driftLfo.connect(driftHarm2Depth);
+      driftSubDepth.connect(oscSub.frequency);
+      driftHarm2Depth.connect(oscHarm2.frequency);
 
-      // Warm lowpass filter shaping the cat purr rumble without harshness
-      const purrFilter = ctx.createBiquadFilter();
-      purrFilter.type = 'lowpass';
-      purrFilter.frequency.setValueAtTime(260, ctx.currentTime);
-      purrFilter.Q.setValueAtTime(1.2, ctx.currentTime);
+      // 2) Soft Brown + Pink Noise breath layers through gentle Band-pass filters
+      const brownBreathSrc = ctx.createBufferSource();
+      brownBreathSrc.buffer = this.createBrownNoiseBuffer(ctx);
+      brownBreathSrc.loop = true;
 
-      // 0.4Hz LFO breathing envelope (~2.5s calm cat breathing cycle)
+      const brownBandpass = ctx.createBiquadFilter();
+      brownBandpass.type = 'bandpass';
+      brownBandpass.frequency.setValueAtTime(135, now);
+      brownBandpass.Q.setValueAtTime(0.75, now);
+
+      const brownBreathGain = ctx.createGain();
+      brownBreathGain.gain.setValueAtTime(0.46, now);
+
+      const pinkBreathSrc = ctx.createBufferSource();
+      pinkBreathSrc.buffer = this.createPinkNoiseBuffer(ctx);
+      pinkBreathSrc.loop = true;
+
+      const pinkBandpass = ctx.createBiquadFilter();
+      pinkBandpass.type = 'bandpass';
+      pinkBandpass.frequency.setValueAtTime(240, now);
+      pinkBandpass.Q.setValueAtTime(0.9, now);
+
+      const pinkBreathGain = ctx.createGain();
+      pinkBreathGain.gain.setValueAtTime(0.12, now);
+
+      // 3) Subtle 25.5Hz laryngeal flutter modulating chest warmth & brown breath rumble
+      const flutterGain = ctx.createGain();
+      flutterGain.gain.setValueAtTime(0.78, now);
+
+      const flutterLfo = ctx.createOscillator();
+      flutterLfo.type = 'sine';
+      flutterLfo.frequency.setValueAtTime(25.5, now);
+
+      const flutterDepth = ctx.createGain();
+      flutterDepth.gain.setValueAtTime(0.2, now);
+
+      flutterLfo.connect(flutterDepth);
+      flutterDepth.connect(flutterGain.gain);
+
+      // 4) Cascaded warm Low-pass filter stage cutting harshness cleanly around 146–174Hz
+      const purrLowpass1 = ctx.createBiquadFilter();
+      purrLowpass1.type = 'lowpass';
+      purrLowpass1.frequency.setValueAtTime(138, now);
+      purrLowpass1.Q.setValueAtTime(0.65, now);
+
+      const purrLowpass2 = ctx.createBiquadFilter();
+      purrLowpass2.type = 'lowpass';
+      purrLowpass2.frequency.setValueAtTime(175, now);
+      purrLowpass2.Q.setValueAtTime(0.55, now);
+
+      // 5) Slow asymmetric cat breathing envelope (~3.8s/cycle: 1.8s inhale rise, 2.0s exhale fade)
+      const breathEnvSrc = ctx.createBufferSource();
+      breathEnvSrc.buffer = this.createCatBreathEnvelopeBuffer(ctx);
+      breathEnvSrc.loop = true;
+
       const envGain = ctx.createGain();
-      envGain.gain.setValueAtTime(0.72, ctx.currentTime);
+      envGain.gain.setValueAtTime(0, now);
 
-      const lfo = ctx.createOscillator();
-      lfo.type = 'sine';
-      lfo.frequency.setValueAtTime(0.4, ctx.currentTime);
+      // Breath opens filter gently on inhale (146Hz -> 174Hz) and lifts pitch subtly (+0.7Hz)
+      const filterBreathMod = ctx.createGain();
+      filterBreathMod.gain.setValueAtTime(36, now);
 
-      const lfoDepth = ctx.createGain();
-      lfoDepth.gain.setValueAtTime(0.42, ctx.currentTime);
+      const pitchBreathSubMod = ctx.createGain();
+      pitchBreathSubMod.gain.setValueAtTime(0.7, now);
 
-      lfo.connect(lfoDepth);
-      lfoDepth.connect(envGain.gain);
+      const pitchBreathHarm2Mod = ctx.createGain();
+      pitchBreathHarm2Mod.gain.setValueAtTime(1.4, now);
 
-      // Dedicated 3.5x makeup gain + soft dynamics compressor to prevent clipping
-      const purrBoost = ctx.createGain();
-      purrBoost.gain.setValueAtTime(3.6, ctx.currentTime);
+      breathEnvSrc.connect(envGain.gain);
+      breathEnvSrc.connect(filterBreathMod);
+      filterBreathMod.connect(purrLowpass1.frequency);
+      breathEnvSrc.connect(pitchBreathSubMod);
+      pitchBreathSubMod.connect(oscSub.frequency);
+      breathEnvSrc.connect(pitchBreathHarm2Mod);
+      pitchBreathHarm2Mod.connect(oscHarm2.frequency);
+
+      // 6) Balanced makeup gain + soft transparent limiter (prevents harsh clipping)
+      const purrMakeup = ctx.createGain();
+      purrMakeup.gain.setValueAtTime(2.2, now);
 
       const limiter = ctx.createDynamicsCompressor();
-      limiter.threshold.setValueAtTime(-6, ctx.currentTime);
-      limiter.knee.setValueAtTime(12, ctx.currentTime);
-      limiter.ratio.setValueAtTime(6, ctx.currentTime);
-      limiter.attack.setValueAtTime(0.01, ctx.currentTime);
-      limiter.release.setValueAtTime(0.15, ctx.currentTime);
+      limiter.threshold.setValueAtTime(-10, now);
+      limiter.knee.setValueAtTime(16, now);
+      limiter.ratio.setValueAtTime(3, now);
+      limiter.attack.setValueAtTime(0.02, now);
+      limiter.release.setValueAtTime(0.2, now);
 
+      // Routing
       oscSub.connect(subGain);
-      oscMid1.connect(mid1Gain);
-      oscMid2.connect(mid2Gain);
-      oscChest.connect(chestGain);
-      breathSrc.connect(breathBand);
-      breathBand.connect(breathGain);
+      oscHarm2.connect(harm2Gain);
+      oscHarm3.connect(harm3Gain);
+      brownBreathSrc.connect(brownBandpass);
+      brownBandpass.connect(brownBreathGain);
 
-      subGain.connect(purrFilter);
-      mid1Gain.connect(purrFilter);
-      mid2Gain.connect(purrFilter);
-      chestGain.connect(purrFilter);
-      breathGain.connect(purrFilter);
+      subGain.connect(flutterGain);
+      harm2Gain.connect(flutterGain);
+      harm3Gain.connect(flutterGain);
+      brownBreathGain.connect(flutterGain);
 
-      purrFilter.connect(envGain);
-      envGain.connect(purrBoost);
-      purrBoost.connect(limiter);
+      flutterGain.connect(purrLowpass1);
+      purrLowpass1.connect(purrLowpass2);
+      purrLowpass2.connect(envGain);
+
+      pinkBreathSrc.connect(pinkBandpass);
+      pinkBandpass.connect(pinkBreathGain);
+      pinkBreathGain.connect(envGain);
+
+      envGain.connect(purrMakeup);
+      purrMakeup.connect(limiter);
       limiter.connect(master);
 
       oscSub.start();
-      oscMid1.start();
-      oscMid2.start();
-      oscChest.start();
-      breathSrc.start();
-      lfo.start();
+      oscHarm2.start();
+      oscHarm3.start();
+      driftLfo.start();
+      flutterLfo.start();
+      brownBreathSrc.start();
+      pinkBreathSrc.start();
+      breathEnvSrc.start();
 
-      this.activeSources.push(oscSub, oscMid1, oscMid2, oscChest, breathSrc, lfo);
+      this.activeSources.push(
+        oscSub,
+        oscHarm2,
+        oscHarm3,
+        driftLfo,
+        flutterLfo,
+        brownBreathSrc,
+        pinkBreathSrc,
+        breathEnvSrc
+      );
       this.activeNodes.push(
         subGain,
-        mid1Gain,
-        mid2Gain,
-        chestGain,
-        breathBand,
-        breathGain,
-        purrFilter,
+        harm2Gain,
+        harm3Gain,
+        driftSubDepth,
+        driftHarm2Depth,
+        brownBandpass,
+        brownBreathGain,
+        pinkBandpass,
+        pinkBreathGain,
+        flutterGain,
+        flutterDepth,
+        purrLowpass1,
+        purrLowpass2,
         envGain,
-        lfoDepth,
-        purrBoost,
+        filterBreathMod,
+        pitchBreathSubMod,
+        pitchBreathHarm2Mod,
+        purrMakeup,
         limiter
       );
       return master;
