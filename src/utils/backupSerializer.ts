@@ -30,6 +30,13 @@ import {
   type FocusSessionRecord,
 } from './focusStorage';
 
+import {
+  DEFAULT_THEME_SCHEDULE_END,
+  DEFAULT_THEME_SCHEDULE_START,
+  normalizeThemeScheduleTime,
+  readStoredThemeSchedule,
+} from './themeSchedule';
+
 export const BACKUP_APP_NAME = 'Cattery Journal' as const;
 export const BACKUP_SCHEMA_VERSION = 1;
 const SISTER_CLEARED_STORAGE_KEY = 'cattery_sister_cleared_v1';
@@ -304,8 +311,20 @@ export function buildSafeBackupPayload(state: AppState): SanitizedBackupDocument
   const focusSessions = readFocusSessions();
   const focusPreferences = readFocusPreferences();
 
+  const storedThemeSchedule = readStoredThemeSchedule();
+  const resolvedThemeScheduleStart = normalizeThemeScheduleTime(
+    state.themeScheduleStart,
+    storedThemeSchedule.themeScheduleStart || DEFAULT_THEME_SCHEDULE_START
+  );
+  const resolvedThemeScheduleEnd = normalizeThemeScheduleTime(
+    state.themeScheduleEnd,
+    storedThemeSchedule.themeScheduleEnd || DEFAULT_THEME_SCHEDULE_END
+  );
+
   const basePayload = {
     ...restState,
+    themeScheduleStart: resolvedThemeScheduleStart,
+    themeScheduleEnd: resolvedThemeScheduleEnd,
     rewardHistory: normalizeRewardHistory(state.rewardHistory),
     shownMilestones: mergedShownMilestones,
     sisterMessageHistory: {

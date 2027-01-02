@@ -91,6 +91,11 @@ import {
   summarizeTransactions,
 } from '../utils/journalMetrics';
 import { isDemoModeStored } from '../data/demoSeedData';
+import {
+  hasBloodPressureContext,
+  parseBloodPressureReading,
+  parsePulseFromText,
+} from '../utils/bloodPressureParser';
 
 type MealPeriod = NonNullable<BuJoEntry['mealPeriod']>;
 
@@ -222,38 +227,13 @@ function formatAxisDate(dateKey: string, isEn: boolean): string {
   });
 }
 
-function parseBloodPressureString(
-  raw?: string
-): { systolic: number; diastolic: number } | null {
-  if (!raw) return null;
-  const match = raw.match(/(\d{2,3})\s*\/\s*(\d{2,3})/);
-  if (!match) return null;
-  const systolic = Number(match[1]);
-  const diastolic = Number(match[2]);
-  if (systolic < 60 || systolic > 260 || diastolic < 30 || diastolic > 180) return null;
-  return { systolic, diastolic };
-}
-
-function parsePulseFromText(text: string): number | undefined {
-  const patterns = [
-    /(?:ชีพจร|pulse|hr|heart\s*rate|อัตราการเต้นหัวใจ)\s*[:=@-]?\s*(\d{2,3})/i,
-    /(\d{2,3})\s*(?:bpm|ครั้ง\/นาที|ครั้งต่อนาที)/i,
-  ];
-  for (const re of patterns) {
-    const m = text.match(re);
-    if (m) {
-      const val = Number(m[1]);
-      if (val >= 35 && val <= 220) return val;
-    }
-  }
-  return undefined;
-}
-
 function extractEntryMetric(entry: BuJoEntry, locale: string, hideAmounts: boolean): ExtractedEntryMetric {
-  // 1. Blood pressure reading (e.g. 120/80)
-  const bp = parseBloodPressureString(entry.content);
-  if (bp && /ความดัน|ชีพจร|blood\s*pressure|\bbp\b|mmhg|\bbpm\b|\d{2,3}\s*\/\s*\d{2,3}/i.test(`${entry.content} ${(entry.tags || []).join(' ')} ${entry.topic || ''}`)) {
-    const pulse = parsePulseFromText(entry.content);
+  // 1. Blood pressure reading (e.g. "ความดัน 144/77", "ความดัน 144 77", "BP 120/80 pulse 72")
+  const combinedBpContext = `${entry.content} ${(entry.tags || []).join(' ')} ${entry.topic || ''}`;
+  const hasBpContext = hasBloodPressureContext(combinedBpContext);
+  const bp = parseBloodPressureReading(entry.content, { hasBpContext });
+  if (bp && (hasBpContext || /\d{2,3}\s*[/／]\s*\d{2,3}/.test(entry.content))) {
+    const pulse = bp.pulse ?? parsePulseFromText(entry.content);
     return {
       kind: 'bp',
       value: bp.systolic,
@@ -371,10 +351,10 @@ function isMealEntry(entry: BuJoEntry): boolean {
 
 function isBpEntry(entry: BuJoEntry): boolean {
   const combined = `${entry.topic || ''} ${entry.content || ''} ${(entry.tags || []).join(' ')}`;
-  if (!/ความดัน|ชีพจร|blood\s*pressure|\bbp\b|mmhg|\bbpm\b/i.test(combined)) {
+  if (!hasBloodPressureContext(combined)) {
     return false;
   }
-  return Boolean(parseBloodPressureString(entry.content));
+  return Boolean(parseBloodPressureReading(entry.content, { hasBpContext: true }));
 }
 
 export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
@@ -1202,8 +1182,8 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
       const hdRec = state.healthData?.recordsByDate?.[dk];
       const dLog = state.dailyLogs[dk];
       const rawBp = hdRec?.bloodPressure || dLog?.googleFitBloodPressure;
-      const parsed = parseBloodPressureString(rawBp);
-      const pulse = hdRec?.heartRateBpm || dLog?.googleFitHeartRateBpm;
+      const parsed = parseBloodPressureReading(rawBp, { hasBpContext: true });
+      const pulse = hdRec?.heartRateBpm || dLog?.googleFitHeartRateBpm || parsed?.pulse;
       if (parsed) {
         const isDemoBp =
           hdRec?.sourceOrigin === 'demo' ||
@@ -1234,7 +1214,7 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
     state.bujoEntries.forEach((entry) => {
       if (entry.date < startKey || entry.date > endKey) return;
       if (!isBpEntry(entry)) return;
-      const parsed = parseBloodPressureString(entry.content);
+      const parsed = parseBloodPressureReading(entry.content, { hasBpContext: true });
       if (!parsed) return;
       const key = `${entry.date}:${parsed.systolic}/${parsed.diastolic}`;
       if (seenDaySource.has(key)) return;
@@ -1245,7 +1225,7 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
         time: entry.time,
         systolic: parsed.systolic,
         diastolic: parsed.diastolic,
-        pulse: parsePulseFromText(entry.content),
+        pulse: parsed.pulse ?? parsePulseFromText(entry.content),
         source: entry.topic || (isEn ? 'Journal' : 'สมุดบันทึก'),
         note: entry.content,
       });
@@ -3562,8 +3542,8 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
                   </h3>
                   <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] max-w-md mx-auto">
                     {isEn
-                      ? 'Jot a note like "BP 118/76 pulse 72" in your Journal to see trend charts and daily tables automatically.'
-                      : 'จดบันทึกในสมุดบันทึก เช่น "ความดัน 118/76 ชีพจร 72" แล้วกราฟเส้นและตารางย้อนหลังจะแสดงให้อัตโนมัติ'}
+                      ? 'Jot or dictate a note like "BP 118/76 pulse 72" or "BP 118 76" in your Journal to see trend charts and daily tables automatically.'
+                      : 'จดหรือพูดบันทึกในสมุดบันทึก เช่น "ความดัน 118/76 ชีพจร 72" หรือ "ความดัน 118 76" แล้วกราฟเส้นและตารางย้อนหลังจะแสดงให้อัตโนมัติ'}
                   </p>
                 </div>
               ) : (

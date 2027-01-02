@@ -115,6 +115,14 @@ import {
   type AutoLinkNotification,
 } from '../utils/smartAutoLink';
 import {
+  DEFAULT_THEME_SCHEDULE_END,
+  DEFAULT_THEME_SCHEDULE_START,
+  isScheduledDarkTime,
+  normalizeThemeScheduleTime,
+  readStoredThemeSchedule,
+  writeStoredThemeSchedule,
+} from '../utils/themeSchedule';
+import {
   formatCalendarDateKey,
   getLogicalTodayDate,
   getLogicalTodayKey,
@@ -1451,6 +1459,16 @@ function migrateState(rawInput: Partial<AppState> | null | undefined): AppState 
     ? (parsed.pwaReminderSettings as Partial<NonNullable<AppState['pwaReminderSettings']>>)
     : {};
 
+  const storedSchedule = readStoredThemeSchedule();
+  const hydratedThemeScheduleStart = normalizeThemeScheduleTime(
+    parsed.themeScheduleStart,
+    storedSchedule.themeScheduleStart || DEFAULT_THEME_SCHEDULE_START
+  );
+  const hydratedThemeScheduleEnd = normalizeThemeScheduleTime(
+    parsed.themeScheduleEnd,
+    storedSchedule.themeScheduleEnd || DEFAULT_THEME_SCHEDULE_END
+  );
+
   return {
     ...initial,
     ...parsed,
@@ -1459,7 +1477,13 @@ function migrateState(rawInput: Partial<AppState> | null | undefined): AppState 
         ? parsed.userName
         : initial.userName,
     theme:
-      parsed.theme === 'dark' || parsed.theme === 'system' ? parsed.theme : 'light',
+      parsed.theme === 'dark' ||
+      parsed.theme === 'system' ||
+      parsed.theme === 'scheduled'
+        ? parsed.theme
+        : 'light',
+    themeScheduleStart: hydratedThemeScheduleStart,
+    themeScheduleEnd: hydratedThemeScheduleEnd,
     points:
       typeof parsed.points === 'number' && Number.isFinite(parsed.points)
         ? Math.max(0, parsed.points)
@@ -2535,6 +2559,42 @@ export function useJournalStore() {
       // Ignore storage errors
     }
 
+    const resolvedScheduleStart = normalizeThemeScheduleTime(
+      state.themeScheduleStart,
+      DEFAULT_THEME_SCHEDULE_START
+    );
+    const resolvedScheduleEnd = normalizeThemeScheduleTime(
+      state.themeScheduleEnd,
+      DEFAULT_THEME_SCHEDULE_END
+    );
+    writeStoredThemeSchedule(resolvedScheduleStart, resolvedScheduleEnd);
+
+    if (
+      state.theme === 'scheduled' &&
+      typeof window !== 'undefined' &&
+      typeof document !== 'undefined'
+    ) {
+      const applyScheduledTheme = () => {
+        applyResolvedDarkClass(
+          isScheduledDarkTime(resolvedScheduleStart, resolvedScheduleEnd)
+        );
+      };
+      applyScheduledTheme();
+      const intervalId = window.setInterval(applyScheduledTheme, 60_000);
+      const handleVisibilityOrFocus = () => {
+        if (document.visibilityState !== 'hidden') {
+          applyScheduledTheme();
+        }
+      };
+      document.addEventListener('visibilitychange', handleVisibilityOrFocus);
+      window.addEventListener('focus', handleVisibilityOrFocus);
+      return () => {
+        window.clearInterval(intervalId);
+        document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
+        window.removeEventListener('focus', handleVisibilityOrFocus);
+      };
+    }
+
     if (state.theme === 'system' && typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
       const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
       applyResolvedDarkClass(mediaQuery.matches);
@@ -2551,10 +2611,63 @@ export function useJournalStore() {
 
     applyResolvedDarkClass(state.theme === 'dark');
     return undefined;
-  }, [state.theme, state.accentTheme, state.language, state.fontSize]);
+  }, [
+    state.theme,
+    state.themeScheduleStart,
+    state.themeScheduleEnd,
+    state.accentTheme,
+    state.language,
+    state.fontSize,
+  ]);
 
   const setTheme = useCallback((theme: AppState['theme']) => {
-    setState((prev) => ({ ...prev, theme }));
+    setState((prev) => ({
+      ...prev,
+      theme,
+      ...(theme === 'scheduled'
+        ? {
+            themeScheduleStart: normalizeThemeScheduleTime(
+              prev.themeScheduleStart,
+              DEFAULT_THEME_SCHEDULE_START
+            ),
+            themeScheduleEnd: normalizeThemeScheduleTime(
+              prev.themeScheduleEnd,
+              DEFAULT_THEME_SCHEDULE_END
+            ),
+          }
+        : {}),
+    }));
+  }, []);
+
+  const setThemeSchedule = useCallback((patch: { start?: string; end?: string }) => {
+    setState((prev) => {
+      const nextStart =
+        patch.start !== undefined
+          ? normalizeThemeScheduleTime(
+              patch.start,
+              prev.themeScheduleStart || DEFAULT_THEME_SCHEDULE_START
+            )
+          : normalizeThemeScheduleTime(
+              prev.themeScheduleStart,
+              DEFAULT_THEME_SCHEDULE_START
+            );
+      const nextEnd =
+        patch.end !== undefined
+          ? normalizeThemeScheduleTime(
+              patch.end,
+              prev.themeScheduleEnd || DEFAULT_THEME_SCHEDULE_END
+            )
+          : normalizeThemeScheduleTime(
+              prev.themeScheduleEnd,
+              DEFAULT_THEME_SCHEDULE_END
+            );
+      writeStoredThemeSchedule(nextStart, nextEnd);
+      return {
+        ...prev,
+        themeScheduleStart: nextStart,
+        themeScheduleEnd: nextEnd,
+      };
+    });
   }, []);
 
   const toggleTheme = useCallback(() => {
@@ -6624,6 +6737,8 @@ export function useJournalStore() {
       const empty = createEmptyAppState({
         language: prev.language,
         theme: prev.theme,
+        themeScheduleStart: prev.themeScheduleStart,
+        themeScheduleEnd: prev.themeScheduleEnd,
         accentTheme: prev.accentTheme,
         hasSeenTutorial: false,
       });
@@ -9002,6 +9117,7 @@ export function useJournalStore() {
     welcomeAllCatsBack,
     toggleTheme,
     setTheme,
+    setThemeSchedule,
     setLanguage,
     setFontSize,
     setAccentTheme,

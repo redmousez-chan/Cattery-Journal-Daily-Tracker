@@ -60,6 +60,7 @@ import {
   readStoredMinimalMode,
   saveStoredMinimalMode,
 } from './utils/minimalMode';
+import { isScheduledDarkTime } from './utils/themeSchedule';
 import { getT } from './data/i18n';
 import {
   applyNativePlatformClasses,
@@ -370,6 +371,7 @@ export default function App() {
     welcomeAllCatsBack,
     toggleTheme,
     setTheme,
+    setThemeSchedule,
     setLanguage,
     setFontSize,
     setAccentTheme,
@@ -1017,6 +1019,29 @@ export default function App() {
       void configureNativeStatusBar(isDark ? 'dark' : 'light');
     };
     if (
+      state.theme === 'scheduled' &&
+      typeof window !== 'undefined' &&
+      typeof document !== 'undefined'
+    ) {
+      const syncScheduledBar = () => {
+        syncStatusBar(isScheduledDarkTime(state.themeScheduleStart, state.themeScheduleEnd));
+      };
+      syncScheduledBar();
+      const intervalId = window.setInterval(syncScheduledBar, 60_000);
+      const handleVisibilityOrFocus = () => {
+        if (document.visibilityState !== 'hidden') {
+          syncScheduledBar();
+        }
+      };
+      document.addEventListener('visibilitychange', handleVisibilityOrFocus);
+      window.addEventListener('focus', handleVisibilityOrFocus);
+      return () => {
+        window.clearInterval(intervalId);
+        document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
+        window.removeEventListener('focus', handleVisibilityOrFocus);
+      };
+    }
+    if (
       state.theme === 'system' &&
       typeof window !== 'undefined' &&
       typeof window.matchMedia === 'function'
@@ -1033,7 +1058,7 @@ export default function App() {
     }
     syncStatusBar(state.theme === 'dark');
     return undefined;
-  }, [state.theme]);
+  }, [state.theme, state.themeScheduleStart, state.themeScheduleEnd]);
 
   const openHistoryInsights = useCallback((topic?: InsightsTopicId) => {
     recordFeatureUsage(topic === 'activity' ? 'health' : 'stats');
@@ -1731,6 +1756,8 @@ export default function App() {
           language: cur.language,
           fontSize: cur.fontSize,
           theme: cur.theme,
+          themeScheduleStart: cur.themeScheduleStart,
+          themeScheduleEnd: cur.themeScheduleEnd,
           accentTheme: cur.accentTheme,
         },
         { replaceMode: true }
@@ -8559,6 +8586,7 @@ export default function App() {
         }}
         onToggleTheme={toggleTheme}
         onSetTheme={setTheme}
+        onSetThemeSchedule={setThemeSchedule}
         onSetLanguage={handleSetLanguage}
         onSetFontSize={setFontSize}
         onSetAccentTheme={setAccentTheme}

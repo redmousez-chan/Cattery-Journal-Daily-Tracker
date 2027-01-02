@@ -3892,7 +3892,9 @@ export function getThaiFullDate(date: Date = new Date(), lang: AppLanguage = 'th
  */
 export function createEmptyAppState(options?: {
   language?: AppLanguage;
-  theme?: 'light' | 'dark' | 'system';
+  theme?: AppState['theme'];
+  themeScheduleStart?: string;
+  themeScheduleEnd?: string;
   accentTheme?: AccentTheme;
   hasSeenTutorial?: boolean;
 }): AppState {
@@ -3931,6 +3933,8 @@ export function createEmptyAppState(options?: {
     sharedTreats: 0,
     totalCatPets: 0,
     theme: options?.theme || 'light',
+    themeScheduleStart: options?.themeScheduleStart || '19:00',
+    themeScheduleEnd: options?.themeScheduleEnd || '06:00',
     language: options?.language || 'th',
     accentTheme: options?.accentTheme || 'forest',
     dashboardConfig: DEFAULT_DASHBOARD_WIDGETS.map((w) => ({ ...w })),

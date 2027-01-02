@@ -9,6 +9,7 @@ import type {
   HealthDailyRecord,
   WeatherSnapshot,
 } from '../types/journal';
+import { parseBloodPressureReading } from '../utils/bloodPressureParser';
 
 export const WEATHER_CACHE_TTL_MS = 15 * 60 * 1000; // 15 minutes
 const WEATHER_CACHE_STORAGE_KEY = 'cattery_live_weather_cache_v2';
@@ -1983,7 +1984,7 @@ function parseGenericFallbackText(
   const hrMatch =
     text.match(/HeartRate[^>]*value="(\d+(?:\.\d+)?)"/i) ||
     text.match(/(?:heart_?rate|bpm|ชีพจร)\s*[,;:\t=]\s*(\d+(?:\.\d+)?)/i);
-  const bpMatch = text.match(/(\d{2,3})\s*\/\s*(\d{2,3})\s*(?:mmhg)?/i);
+  const bpParsed = parseBloodPressureReading(text);
 
   if (stepMatch) addStepsRecord(buckets, fallbackDate, Number(stepMatch[1]), true);
   if (sleepMinMatch) {
@@ -2005,9 +2006,11 @@ function parseGenericFallbackText(
   if (hrMatch) {
     const hr = Math.round(Number(hrMatch[1]));
     if (hr >= 30 && hr <= 240) ensureBucket(buckets, fallbackDate).heartRateValues.push(hr);
+  } else if (bpParsed?.pulse) {
+    ensureBucket(buckets, fallbackDate).heartRateValues.push(bpParsed.pulse);
   }
-  if (bpMatch) {
-    ensureBucket(buckets, fallbackDate).bloodPressure = `${bpMatch[1]}/${bpMatch[2]} mmHg`;
+  if (bpParsed) {
+    ensureBucket(buckets, fallbackDate).bloodPressure = `${bpParsed.systolic}/${bpParsed.diastolic} mmHg`;
   }
 }
 

@@ -806,7 +806,9 @@ export interface AppState {
   hiddenGoogleEventIds?: string[];
   shownMilestones?: Record<string, string>;
   privacy: PrivacySettings;
-  theme: 'light' | 'dark' | 'system';
+  theme: 'light' | 'dark' | 'system' | 'scheduled';
+  themeScheduleStart?: string; // HH:mm when Scheduled Dark Mode starts (default '19:00')
+  themeScheduleEnd?: string; // HH:mm when Scheduled Dark Mode ends / returns to Light (default '06:00')
   accentTheme: AccentTheme;
   language: AppLanguage;
   fontSize?: AppFontSize;

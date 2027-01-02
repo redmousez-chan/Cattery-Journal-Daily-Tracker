@@ -1,4 +1,5 @@
 import { Capacitor } from '@capacitor/core';
+import { isScheduledDarkTime, readStoredThemeSchedule } from '../utils/themeSchedule';
 
 const LIGHT_STATUS_BAR_COLOR = '#F6F4EE';
 const DARK_STATUS_BAR_COLOR = '#101714';
@@ -59,8 +60,15 @@ export async function configureNativeStatusBar(theme: 'light' | 'dark' = 'light'
   }
 }
 
-export function resolveEffectiveTheme(theme?: string): 'light' | 'dark' {
+export function resolveEffectiveTheme(
+  theme?: string,
+  themeScheduleStart?: string,
+  themeScheduleEnd?: string
+): 'light' | 'dark' {
   if (theme === 'dark') return 'dark';
+  if (theme === 'scheduled') {
+    return isScheduledDarkTime(themeScheduleStart, themeScheduleEnd) ? 'dark' : 'light';
+  }
   if (theme === 'system') {
     if (
       typeof window !== 'undefined' &&
@@ -81,10 +89,19 @@ export function initNativeStatusBarOnLaunch(): void {
   // Detect persisted theme early so launch StatusBar color matches user preference immediately
   let initialTheme: 'light' | 'dark' = 'light';
   try {
+    const storedSchedule = readStoredThemeSchedule();
     const raw = localStorage.getItem('calm-bujo-cat-state-v1');
     if (raw) {
-      const parsed = JSON.parse(raw) as { theme?: string };
-      initialTheme = resolveEffectiveTheme(parsed?.theme);
+      const parsed = JSON.parse(raw) as {
+        theme?: string;
+        themeScheduleStart?: string;
+        themeScheduleEnd?: string;
+      };
+      initialTheme = resolveEffectiveTheme(
+        parsed?.theme,
+        parsed?.themeScheduleStart || storedSchedule.themeScheduleStart,
+        parsed?.themeScheduleEnd || storedSchedule.themeScheduleEnd
+      );
     }
   } catch {
     // ignore storage read errors
